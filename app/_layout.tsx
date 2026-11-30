@@ -2,6 +2,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { ActivityIndicator, Alert, AppState, AppStateStatus, Image, Platform, View, LogBox } from 'react-native';
+import * as SplashScreen from 'expo-splash-screen';
 
 LogBox.ignoreAllLogs(true);
 import * as Updates from 'expo-updates';
@@ -16,6 +17,10 @@ import NotificationPermissionModal from '../src/components/NotificationPermissio
 import { SweetAlertContainer } from '../src/components/SweetAlert';
 import notificationService, { isExpoGo } from '../src/services/notificationService';
 import { initGlobalFont } from '../src/utils/customFont';
+import AnimatedSplashScreen from '../src/components/AnimatedSplashScreen';
+
+// Keep the native splash screen visible while JavaScript engine initializes
+SplashScreen.preventAutoHideAsync().catch(() => {});
 
 // Initialize global bundled font family
 initGlobalFont();
@@ -62,6 +67,14 @@ function RootNavigation() {
 
   // Notification Permission Request Modal State
   const [showPermissionModal, setShowPermissionModal] = useState(false);
+
+  // Splash Screen animation state
+  const [splashAnimationDone, setSplashAnimationDone] = useState(false);
+
+  useEffect(() => {
+    // Hide native static splash screen as soon as React mounts
+    SplashScreen.hideAsync().catch(() => {});
+  }, []);
 
   // 1. Trigger modal when update has finished downloading in the background via official hook
   useEffect(() => {
@@ -264,15 +277,17 @@ function RootNavigation() {
     await notificationService.markPermissionModalDismissed();
   };
 
-  if (isLoading || (!fontsLoaded && !fontError)) {
+  const isAppReady = !isLoading && (fontsLoaded || Boolean(fontError));
+
+  // The app strictly waits until the splash animation is completely finished before mounting navigation routes
+  if (!splashAnimationDone) {
     return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#FFFFFF', gap: 16 }}>
-        <Image
-          source={require('../assets/campo-icon.png')}
-          style={{ width: 84, height: 84 }}
-          resizeMode="contain"
+      <View style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
+        <StatusBar style="dark" />
+        <AnimatedSplashScreen
+          isAppReady={isAppReady}
+          onFinish={() => setSplashAnimationDone(true)}
         />
-        <SkeletonBox width={140} height={8} borderRadius={4} />
       </View>
     );
   }

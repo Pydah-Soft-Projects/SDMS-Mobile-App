@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -13,12 +13,41 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { WebView } from 'react-native-webview';
-import { ShieldCheck, X, RefreshCw, Lock } from 'lucide-react-native';
+import { ShieldCheck, X, RefreshCw, Lock, AlertTriangle } from 'lucide-react-native';
 import feeService from '../../src/services/feeService';
+import { resolveHostForMobile } from '../../src/config/env';
 import logger from '../../src/utils/logger';
 
 // Type adapter for React 19 compatibility with react-native-webview
 const RNCWebView = WebView as unknown as React.ComponentType<any>;
+
+// Injected JavaScript bridge to communicate PPG/SDK events to React Native WebView
+const injectedBridgeScript = `
+  (function() {
+    // Listen for postMessage from PPG hosted checkout page
+    window.addEventListener('message', function(event) {
+      if (window.ReactNativeWebView && event.data) {
+        window.ReactNativeWebView.postMessage(
+          typeof event.data === 'string' ? event.data : JSON.stringify(event.data)
+        );
+      }
+    });
+
+    // In case checkout page calls window.parent.postMessage when window.parent === window
+    if (window.parent === window) {
+      var origPost = window.postMessage;
+      window.postMessage = function(data, targetOrigin) {
+        if (window.ReactNativeWebView && data) {
+          window.ReactNativeWebView.postMessage(
+            typeof data === 'string' ? data : JSON.stringify(data)
+          );
+        }
+        return origPost.apply(window, arguments);
+      };
+    }
+  })();
+  true;
+`;
 
 export default function PaymentWebViewScreen() {
   const router = useRouter();
@@ -37,8 +66,14 @@ export default function PaymentWebViewScreen() {
   const feeTitle = params.title || 'Fee Payment';
   const studentYear = params.studentYear || '';
 
+  // Resolve localhost/127.0.0.1 to LAN IP for local testing on physical devices/emulators
+  const resolvedCheckoutUrl = useMemo(() => {
+    return resolveHostForMobile(checkoutUrl);
+  }, [checkoutUrl]);
+
   const webViewRef = useRef<any>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [isVerifying, setIsVerifying] = useState(false);
   const isCompletedRef = useRef(false);
 
@@ -146,6 +181,7 @@ export default function PaymentWebViewScreen() {
             text: 'Retry',
             onPress: () => {
               isCompletedRef.current = false;
+              setLoadError(null);
               webViewRef.current?.reload();
             },
           },
@@ -194,6 +230,30 @@ export default function PaymentWebViewScreen() {
       return false;
     },
     [initialPaymentId, handlePaymentSuccess, handlePaymentFailure]
+  );
+
+  // Handle messages posted from inside the WebView / PPG Checkout page
+  const handleMessage = useCallback(
+    (event: any) => {
+      try {
+        const rawData = event?.nativeEvent?.data;
+        if (!rawData) return;
+        const data = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
+        logger.info('PAYMENT_WEBVIEW', 'Message received from WebView:', data);
+
+        if (data?.type === 'PPG_PAYMENT_SUCCESS') {
+          const pId = data.paymentId || initialPaymentId;
+          handlePaymentSuccess(pId);
+        } else if (data?.type === 'PPG_PAYMENT_FAILED') {
+          handlePaymentFailure(data.error || 'Payment failed');
+        } else if (data?.type === 'PPG_MODAL_CLOSE') {
+          confirmExit();
+        }
+      } catch {
+        // Non-JSON message from other scripts, ignore
+      }
+    },
+    [initialPaymentId, handlePaymentSuccess, handlePaymentFailure, confirmExit]
   );
 
   // Handle UPI and custom app schemes
@@ -273,9 +333,10 @@ export default function PaymentWebViewScreen() {
     checkPaymentStatusInUrl(url);
   };
 
-  if (!checkoutUrl) {
+  if (!resolvedCheckoutUrl) {
     return (
       <SafeAreaView style={styles.errorContainer}>
+        <AlertTriangle size={48} color="#EF4444" />
         <Text style={styles.errorTitle}>Invalid Checkout Session</Text>
         <Text style={styles.errorDesc}>
           Checkout URL was not provided or has expired. Please initiate payment again from the fees screen.
@@ -294,7 +355,7 @@ export default function PaymentWebViewScreen() {
         <View style={styles.headerLeft}>
           <View style={styles.securityBadge}>
             <Lock size={13} color="#059669" />
-            <Text style={styles.securityText}>256-bit Secure</Text>
+            <Text style={styles.securityText}>256-bit Secure Gateway</Text>
           </View>
           <Text style={styles.headerTitle} numberOfLines={1}>
             {feeTitle}
@@ -318,39 +379,73 @@ export default function PaymentWebViewScreen() {
 
       {/* PPG Hosted Checkout WebView */}
       <View style={styles.webViewContainer}>
-        <RNCWebView
-          ref={webViewRef}
-          source={{ uri: checkoutUrl }}
-          javaScriptEnabled={true}
-          domStorageEnabled={true}
-          startInLoadingState={true}
-          originWhitelist={[
-            'https://*',
-            'http://*',
-            'upi://*',
-            'phonepe://*',
-            'gpay://*',
-            'paytmmp://*',
-            'credpay://*',
-            'bhim://*',
-            'tez://*',
-            'intent://*',
-          ]}
-          onShouldStartLoadWithRequest={handleShouldStartLoad}
-          onNavigationStateChange={handleNavigationStateChange}
-          onLoadStart={() => setLoading(true)}
-          onLoadEnd={() => setLoading(false)}
-          onError={(syntheticEvent: any) => {
-            const { nativeEvent } = syntheticEvent;
-            logger.warn('PAYMENT_WEBVIEW', 'WebView loading error', nativeEvent);
-          }}
-          renderLoading={() => (
-            <View style={styles.loaderOverlay}>
-              <ActivityIndicator size="large" color="#1E3A8A" />
-              <Text style={styles.loadingText}>Connecting to Pydah Payment Gateway...</Text>
+        {loadError ? (
+          <View style={styles.errorContainer}>
+            <AlertTriangle size={44} color="#EF4444" />
+            <Text style={styles.errorTitle}>Unable to Load Checkout</Text>
+            <Text style={styles.errorDesc}>
+              {loadError}. Ensure your device has an active internet connection and can reach the gateway server.
+            </Text>
+            <View style={styles.errorBtnRow}>
+              <TouchableOpacity
+                style={styles.retryBtn}
+                onPress={() => {
+                  setLoadError(null);
+                  webViewRef.current?.reload();
+                }}
+              >
+                <RefreshCw size={16} color="#FFFFFF" />
+                <Text style={styles.retryBtnText}>Retry</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.cancelBtn} onPress={() => router.back()}>
+                <Text style={styles.cancelBtnText}>Back to Fees</Text>
+              </TouchableOpacity>
             </View>
-          )}
-        />
+          </View>
+        ) : (
+          <RNCWebView
+            ref={webViewRef}
+            source={{ uri: resolvedCheckoutUrl }}
+            javaScriptEnabled={true}
+            domStorageEnabled={true}
+            startInLoadingState={true}
+            allowsInlineMediaPlayback={true}
+            mixedContentMode="always"
+            injectedJavaScript={injectedBridgeScript}
+            onMessage={handleMessage}
+            originWhitelist={[
+              'https://*',
+              'http://*',
+              'upi://*',
+              'phonepe://*',
+              'gpay://*',
+              'paytmmp://*',
+              'credpay://*',
+              'bhim://*',
+              'tez://*',
+              'intent://*',
+            ]}
+            onShouldStartLoadWithRequest={handleShouldStartLoad}
+            onNavigationStateChange={handleNavigationStateChange}
+            onLoadStart={() => {
+              setLoading(true);
+              setLoadError(null);
+            }}
+            onLoadEnd={() => setLoading(false)}
+            onError={(syntheticEvent: any) => {
+              const { nativeEvent } = syntheticEvent;
+              logger.warn('PAYMENT_WEBVIEW', 'WebView loading error', nativeEvent);
+              setLoading(false);
+              setLoadError(nativeEvent?.description || 'Failed to connect to payment gateway');
+            }}
+            renderLoading={() => (
+              <View style={styles.loaderOverlay}>
+                <ActivityIndicator size="large" color="#1E3A8A" />
+                <Text style={styles.loadingText}>Connecting to Pydah Payment Gateway...</Text>
+              </View>
+            )}
+          />
+        )}
 
         {/* Verification Overlay */}
         {isVerifying && (
@@ -506,6 +601,37 @@ const styles = StyleSheet.create({
   },
   backBtnText: {
     color: '#FFFFFF',
+    fontWeight: '600',
+    fontSize: 14,
+  },
+  errorBtnRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginTop: 12,
+  },
+  retryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#1E3A8A',
+    paddingHorizontal: 18,
+    paddingVertical: 11,
+    borderRadius: 10,
+  },
+  retryBtnText: {
+    color: '#FFFFFF',
+    fontWeight: '600',
+    fontSize: 14,
+  },
+  cancelBtn: {
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 18,
+    paddingVertical: 11,
+    borderRadius: 10,
+  },
+  cancelBtnText: {
+    color: '#475569',
     fontWeight: '600',
     fontSize: 14,
   },

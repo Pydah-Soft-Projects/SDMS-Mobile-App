@@ -167,11 +167,13 @@ function RootNavigation() {
     const inAuthGroup = segments[0] === '(auth)';
     const inTabsGroup = segments[0] === '(tabs)';
     const inOperation = segments[0] === 'operation' || segments[0] === 'student-module';
+    const inPayment = segments[0] === 'payment';
+    const inAllowed = inTabsGroup || inOperation || inPayment;
 
     if (!isAuthenticated && !inAuthGroup) {
       // Redirect unauthenticated user to login
       router.replace('/(auth)/login');
-    } else if (isAuthenticated && (inAuthGroup || (!inTabsGroup && !inOperation))) {
+    } else if (isAuthenticated && (inAuthGroup || !inAllowed)) {
       // Redirect authenticated user to dashboard tabs
       router.replace('/(tabs)');
     }
@@ -283,6 +285,8 @@ function RootNavigation() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="operation/[key]" options={{ headerShown: false }} />
         <Stack.Screen name="student-module/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="payment/webview" options={{ headerShown: false }} />
+        <Stack.Screen name="payment/receipt" options={{ headerShown: false }} />
       </Stack>
 
       {/* In-App Sliding Notification Banner */}

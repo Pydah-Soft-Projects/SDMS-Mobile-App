@@ -13,6 +13,7 @@ import {
   Linking,
   Platform,
 } from 'react-native';
+import { useRouter, useFocusEffect } from 'expo-router';
 import {
   CreditCard,
   CheckCircle2,
@@ -182,6 +183,7 @@ export default function StudentFeesView({
   user,
   nested = false,
 }: StudentFeesViewProps) {
+  const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [feeData, setFeeData] = useState<any>(null);
@@ -237,9 +239,11 @@ export default function StudentFeesView({
     }
   }, [targetAdmissionNo]);
 
-  useEffect(() => {
-    fetchFeeDetails();
-  }, [fetchFeeDetails]);
+  useFocusEffect(
+    useCallback(() => {
+      fetchFeeDetails();
+    }, [fetchFeeDetails])
+  );
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -520,35 +524,56 @@ export default function StudentFeesView({
 
     try {
       setIsProcessingPayment(true);
-      const studentIdNum =
-        Number((user as any)?.id) ||
-        Number(studentDetails?.id) ||
-        0;
+      const studentAdmissionNo =
+        targetAdmissionNo ||
+        (user as any)?.admission_number ||
+        (user as any)?.pin_no ||
+        (user as any)?.admissionNumber ||
+        String((user as any)?.id || '');
 
       const order = await feeService.createPaymentOrder({
+        amountInRupees: num,
         amount: num,
-        studentId: studentIdNum,
-        feeHeaderId: paymentTarget.feeHeadId,
-        notes: `${paymentTarget.title} - Year ${paymentTarget.studentYear}`,
+        studentId: String(studentAdmissionNo),
+        feeHeadId: paymentTarget.feeHeadId,
+        studentYear: paymentTarget.studentYear,
+        semester: paymentTarget.semester,
+        remarks: paymentTarget.remarks,
+        description: `${paymentTarget.title} - Year ${paymentTarget.studentYear}`,
+        serviceRequestId: paymentTarget.serviceRequestId,
+        collegeCode: (user as any)?.college_code || studentDetails?.collegeCode || (user as any)?.college,
+        courseCode: (user as any)?.course_code || studentDetails?.courseCode || (user as any)?.course,
+        customerName: (user as any)?.student_name || (user as any)?.name || studentDetails?.name || studentDetails?.studentName,
+        customerEmail: (user as any)?.student_email || (user as any)?.email,
+        customerPhone: (user as any)?.student_mobile || (user as any)?.mobile,
+        returnUrl: 'https://campobuddy.pydahsoft.com/payment/return',
       });
 
-      if (order?.checkoutUrl) {
+      if (order?.success && order?.checkoutUrl) {
         setPaymentModalOpen(false);
-        await Linking.openURL(order.checkoutUrl);
+        router.push({
+          pathname: '/payment/webview',
+          params: {
+            checkoutUrl: order.checkoutUrl,
+            paymentId: order.paymentId,
+            amount: String(num),
+            title: paymentTarget.title,
+            studentYear: String(paymentTarget.studentYear || ''),
+            studentId: String(studentAdmissionNo),
+          },
+        });
       } else {
         Alert.alert(
-          'Payment Order Created',
-          `Order ID: ${order?.orderId || order?.paymentId || 'Active'}\nPlease complete payment in the portal.`
+          'Payment Initialization Failed',
+          order?.error || order?.message || 'Failed to initialize payment gateway order.'
         );
-        setPaymentModalOpen(false);
       }
-      fetchFeeDetails();
     } catch (err: any) {
-      logger.error('PAYMENT_CHECKOUT', 'Payment initiation error', err.message);
+      logger.error('PAYMENT_CHECKOUT', 'Payment initiation error', err?.message);
       Alert.alert(
         'Payment Gateway Notice',
-        err.response?.data?.message ||
-          err.response?.data?.error ||
+        err.response?.data?.error ||
+          err.response?.data?.message ||
           err.message ||
           'Failed to initialize checkout gateway.'
       );

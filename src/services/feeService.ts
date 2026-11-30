@@ -40,13 +40,41 @@ export const feeService = {
    * Endpoint: POST /api/payments/create-order
    */
   async createPaymentOrder(payload: {
-    amount: number;
-    feeHeaderId?: number;
-    studentId: number;
+    amountInRupees?: number;
+    amount?: number;
+    studentId: string;
+    feeHeadId?: string;
+    studentYear?: number | string;
+    semester?: number | string;
+    remarks?: string;
+    description?: string;
+    serviceRequestId?: string | number | null;
+    collegeCode?: string;
+    courseCode?: string;
+    customerName?: string;
+    customerEmail?: string;
+    customerPhone?: string;
+    returnUrl?: string;
     notes?: string;
+    [key: string]: any;
   }) {
-    const response = await api.post('/payments/create-order', payload);
-    return response.data; // contains paymentId, checkoutUrl, orderId, razorpayKey
+    const amountVal = payload.amountInRupees !== undefined ? Number(payload.amountInRupees) : Number(payload.amount || 0);
+    const body = {
+      ...payload,
+      amount: amountVal,
+      amountInRupees: amountVal,
+    };
+    const response = await api.post('/payments/create-order', body);
+    return response.data; // contains success, paymentId, checkoutUrl, order, etc.
+  },
+
+  /**
+   * Confirm and record payment in application database
+   * Endpoint: POST /api/payments/confirm
+   */
+  async confirmPayment(paymentId: string) {
+    const response = await api.post('/payments/confirm', { paymentId });
+    return response.data; // contains success, message, status, transaction, receiptNumber
   },
 
   /**

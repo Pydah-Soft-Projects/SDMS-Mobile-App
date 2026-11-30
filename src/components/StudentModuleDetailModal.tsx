@@ -70,6 +70,7 @@ import StudentFeesView from './StudentFeesView';
 import StudentFeedbackView from './StudentFeedbackView';
 import StudentTransportView from './StudentTransportView';
 import StudentServicesView from './StudentServicesView';
+import StudentHostelView from './StudentHostelView';
 import { ModuleContentSkeleton } from './SkeletonLoader';
 import logger from '../utils/logger';
 import studentService from '../services/studentService';
@@ -1898,43 +1899,11 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
 
             {/* 18. Hostel Accommodation */}
             {module.id === 'hostel' && (
-              <View style={styles.section}>
-                {data && (data.hasHostelAccount || data.room_no || data.block_name || data.hostel_name) ? (
-                  <>
-                    <View style={styles.card}>
-                      <View style={styles.cardHeader}>
-                        <Text style={styles.cardTitle}>{data.hostel_name || 'Campus Hostel'}</Text>
-                        <View style={[styles.statusBadge, { backgroundColor: '#DCFCE7' }]}>
-                          <Text style={[styles.statusBadgeText, { color: '#15803D' }]}>Active Resident</Text>
-                        </View>
-                      </View>
-                      <View style={[styles.grid2, { marginTop: 10 }]}>
-                        <View style={styles.metricCard}>
-                          <Text style={styles.metricLabel}>Room Number</Text>
-                          <Text style={styles.metricVal}>{data.room_no || data.room || 'N/A'}</Text>
-                        </View>
-                        <View style={styles.metricCard}>
-                          <Text style={styles.metricLabel}>Block / Floor</Text>
-                          <Text style={[styles.metricVal, { color: '#4F46E5' }]}>
-                            {data.block_name || data.block || 'Main Block'}
-                          </Text>
-                        </View>
-                      </View>
-                      {data.warden_name ? (
-                        <Text style={[styles.cardSub, { marginTop: 8 }]}>
-                          Warden: {data.warden_name} {data.warden_phone ? `(${data.warden_phone})` : ''}
-                        </Text>
-                      ) : null}
-                    </View>
-                  </>
-                ) : (
-                  <View style={styles.emptyCard}>
-                    <ShieldCheck size={28} color="#94A3B8" />
-                    <Text style={styles.emptyTitle}>Hostel Services Synchronized</Text>
-                    <Text style={styles.emptySub}>No active hostel room assignment found for this student account.</Text>
-                  </View>
-                )}
-              </View>
+              <StudentHostelView
+                hostelData={data}
+                onRefresh={fetchModuleData}
+                user={user}
+              />
             )}
           </ScrollView>
         )}

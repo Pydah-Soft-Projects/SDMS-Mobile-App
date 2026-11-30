@@ -26,20 +26,16 @@ import {
   RotateCw,
   ChevronRight,
   GraduationCap,
-  Key,
-  X,
-  Trash2,
 } from 'lucide-react-native';
 import { useAuth } from '../../src/context/AuthContext';
 import authService from '../../src/services/authService';
-import passwordManagerService, { SavedCredential } from '../../src/services/passwordManagerService';
-import SweetAlert from '../../src/components/SweetAlert';
+import passwordManagerService from '../../src/services/passwordManagerService';
 import CustomInput from '../../src/components/CustomInput';
 import CustomButton from '../../src/components/CustomButton';
 
 export default function LoginScreen() {
   const router = useRouter();
-  const { studentLogin, parentLogin, completeLogin } = useAuth();
+  const { studentLogin, parentLogin } = useAuth();
   const scrollRef = useRef<ScrollView>(null);
 
   // Active Role Tab: 'student' | 'parent'
@@ -52,11 +48,6 @@ export default function LoginScreen() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [isPasswordFocused, setIsPasswordFocused] = useState(false);
-
-  // Password Manager On-Focus Suggestions State (Only appears when user taps username field)
-  const [savedCredentials, setSavedCredentials] = useState<SavedCredential[]>([]);
-  const [showPmSuggestions, setShowPmSuggestions] = useState(false);
-  const [revealedUser, setRevealedUser] = useState<string | null>(null);
 
   // Parent Login State
   const [parentMobile, setParentMobile] = useState('');
@@ -85,19 +76,8 @@ export default function LoginScreen() {
     };
   }, [isPasswordFocused]);
 
-  const handleIdentifierFocus = async () => {
-    try {
-      const list = await passwordManagerService.getSavedCredentials();
-      if (list.length > 0) {
-        setSavedCredentials(list);
-        setShowPmSuggestions(true);
-      }
-    } catch {}
-  };
-
   const handlePasswordFocus = () => {
     setIsPasswordFocused(true);
-    setShowPmSuggestions(false);
     setTimeout(() => {
       scrollRef.current?.scrollToEnd({ animated: true });
     }, 150);
@@ -106,7 +86,6 @@ export default function LoginScreen() {
   const handleLogin = async () => {
     Keyboard.dismiss();
     setError(null);
-    setShowPmSuggestions(false);
     const cleanId = identifier.trim();
 
     if (!cleanId) {
@@ -121,40 +100,12 @@ export default function LoginScreen() {
     setLoading(true);
 
     try {
-      const res = await authService.studentLogin({
+      await studentLogin({
         rollNumber: cleanId,
         username: cleanId,
         password,
       });
-
-      // Check if credentials already saved in Password Manager
-      const alreadySaved = await passwordManagerService.isSaved(cleanId, password);
-
-      if (alreadySaved) {
-        Keyboard.dismiss();
-        await new Promise((r) => setTimeout(r, 350));
-        await completeLogin(res.token, res.user, res.userType);
-      } else {
-        // Show Save Password Popup
-        SweetAlert.confirm({
-          title: 'Save Password?',
-          message: `Save this password to Password Manager & Google Password Manager for fast and secure sign-in next time?`,
-          icon: 'question',
-          confirmText: 'Save',
-          cancelText: 'Not Now',
-          onConfirm: async () => {
-            await passwordManagerService.saveCredential(cleanId, password);
-            Keyboard.dismiss();
-            await new Promise((r) => setTimeout(r, 350));
-            await completeLogin(res.token, res.user, res.userType);
-          },
-          onCancel: async () => {
-            Keyboard.dismiss();
-            await new Promise((r) => setTimeout(r, 200));
-            await completeLogin(res.token, res.user, res.userType);
-          },
-        });
-      }
+      passwordManagerService.saveCredential(cleanId, password).catch(() => {});
     } catch (err: any) {
       const serverMessage =
         err.response?.data?.message ||
@@ -371,87 +322,9 @@ export default function LoginScreen() {
                   nativeID="username"
                   id="username"
                   returnKeyType="next"
-                  onFocus={handleIdentifierFocus}
                   inputWrapperStyle={styles.roundedInputWrapper}
                   leftIcon={<User size={19} color="#64748B" />}
                 />
-
-                {/* On-Focus Password Manager Suggestions Dropdown (Only appears when user taps field) */}
-                {showPmSuggestions && savedCredentials.length > 0 && (
-                  <View style={styles.pmPopupCard}>
-                    <View style={styles.pmPopupHeader}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <View style={styles.pmKeyBadge}>
-                          <Key size={12} color="#0047BA" />
-                        </View>
-                        <Text style={styles.pmPopupTitle}>Password Manager</Text>
-                      </View>
-                      <TouchableOpacity
-                        onPress={() => setShowPmSuggestions(false)}
-                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      >
-                        <X size={14} color="#64748B" />
-                      </TouchableOpacity>
-                    </View>
-
-                    <ScrollView nestedScrollEnabled showsVerticalScrollIndicator={false} style={{ maxHeight: 150 }}>
-                      {savedCredentials.map((item) => {
-                        const isRev = revealedUser === item.username;
-                        return (
-                          <View key={item.username} style={styles.pmPopupRow}>
-                            <TouchableOpacity
-                              style={styles.pmPopupRowMain}
-                              onPress={() => {
-                                setIdentifier(item.username);
-                                setPassword(item.password);
-                                setShowPmSuggestions(false);
-                                if (error) setError(null);
-                              }}
-                              activeOpacity={0.7}
-                            >
-                              <View style={styles.pmUserIconCircle}>
-                                <User size={13} color="#0047BA" />
-                              </View>
-                              <View style={{ flex: 1, marginRight: 6 }}>
-                                <Text style={styles.pmUsernameText} numberOfLines={1}>
-                                  {item.username}
-                                </Text>
-                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 }}>
-                                  <Lock size={10} color="#64748B" />
-                                  <Text style={styles.pmPasswordText}>
-                                    {isRev ? item.password : '••••••••'}
-                                  </Text>
-                                  <TouchableOpacity
-                                    onPress={() => setRevealedUser(isRev ? null : item.username)}
-                                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                                  >
-                                    {isRev ? <EyeOff size={11} color="#64748B" /> : <Eye size={11} color="#64748B" />}
-                                  </TouchableOpacity>
-                                </View>
-                              </View>
-
-                              <View style={styles.pmAutofillPill}>
-                                <Text style={styles.pmAutofillPillText}>Autofill</Text>
-                              </View>
-                            </TouchableOpacity>
-
-                            <TouchableOpacity
-                              onPress={async () => {
-                                const updated = await passwordManagerService.removeCredential(item.username);
-                                setSavedCredentials(updated);
-                                if (updated.length === 0) setShowPmSuggestions(false);
-                              }}
-                              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                              style={{ padding: 4 }}
-                            >
-                              <Trash2 size={12} color="#94A3B8" />
-                            </TouchableOpacity>
-                          </View>
-                        );
-                      })}
-                    </ScrollView>
-                  </View>
-                )}
 
                 {/* Password Field */}
                 <CustomInput
@@ -890,85 +763,5 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     color: '#94A3B8',
     textAlign: 'center',
-  },
-
-  // Password Manager Floating Suggestion Dropdown
-  pmPopupCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    borderWidth: 1.5,
-    borderColor: '#BFDBFE',
-    padding: 12,
-    marginTop: -8,
-    marginBottom: 16,
-    shadowColor: '#0047BA',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.12,
-    shadowRadius: 8,
-    elevation: 4,
-  },
-  pmPopupHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingBottom: 8,
-    marginBottom: 6,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
-  },
-  pmKeyBadge: {
-    width: 22,
-    height: 22,
-    borderRadius: 6,
-    backgroundColor: '#EFF6FF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pmPopupTitle: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#0F172A',
-  },
-  pmPopupRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 7,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F8FAFC',
-  },
-  pmPopupRowMain: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  pmUserIconCircle: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: '#EFF6FF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 9,
-  },
-  pmUsernameText: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  pmPasswordText: {
-    fontSize: 10.5,
-    color: '#64748B',
-    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
-  },
-  pmAutofillPill: {
-    backgroundColor: '#0047BA',
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 8,
-  },
-  pmAutofillPillText: {
-    color: '#FFFFFF',
-    fontSize: 10.5,
-    fontWeight: '700',
   },
 });

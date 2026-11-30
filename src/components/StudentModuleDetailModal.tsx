@@ -55,7 +55,9 @@ import {
   Wifi,
   Wind,
   Home,
+  ImagePlus,
 } from 'lucide-react-native';
+import * as ImagePicker from '../utils/imagePickerWrapper';
 import { useRouter } from 'expo-router';
 import api, { getStaticFileUrl } from '../config/api';
 import { useAuth } from '../context/AuthContext';
@@ -243,6 +245,14 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
     block_no: '',
     room_no: '',
   });
+  const [selectedImage, setSelectedImage] = useState<{
+    uri: string;
+    name?: string;
+    type?: string;
+    size?: number;
+    base64?: string;
+  } | null>(null);
+  const [fullImageViewUri, setFullImageViewUri] = useState<string | null>(null);
   const [submittingComplaint, setSubmittingComplaint] = useState(false);
   const [complaintFilter, setComplaintFilter] = useState<'all' | 'pending' | 'in_progress' | 'completed'>('all');
   const [refreshingComplaints, setRefreshingComplaints] = useState(false);
@@ -346,6 +356,58 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
     }
   };
 
+  const handlePickImage = async () => {
+    try {
+      if (!ImagePicker || typeof ImagePicker.launchImageLibraryAsync !== 'function') {
+        SweetAlert.error('Not Available', 'Photo gallery picker is not supported on this environment.');
+        return;
+      }
+
+      if (typeof ImagePicker.requestMediaLibraryPermissionsAsync === 'function') {
+        const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (permissionResult && !permissionResult.granted) {
+          SweetAlert.warning('Permission Denied', 'Please grant photo library access to attach an image.');
+          return;
+        }
+      }
+
+      // Launch gallery picker (does not open camera)
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions?.Images || ('Images' as any),
+        allowsEditing: false,
+        quality: 0.8,
+        base64: true,
+      });
+
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        const asset = result.assets[0];
+        const fileSize = asset.fileSize;
+        if (fileSize && fileSize > 5 * 1024 * 1024) {
+          SweetAlert.warning('File Too Large', 'Please select an image smaller than 5MB.');
+          return;
+        }
+
+        const fileName = asset.fileName || asset.uri.split('/').pop() || 'complaint-photo.jpg';
+        const mimeType = asset.mimeType || 'image/jpeg';
+        const base64Data = asset.base64 ? `data:${mimeType};base64,${asset.base64}` : undefined;
+
+        setSelectedImage({
+          uri: asset.uri,
+          name: fileName,
+          type: mimeType,
+          size: fileSize,
+          base64: base64Data,
+        });
+      }
+    } catch (err: any) {
+      SweetAlert.error('Image Picker Error', err?.message || 'Could not select image.');
+    }
+  };
+
+  const handleRemoveImage = () => {
+    setSelectedImage(null);
+  };
+
   const handleSubmitComplaint = async () => {
     if (!complaintForm.category_id) {
       SweetAlert.warning('Category Required', 'Please select a complaint category.');
@@ -358,6 +420,34 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
 
     try {
       setSubmittingComplaint(true);
+
+      let uploadedS3Url: string | undefined = undefined;
+
+      // If an image is attached, upload directly to AWS S3 bucket 'team-pydah'
+      if (selectedImage?.uri) {
+        try {
+          const fileResp = await fetch(selectedImage.uri);
+          const blob = await fileResp.blob();
+          const ext = selectedImage.type?.includes('png') ? 'png' : 'jpg';
+          const s3Filename = `ticket-${Date.now()}-${Math.floor(Math.random() * 1e9)}.${ext}`;
+          const s3Endpoint = `https://team-pydah.s3.ap-south-1.amazonaws.com/complaints/${s3Filename}`;
+
+          const uploadRes = await fetch(s3Endpoint, {
+            method: 'PUT',
+            headers: {
+              'Content-Type': selectedImage.type || 'image/jpeg',
+            },
+            body: blob,
+          });
+
+          if (uploadRes.ok) {
+            uploadedS3Url = s3Endpoint;
+          }
+        } catch (s3Err: any) {
+          logger.warn('S3_UPLOAD', 'Direct S3 upload fallback', s3Err?.message || s3Err);
+        }
+      }
+
       await api.post('/tickets', {
         category_id: complaintForm.category_id,
         sub_category_id: complaintForm.sub_category_id || undefined,
@@ -365,10 +455,13 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
         description: complaintForm.description.trim() || undefined,
         block_no: complaintForm.block_no.trim() || undefined,
         room_no: complaintForm.room_no.trim() || undefined,
+        reference_site: 'SDMS',
+        photo_url: uploadedS3Url || selectedImage?.base64 || undefined,
       });
 
       SweetAlert.success('Complaint Submitted', 'Your maintenance complaint has been logged and assigned.');
       setShowComplaintModal(false);
+      setSelectedImage(null);
       setComplaintForm({
         category_id: '',
         sub_category_id: '',
@@ -2161,6 +2254,50 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                       onChangeText={(val) => setComplaintForm(prev => ({ ...prev, description: val }))}
                     />
 
+                    {/* Attach Photo (Optional) - Gallery File Attachment */}
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155', marginBottom: 6, marginTop: 4 }}>
+                      Attach Photo (Optional)
+                    </Text>
+                    {selectedImage ? (
+                      <View style={styles.complaintImagePreviewRow}>
+                        <Image
+                          source={{ uri: selectedImage.uri }}
+                          style={styles.complaintImageThumb}
+                          resizeMode="cover"
+                        />
+                        <View style={{ flex: 1, paddingHorizontal: 10 }}>
+                          <Text style={styles.complaintImageName} numberOfLines={1}>
+                            {selectedImage.name || 'Attached Photo'}
+                          </Text>
+                          <Text style={styles.complaintImageSub}>
+                            {selectedImage.size ? `${(selectedImage.size / (1024 * 1024)).toFixed(2)} MB • ` : ''}Ready to attach
+                          </Text>
+                        </View>
+                        <TouchableOpacity
+                          style={styles.complaintImageRemoveBtn}
+                          onPress={handleRemoveImage}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          activeOpacity={0.7}
+                        >
+                          <X size={15} color="#DC2626" />
+                        </TouchableOpacity>
+                      </View>
+                    ) : (
+                      <TouchableOpacity
+                        style={styles.complaintAttachBtn}
+                        onPress={handlePickImage}
+                        activeOpacity={0.7}
+                      >
+                        <View style={styles.complaintAttachIconCircle}>
+                          <ImagePlus size={18} color="#0047BA" />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.complaintAttachText}>Add Image File (Optional)</Text>
+                          <Text style={styles.complaintAttachHint}>Select photo from device gallery (Optional • Max 5MB)</Text>
+                        </View>
+                      </TouchableOpacity>
+                    )}
+
                     <View style={styles.actionModalButtons}>
                       <TouchableOpacity
                         style={[styles.actionModalButton, styles.actionModalCancelButton]}
@@ -2438,16 +2575,50 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
 
                       {/* Photo if present */}
                       {t.photo_url ? (
-                        <View style={{ marginBottom: 14 }}>
-                          <Text style={{ fontSize: 11, fontWeight: '700', color: '#64748B', marginBottom: 6 }}>
-                            Attached Photo
-                          </Text>
-                          <Image
-                            source={{ uri: t.photo_url.startsWith('http') || t.photo_url.startsWith('data:') ? t.photo_url : getStaticFileUrl(t.photo_url) }}
-                            style={{ width: '100%', height: 180, borderRadius: 10, backgroundColor: '#E2E8F0' }}
-                            resizeMode="cover"
-                          />
-                        </View>
+                        (() => {
+                          const imgUri = t.photo_url.startsWith('http') || t.photo_url.startsWith('data:')
+                            ? t.photo_url
+                            : getStaticFileUrl(t.photo_url);
+                          return (
+                            <View style={{ marginBottom: 14 }}>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                                <Text style={{ fontSize: 11, fontWeight: '700', color: '#64748B' }}>
+                                  Attached Photo
+                                </Text>
+                                <TouchableOpacity
+                                  onPress={() => setFullImageViewUri(imgUri)}
+                                  hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }}
+                                  style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
+                                >
+                                  <Eye size={12} color="#0047BA" />
+                                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#0047BA' }}>Full View</Text>
+                                </TouchableOpacity>
+                              </View>
+                              <TouchableOpacity
+                                activeOpacity={0.9}
+                                onPress={() => setFullImageViewUri(imgUri)}
+                                style={{
+                                  borderRadius: 12,
+                                  overflow: 'hidden',
+                                  borderWidth: 1,
+                                  borderColor: '#E2E8F0',
+                                  backgroundColor: '#0F172A',
+                                  width: '100%',
+                                  minHeight: 220,
+                                  maxHeight: 340,
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                }}
+                              >
+                                <Image
+                                  source={{ uri: imgUri }}
+                                  style={{ width: '100%', height: 260 }}
+                                  resizeMode="contain"
+                                />
+                              </TouchableOpacity>
+                            </View>
+                          );
+                        })()
                       ) : null}
 
                       {/* Status History Timeline */}
@@ -2645,6 +2816,42 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                 </View>
               </ScrollView>
             </View>
+          </View>
+        </Modal>
+
+        {/* Full Image Preview Modal (Shows complete photo without any cropping) */}
+        <Modal
+          visible={!!fullImageViewUri}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setFullImageViewUri(null)}
+        >
+          <View style={{ flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.94)', justifyContent: 'center', alignItems: 'center' }}>
+            <TouchableOpacity
+              onPress={() => setFullImageViewUri(null)}
+              style={{
+                position: 'absolute',
+                top: 50,
+                right: 20,
+                zIndex: 20,
+                width: 40,
+                height: 40,
+                borderRadius: 20,
+                backgroundColor: 'rgba(255, 255, 255, 0.25)',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
+              <X size={22} color="#FFFFFF" />
+            </TouchableOpacity>
+            {fullImageViewUri ? (
+              <Image
+                source={{ uri: fullImageViewUri }}
+                style={{ width: '95%', height: '82%' }}
+                resizeMode="contain"
+              />
+            ) : null}
           </View>
         </Modal>
       </View>
@@ -3599,6 +3806,73 @@ const styles = StyleSheet.create({
   dropdownItemTextSelected: {
     color: '#0047BA',
     fontWeight: '700',
+  },
+  complaintAttachBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: '#CBD5E1',
+    backgroundColor: '#F8FAFC',
+    marginBottom: 6,
+  },
+  complaintAttachIconCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#EFF6FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  complaintAttachText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  complaintAttachHint: {
+    fontSize: 10.5,
+    color: '#64748B',
+    marginTop: 1,
+  },
+  complaintImagePreviewRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
+    marginBottom: 6,
+  },
+  complaintImageThumb: {
+    width: 48,
+    height: 48,
+    borderRadius: 8,
+    backgroundColor: '#E2E8F0',
+  },
+  complaintImageName: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#1E293B',
+  },
+  complaintImageSub: {
+    fontSize: 10.5,
+    color: '#16A34A',
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  complaintImageRemoveBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#FEE2E2',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 4,
   },
   complaintCard: {
     backgroundColor: '#FFFFFF',

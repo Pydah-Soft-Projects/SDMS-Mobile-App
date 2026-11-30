@@ -28,6 +28,8 @@ export interface ParentOtpSendResponse {
   success: boolean;
   message?: string;
   studentCount?: number;
+  debugOtp?: string;
+  otp?: string;
 }
 
 export interface ParentVerifyResponse {

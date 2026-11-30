@@ -38,6 +38,7 @@ import {
   Crosshair,
 } from 'lucide-react-native';
 import api from '../config/api';
+import SweetAlert from './SweetAlert';
 import { ModuleContentSkeleton } from './SkeletonLoader';
 
 const RNWebView = WebView as any;
@@ -612,18 +613,18 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
   // Open Phone call
   const handleCallDriver = (phone?: string) => {
     if (!phone) {
-      Alert.alert('Phone Unavailable', 'Driver contact number is not registered.');
+      SweetAlert.warning('Phone Unavailable', 'Driver contact number is not registered.');
       return;
     }
     Linking.openURL(`tel:${phone}`).catch(() => {
-      Alert.alert('Unable to Call', 'Your device does not support telephone dialing.');
+      SweetAlert.warning('Unable to Call', 'Your device does not support telephone dialing.');
     });
   };
 
   // Open Google Maps navigation to a stop
   const handleOpenNavigation = (lat?: number, lng?: number, label?: string) => {
     if (!lat || !lng) {
-      Alert.alert('Coordinates Unavailable', 'GPS coordinates for this stop are not specified.');
+      SweetAlert.warning('Coordinates Unavailable', 'GPS coordinates for this stop are not specified.');
       return;
     }
     const url = Platform.select({

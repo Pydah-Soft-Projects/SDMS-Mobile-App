@@ -5,6 +5,7 @@ import { ArrowLeft, KeyRound } from 'lucide-react-native';
 import CustomInput from '../../src/components/CustomInput';
 import CustomButton from '../../src/components/CustomButton';
 import authService from '../../src/services/authService';
+import SweetAlert from '../../src/components/SweetAlert';
 
 export default function ForgotPasswordScreen() {
   const router = useRouter();
@@ -16,11 +17,11 @@ export default function ForgotPasswordScreen() {
   const handleSubmit = async () => {
     const cleaned = phoneNumber.trim();
     if (!cleaned) {
-      Alert.alert('Required', 'Please enter your registered phone number.');
+      SweetAlert.warning('Phone Required', 'Please enter your registered phone number.');
       return;
     }
     if (!/^\d{10}$/.test(cleaned)) {
-      Alert.alert('Invalid', 'Please enter a valid 10-digit phone number.');
+      SweetAlert.warning('Invalid Phone', 'Please enter a valid 10-digit phone number.');
       return;
     }
 
@@ -28,7 +29,7 @@ export default function ForgotPasswordScreen() {
     try {
       const res = await authService.forgotPassword(cleaned);
       if (res?.success === false) {
-        Alert.alert('Request Failed', res.message || 'Could not reset password.');
+        SweetAlert.error('Request Failed', res.message || 'Could not reset password.');
         return;
       }
       const accounts = Array.isArray(res?.data)
@@ -39,7 +40,7 @@ export default function ForgotPasswordScreen() {
         res?.message || `New password has been sent to ${cleaned}.`
       );
     } catch (err: any) {
-      Alert.alert(
+      SweetAlert.error(
         'Request Failed',
         err.response?.data?.message || 'Could not process request. Please contact the administrator.'
       );

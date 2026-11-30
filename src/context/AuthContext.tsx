@@ -14,6 +14,7 @@ interface AuthContextType {
   studentLogin: (payload: StudentLoginPayload) => Promise<void>;
   staffLogin: (payload: StaffLoginPayload) => Promise<void>;
   parentLogin: (token: string, user: ParentUser) => Promise<void>;
+  completeLogin: (token: string, user: any, userType: UserRole) => Promise<void>;
   switchChild: (studentId: number | string) => Promise<boolean>;
   logout: () => Promise<void>;
   refreshSession: () => Promise<void>;
@@ -123,6 +124,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const completeLogin = async (tokenVal: string, userVal: any, userTypeVal: UserRole) => {
+    setIsLoading(true);
+    try {
+      setToken(tokenVal);
+      setUser(userVal);
+      setUserType(userTypeVal);
+
+      await AsyncStorage.multiSet([
+        [STORAGE_KEYS.TOKEN, tokenVal],
+        [STORAGE_KEYS.USER, JSON.stringify(userVal)],
+        [STORAGE_KEYS.USER_TYPE, userTypeVal],
+      ]);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const switchChild = async (studentId: number | string): Promise<boolean> => {
     try {
       const res = await parentService.switchChild(studentId);
@@ -185,6 +203,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         studentLogin,
         staffLogin,
         parentLogin,
+        completeLogin,
         switchChild,
         logout,
         refreshSession,

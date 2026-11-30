@@ -46,6 +46,7 @@ import { useAuth } from '../context/AuthContext';
 import { getStaticFileUrl } from '../config/api';
 import studentService from '../services/studentService';
 import { StudentModuleItem } from './StudentModuleDetailModal';
+import SweetAlert from './SweetAlert';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const DRAWER_WIDTH = Math.min(SCREEN_WIDTH * 0.84, 340);
@@ -596,7 +597,17 @@ export const StudentSidebarDrawer: React.FC<StudentSidebarDrawerProps> = ({
                 style={styles.logoutBtn}
                 onPress={() => {
                   handleClose();
-                  logout();
+                  setTimeout(() => {
+                    SweetAlert.confirm({
+                      title: 'Sign Out',
+                      message: 'Are you sure you want to sign out of your student account?',
+                      icon: 'logout',
+                      confirmText: 'Sign Out',
+                      cancelText: 'Cancel',
+                      isDestructive: true,
+                      onConfirm: logout,
+                    });
+                  }, 250);
                 }}
                 activeOpacity={0.8}
               >

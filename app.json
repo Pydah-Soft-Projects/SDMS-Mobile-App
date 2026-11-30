@@ -24,6 +24,20 @@
       "package": "com.pydahsoft.campobuddy",
       "googleServicesFile": "./google-services.json",
       "usesCleartextTraffic": true,
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "campobuddy.pydahsoft.com",
+              "pathPrefix": "/"
+            }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ],
       "permissions": [
         "RECEIVE_BOOT_COMPLETED",
         "VIBRATE",

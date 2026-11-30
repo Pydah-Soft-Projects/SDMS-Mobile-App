@@ -13,6 +13,7 @@ import UpdateModal from '../src/components/UpdateModal';
 import { SkeletonBox } from '../src/components/SkeletonLoader';
 import NotificationBanner from '../src/components/NotificationBanner';
 import NotificationPermissionModal from '../src/components/NotificationPermissionModal';
+import { SweetAlertContainer } from '../src/components/SweetAlert';
 import notificationService, { isExpoGo } from '../src/services/notificationService';
 import { initGlobalFont } from '../src/utils/customFont';
 
@@ -307,6 +308,9 @@ function RootNavigation() {
         onConfirm={handleConfirmUpdate}
         onDismiss={handleDismissUpdate}
       />
+
+      {/* Global Minimal SweetAlert Popup Dialogs */}
+      <SweetAlertContainer />
     </>
   );
 }

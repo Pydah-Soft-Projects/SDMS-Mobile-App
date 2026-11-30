@@ -38,6 +38,7 @@ import { AnnouncementsSkeleton } from '../../src/components/SkeletonLoader';
 import announcementService from '../../src/services/announcementService';
 import studentService from '../../src/services/studentService';
 import notificationService from '../../src/services/notificationService';
+import SweetAlert from '../../src/components/SweetAlert';
 import { isExamRelated } from '../../src/utils/filterUtils';
 import { Announcement } from '../../src/types';
 import api, { getStaticFileUrl } from '../../src/config/api';
@@ -250,7 +251,7 @@ export default function AnnouncementsScreen() {
     try {
       await Linking.openURL(url);
     } catch (error: any) {
-      Alert.alert('Unable to open attachment', error.message || 'Please try again later.');
+      SweetAlert.error('Unable to open attachment', error.message || 'Please try again later.');
     }
   };
 
@@ -262,69 +263,66 @@ export default function AnnouncementsScreen() {
     try {
       if (isRegistered) {
         await api.delete(`/events/${eventId}/register`);
-        Alert.alert('Registration Cancelled', 'Your registration has been cancelled.');
+        SweetAlert.info('Registration Cancelled', 'Your registration has been cancelled.');
       } else {
         await api.post(`/events/${eventId}/register`);
-        Alert.alert('Registered Successfully!', 'You are registered for this event.');
+        SweetAlert.success('Registered Successfully!', 'You are registered for this event.');
       }
       // Refresh event list
       const updatedEvents = await studentService.getEvents();
       setEvents(sortEventsNewestFirst((updatedEvents || []).filter((item: any) => !isExamRelated(item))));
     } catch (err: any) {
       const msg = err.response?.data?.message || err.message || 'Action failed. Please try again.';
-      Alert.alert('Event Action', msg);
+      SweetAlert.error('Event Action', msg);
     } finally {
       setRegisteringEventId(null);
     }
   };
 
   const handleVote = async (pollId: number | string, optionIndex: number, optionText?: string) => {
-    Alert.alert(
-      'Confirm Your Vote',
-      `Are you sure you want to vote for "${optionText || 'this option'}"? Once recorded, your vote cannot be changed.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Confirm & Submit',
-          onPress: async () => {
-            setVotingPollId(pollId);
-            try {
-              await announcementService.votePoll(pollId, optionIndex);
-              Alert.alert('Vote Recorded!', 'Thank you! Your response has been recorded.');
-              // Optimistically update local poll state
-              setPolls((prev) =>
-                prev.map((p) => {
-                  if (p.id === pollId) {
-                    const newCounts = Array.isArray(p.vote_counts) ? [...p.vote_counts] : [];
-                    newCounts[optionIndex] = (newCounts[optionIndex] || 0) + 1;
-                    return {
-                      ...p,
-                      has_voted: true,
-                      selected_option: optionIndex,
-                      total_votes: (p.total_votes || 0) + 1,
-                      vote_counts: newCounts,
-                    };
-                  }
-                  return p;
-                })
-              );
-              // Fetch fresh polls from backend
-              const freshPolls = isStaff
-                ? await announcementService.getAdminPolls()
-                : await announcementService.getStudentPolls();
-              if (Array.isArray(freshPolls) && freshPolls.length > 0) {
-                setPolls(freshPolls);
+    SweetAlert.confirm({
+      title: 'Confirm Your Vote',
+      message: `Are you sure you want to vote for "${optionText || 'this option'}"? Once recorded, your vote cannot be changed.`,
+      icon: 'question',
+      confirmText: 'Confirm & Submit',
+      cancelText: 'Cancel',
+      onConfirm: async () => {
+        setVotingPollId(pollId);
+        try {
+          await announcementService.votePoll(pollId, optionIndex);
+          SweetAlert.success('Vote Recorded!', 'Thank you! Your response has been recorded.');
+          // Optimistically update local poll state
+          setPolls((prev) =>
+            prev.map((p) => {
+              if (p.id === pollId) {
+                const newCounts = Array.isArray(p.vote_counts) ? [...p.vote_counts] : [];
+                newCounts[optionIndex] = (newCounts[optionIndex] || 0) + 1;
+                return {
+                  ...p,
+                  has_voted: true,
+                  selected_option: optionIndex,
+                  total_votes: (p.total_votes || 0) + 1,
+                  vote_counts: newCounts,
+                };
               }
-            } catch (err: any) {
-              const msg = err.response?.data?.message || err.message || 'Failed to submit vote. Please try again.';
-              Alert.alert('Voting Notice', msg);
-            } finally {
-              setVotingPollId(null);
-            }
-          },
-        },
-      ]
-    );
+              return p;
+            })
+          );
+          // Fetch fresh polls from backend
+          const freshPolls = isStaff
+            ? await announcementService.getAdminPolls()
+            : await announcementService.getStudentPolls();
+          if (Array.isArray(freshPolls) && freshPolls.length > 0) {
+            setPolls(freshPolls);
+          }
+        } catch (err: any) {
+          const msg = err.response?.data?.message || err.message || 'Failed to submit vote. Please try again.';
+          SweetAlert.error('Voting Notice', msg);
+        } finally {
+          setVotingPollId(null);
+        }
+      },
+    });
   };
 
   const getPriorityStyle = (priority: string) => {
@@ -421,7 +419,7 @@ export default function AnnouncementsScreen() {
                   const granted = await notificationService.requestPermissionWithPrompt();
                   if (granted) {
                     setHasPermission(true);
-                    Alert.alert(
+                    SweetAlert.success(
                       'Notifications Enabled',
                       'You are now set up to receive instant alerts for important college circulars and events.'
                     );

@@ -30,6 +30,7 @@ import {
 } from 'lucide-react-native';
 import api from '../config/api';
 import { FeedbackSkeleton, QuestionFormSkeleton } from './SkeletonLoader';
+import SweetAlert from './SweetAlert';
 
 /* ── Helper: Format Title Case ─────────────────────────────────────── */
 const toTitleCase = (str?: string) => {
@@ -286,7 +287,7 @@ export const StudentFeedbackView: React.FC<StudentFeedbackViewProps> = ({
   const handleOpenForm = async (subject: any) => {
     if (!activePub) return;
     if (isSubmitted(activePub, subject)) {
-      Alert.alert('Feedback Submitted', 'You have already submitted feedback for this subject.');
+      SweetAlert.info('Feedback Submitted', 'You have already submitted feedback for this subject.');
       return;
     }
 
@@ -345,11 +346,11 @@ export const StudentFeedbackView: React.FC<StudentFeedbackViewProps> = ({
 
         setFormQuestions(parsedQuestions);
       } else {
-        Alert.alert('Notice', 'Could not load the feedback form questions.');
+        SweetAlert.warning('Notice', 'Could not load the feedback form questions.');
         setModalPub(null);
       }
     } catch (err: any) {
-      Alert.alert('Error', err.response?.data?.message || 'Failed to load feedback form questions.');
+      SweetAlert.error('Error', err.response?.data?.message || 'Failed to load feedback form questions.');
       setModalPub(null);
     } finally {
       setFormLoading(false);
@@ -377,7 +378,7 @@ export const StudentFeedbackView: React.FC<StudentFeedbackViewProps> = ({
     });
 
     if (missing.length > 0) {
-      Alert.alert(
+      SweetAlert.warning(
         'Required Questions',
         `Please complete all mandatory questions before submitting (${missing.length} unanswered).`
       );
@@ -417,14 +418,14 @@ export const StudentFeedbackView: React.FC<StudentFeedbackViewProps> = ({
           // ignore
         }
         setSubmittedMap((prev) => ({ ...prev, [subKey]: true }));
-        Alert.alert('Feedback Submitted!', 'Thank you! Your feedback has been recorded anonymously.');
+        SweetAlert.success('Feedback Submitted!', 'Thank you! Your feedback has been recorded anonymously.');
         handleCloseModal();
         if (onRefresh) onRefresh();
       } else {
-        Alert.alert('Submission Error', res.data?.message || 'Failed to submit feedback.');
+        SweetAlert.error('Submission Error', res.data?.message || 'Failed to submit feedback.');
       }
     } catch (err: any) {
-      Alert.alert('Submission Failed', err.response?.data?.message || 'Unable to submit feedback right now.');
+      SweetAlert.error('Submission Failed', err.response?.data?.message || 'Unable to submit feedback right now.');
     } finally {
       setSubmitting(false);
     }

@@ -46,6 +46,7 @@ import {
   Landmark,
 } from 'lucide-react-native';
 import { useAuth } from '../../src/context/AuthContext';
+import SweetAlert from '../../src/components/SweetAlert';
 import Header from '../../src/components/Header';
 import { ProfileSkeleton } from '../../src/components/SkeletonLoader';
 import api, { getStaticFileUrl } from '../../src/config/api';
@@ -508,7 +509,7 @@ export default function ProfileScreen() {
     }
     if (editEmail.trim() && editEmail.trim() !== curEmail.trim()) {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editEmail.trim())) {
-        Alert.alert('Invalid Email', 'Please enter a valid email address.');
+        SweetAlert.warning('Invalid Email', 'Please enter a valid email address.');
         return;
       }
       changes.email = editEmail.trim();
@@ -527,7 +528,7 @@ export default function ProfileScreen() {
     }
 
     if (Object.keys(changes).length === 0) {
-      Alert.alert(
+      SweetAlert.info(
         'No Changes Detected',
         'You have not changed any details to submit for review.'
       );
@@ -540,13 +541,13 @@ export default function ProfileScreen() {
         requested_changes: changes,
       });
       setProfileModalVisible(false);
-      Alert.alert(
+      SweetAlert.success(
         'Request Submitted',
         'Your profile update request has been submitted for principal and admin review.'
       );
       await fetchStudentRequests();
     } catch (err: any) {
-      Alert.alert(
+      SweetAlert.error(
         'Submission Failed',
         err.response?.data?.message || 'Unable to submit change request. Please try again.'
       );
@@ -557,15 +558,15 @@ export default function ProfileScreen() {
 
   const handleChangePassword = async () => {
     if (!newPassword.trim()) {
-      Alert.alert('Password Required', 'Please enter your new password.');
+      SweetAlert.warning('Password Required', 'Please enter your new password.');
       return;
     }
     if (newPassword.trim().length < 6) {
-      Alert.alert('Password Too Short', 'Password must be at least 6 characters long.');
+      SweetAlert.warning('Password Too Short', 'Password must be at least 6 characters long.');
       return;
     }
     if (confirmPassword && newPassword !== confirmPassword) {
-      Alert.alert('Passwords Mismatch', 'The passwords entered do not match.');
+      SweetAlert.error('Passwords Mismatch', 'The passwords entered do not match.');
       return;
     }
 
@@ -576,7 +577,7 @@ export default function ProfileScreen() {
           newPassword: newPassword.trim(),
         });
         if (response.data?.success !== false) {
-          Alert.alert('Success', 'Your password has been updated successfully.');
+          SweetAlert.success('Password Updated', 'Your password has been updated successfully.');
           setPasswordModalVisible(false);
           setNewPassword('');
           setConfirmPassword('');
@@ -586,13 +587,13 @@ export default function ProfileScreen() {
       }
       // Fallback for staff or alternative auth endpoint
       await authService.changePassword(currentPassword, newPassword.trim());
-      Alert.alert('Success', 'Your password has been updated successfully.');
+      SweetAlert.success('Password Updated', 'Your password has been updated successfully.');
       setPasswordModalVisible(false);
       setNewPassword('');
       setConfirmPassword('');
       setCurrentPassword('');
     } catch (err: any) {
-      Alert.alert(
+      SweetAlert.error(
         'Password Change Failed',
         err.response?.data?.message || 'Unable to update password. Please check your credentials.'
       );
@@ -602,10 +603,15 @@ export default function ProfileScreen() {
   };
 
   const handleLogout = () => {
-    Alert.alert('Sign Out', 'Are you sure you want to log out of your SDMS account?', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Log Out', style: 'destructive', onPress: logout },
-    ]);
+    SweetAlert.confirm({
+      title: 'Sign Out',
+      message: 'Are you sure you want to log out of your SDMS account?',
+      icon: 'logout',
+      confirmText: 'Sign Out',
+      cancelText: 'Cancel',
+      isDestructive: true,
+      onConfirm: logout,
+    });
   };
 
   const parsedRequestedChanges = useMemo(() => {

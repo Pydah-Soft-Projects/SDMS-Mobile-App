@@ -37,10 +37,72 @@ import {
 } from 'lucide-react-native';
 import { useAuth } from '../context/AuthContext';
 import Header from './Header';
+import SweetAlert from './SweetAlert';
 import parentService, { ParentChildSummary, ParentDashboardSummary } from '../services/parentService';
+import announcementService from '../services/announcementService';
+import notificationService from '../services/notificationService';
+import { Announcement } from '../types';
 import { getStaticFileUrl } from '../config/api';
 import { DashboardSkeleton } from './SkeletonLoader';
 import DigitalStudentIdCardModal from './DigitalStudentIdCardModal';
+
+// Parent Portal Services with rich 3D Dashboard Card Images
+const PARENT_SERVICES = [
+  {
+    key: 'attendance',
+    label: 'Attendance',
+    route: '/(tabs)/attendance',
+    image: require('../../assets/dashboard/attendance.webp'),
+  },
+  {
+    key: 'fees',
+    label: 'Fee Dues',
+    route: '/(tabs)/fees',
+    image: require('../../assets/dashboard/fees.webp'),
+  },
+  {
+    key: 'timetable',
+    label: 'Timetable',
+    route: '/student-module/timetable',
+    image: require('../../assets/dashboard/timetable.webp'),
+  },
+  {
+    key: 'results',
+    label: 'Results',
+    route: '/student-module/results',
+    image: require('../../assets/dashboard/results.webp'),
+  },
+  {
+    key: 'transport',
+    label: 'Bus (GPS)',
+    route: '/student-module/transport',
+    image: require('../../assets/dashboard/transport.webp'),
+  },
+  {
+    key: 'academic',
+    label: 'Academic',
+    route: '/student-module/calendar',
+    image: require('../../assets/dashboard/academic.webp'),
+  },
+  {
+    key: 'hostel',
+    label: 'Hostel',
+    route: '/student-module/hostel',
+    image: require('../../assets/dashboard/hostel.webp'),
+  },
+  {
+    key: 'services',
+    label: 'Services',
+    route: '/student-module/services',
+    image: require('../../assets/dashboard/services.webp'),
+  },
+  {
+    key: 'announcements',
+    label: 'Notices',
+    route: '/(tabs)/announcements',
+    image: require('../../assets/dashboard/documents.webp'),
+  },
+];
 
 export const ParentDashboardView: React.FC = () => {
   const router = useRouter();
@@ -60,6 +122,8 @@ export const ParentDashboardView: React.FC = () => {
   });
   const [switchingChildId, setSwitchingChildId] = useState<number | string | null>(null);
   const [showIdCardModal, setShowIdCardModal] = useState(false);
+  const [wardAnnouncements, setWardAnnouncements] = useState<Announcement[]>([]);
+  const [unreadCount, setUnreadCount] = useState<number>(0);
 
   // Dynamic greeting: Good Morning, Good Afternoon, or Good Evening
   const greetingText = useMemo(() => {
@@ -74,11 +138,12 @@ export const ParentDashboardView: React.FC = () => {
     else setLoading(true);
 
     try {
-      const [summaryRes, profileRes, feeRes, childrenRes] = await Promise.allSettled([
+      const [summaryRes, profileRes, feeRes, childrenRes, annRes] = await Promise.allSettled([
         parentService.getDashboardSummary(),
         parentService.getProfile(),
         parentService.getFees(),
         parentService.getChildren(),
+        announcementService.getStudentAnnouncements(),
       ]);
 
       if (summaryRes.status === 'fulfilled' && summaryRes.value) {
@@ -95,6 +160,13 @@ export const ParentDashboardView: React.FC = () => {
       } else if (Array.isArray(parentUser?.students) && parentUser.students.length > 0) {
         setChildrenList(parentUser.students);
       }
+      if (annRes.status === 'fulfilled' && Array.isArray(annRes.value)) {
+        setWardAnnouncements(annRes.value);
+      }
+
+      // Proactively check for new push alerts & notifications for the active ward
+      notificationService.checkForNewAlerts().catch(() => {});
+      notificationService.getUnreadCount().then(setUnreadCount).catch(() => {});
     } catch (e) {
       console.error('Failed to load parent dashboard:', e);
     } finally {
@@ -107,6 +179,13 @@ export const ParentDashboardView: React.FC = () => {
     loadAllData();
   }, [loadAllData, parentUser?.studentId, parentUser?.id]);
 
+  // Subscribe to live unread notification badge updates
+  useEffect(() => {
+    notificationService.getUnreadCount().then(setUnreadCount).catch(() => {});
+    const unsub = notificationService.subscribeBadge(setUnreadCount);
+    return unsub;
+  }, []);
+
   const handleSwitchChild = async (childId: number | string) => {
     if (String(childId) === String(parentUser?.studentId || parentUser?.id)) return;
     try {
@@ -115,10 +194,10 @@ export const ParentDashboardView: React.FC = () => {
       if (success) {
         await loadAllData();
       } else {
-        Alert.alert('Switch Child', 'Could not switch active child. Please try again.');
+        SweetAlert.warning('Switch Ward', 'Could not switch active ward. Please try again.');
       }
     } catch {
-      Alert.alert('Error', 'Failed to switch child.');
+      SweetAlert.error('Switch Error', 'Failed to switch active ward.');
     } finally {
       setSwitchingChildId(null);
     }
@@ -363,77 +442,25 @@ export const ParentDashboardView: React.FC = () => {
           </TouchableOpacity>
         </View>
 
-        {/* 4. QUICK PORTAL SERVICES */}
+        {/* 4. DYNAMIC SDMS PORTALS & SERVICES (3-Column Grid with Dashboard Images) */}
         <View style={styles.sectionHeaderRow}>
           <Text style={styles.sectionTitle}>Portals & Services</Text>
         </View>
 
         <View style={styles.servicesGrid}>
-          <TouchableOpacity
-            style={styles.serviceTile}
-            onPress={() => router.push('/(tabs)/attendance')}
-            activeOpacity={0.8}
-          >
-            <View style={[styles.serviceIconBox, { backgroundColor: '#EFF6FF' }]}>
-              <CheckCircle2 size={22} color="#0047BA" />
-            </View>
-            <Text style={styles.serviceTileLabel}>Attendance</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.serviceTile}
-            onPress={() => router.push('/(tabs)/fees')}
-            activeOpacity={0.8}
-          >
-            <View style={[styles.serviceIconBox, { backgroundColor: '#F0FDF4' }]}>
-              <CreditCard size={22} color="#16A34A" />
-            </View>
-            <Text style={styles.serviceTileLabel}>Fee Dues</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.serviceTile}
-            onPress={() => router.push('/student-module/timetable' as any)}
-            activeOpacity={0.8}
-          >
-            <View style={[styles.serviceIconBox, { backgroundColor: '#FFF7ED' }]}>
-              <Clock size={22} color="#EA580C" />
-            </View>
-            <Text style={styles.serviceTileLabel}>Timetable</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.serviceTile}
-            onPress={() => router.push('/student-module/transport' as any)}
-            activeOpacity={0.8}
-          >
-            <View style={[styles.serviceIconBox, { backgroundColor: '#FAF5FF' }]}>
-              <Bus size={22} color="#9333EA" />
-            </View>
-            <Text style={styles.serviceTileLabel}>Bus (GPS)</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.serviceTile}
-            onPress={() => router.push('/student-module/calendar' as any)}
-            activeOpacity={0.8}
-          >
-            <View style={[styles.serviceIconBox, { backgroundColor: '#EFF6FF' }]}>
-              <Calendar size={22} color="#0284C7" />
-            </View>
-            <Text style={styles.serviceTileLabel}>Calendar</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.serviceTile}
-            onPress={() => router.push('/(tabs)/announcements')}
-            activeOpacity={0.8}
-          >
-            <View style={[styles.serviceIconBox, { backgroundColor: '#FEF2F2' }]}>
-              <Megaphone size={22} color="#DC2626" />
-            </View>
-            <Text style={styles.serviceTileLabel}>Notices</Text>
-          </TouchableOpacity>
+          {PARENT_SERVICES.map((action) => (
+            <TouchableOpacity
+              key={action.key}
+              style={styles.serviceTile}
+              onPress={() => router.push(action.route as any)}
+              activeOpacity={0.8}
+            >
+              <Image source={action.image} style={styles.serviceTileImage} resizeMode="contain" />
+              <Text style={styles.serviceTileLabel} numberOfLines={1}>
+                {action.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
         </View>
 
         {/* 5. TODAY'S CLASSES */}
@@ -464,15 +491,66 @@ export const ParentDashboardView: React.FC = () => {
           </View>
         )}
 
-        {/* 6. LATEST ANNOUNCEMENTS */}
-        {announcements.length > 0 && (
-          <View style={styles.sectionWrap}>
-            <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionTitle}>Latest Notices & Circulars</Text>
-              <TouchableOpacity onPress={() => router.push('/(tabs)/announcements')}>
-                <Text style={styles.viewAllText}>View All ›</Text>
-              </TouchableOpacity>
+        {/* 6. WARD NOTICES & NOTIFICATIONS */}
+        <View style={styles.sectionWrap}>
+          <View style={styles.sectionHeaderRow}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Text style={styles.sectionTitle}>Ward Notices & Circulars</Text>
+              {unreadCount > 0 && (
+                <View style={styles.unreadCountPill}>
+                  <Text style={styles.unreadCountText}>{unreadCount} New</Text>
+                </View>
+              )}
             </View>
+            <TouchableOpacity onPress={() => router.push('/(tabs)/announcements')}>
+              <Text style={styles.viewAllText}>View All ›</Text>
+            </TouchableOpacity>
+          </View>
+
+          {wardAnnouncements.length > 0 ? (
+            <View style={styles.announcementsList}>
+              {wardAnnouncements.slice(0, 3).map((item, idx) => (
+                <TouchableOpacity
+                  key={item.id || idx}
+                  style={styles.announcementCard}
+                  onPress={() =>
+                    router.push({
+                      pathname: '/(tabs)/announcements',
+                      params: {
+                        tab: 'announcements',
+                        id: String(item.id || ''),
+                        type: 'announcement',
+                        _t: String(Date.now()),
+                      },
+                    } as any)
+                  }
+                  activeOpacity={0.8}
+                >
+                  <View style={styles.announcementIconBox}>
+                    <Megaphone size={16} color="#0047BA" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.announcementTitle} numberOfLines={2}>
+                      {item.title}
+                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
+                      <Text style={styles.announcementDate}>
+                        {(item.createdAt || (item as any).created_at)
+                          ? new Date(item.createdAt || (item as any).created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+                          : 'Recent Circular'}
+                      </Text>
+                      {(item.attachmentUrl || (item as any).attachment_url) && (
+                        <View style={styles.attachmentTag}>
+                          <Text style={styles.attachmentTagText}>Attachment</Text>
+                        </View>
+                      )}
+                    </View>
+                  </View>
+                  <ChevronRight size={16} color="#94A3B8" />
+                </TouchableOpacity>
+              ))}
+            </View>
+          ) : announcements.length > 0 ? (
             <View style={styles.announcementsList}>
               {announcements.slice(0, 3).map((item, idx) => (
                 <TouchableOpacity
@@ -502,11 +580,19 @@ export const ParentDashboardView: React.FC = () => {
                       {item.created_at ? new Date(item.created_at).toLocaleDateString('en-IN') : 'Recent Circular'}
                     </Text>
                   </View>
+                  <ChevronRight size={16} color="#94A3B8" />
                 </TouchableOpacity>
               ))}
             </View>
-          </View>
-        )}
+          ) : (
+            <View style={styles.emptyNoticesBox}>
+              <CheckCircle2 size={20} color="#16A34A" />
+              <Text style={styles.emptyNoticesText}>
+                All caught up! No unread notices for {studentName}.
+              </Text>
+            </View>
+          )}
+        </View>
 
         {/* Digital ID Card Modal */}
         {showIdCardModal && (
@@ -754,33 +840,31 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 10,
+    justifyContent: 'space-between',
   },
   serviceTile: {
     width: '31%',
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
     paddingVertical: 14,
-    paddingHorizontal: 8,
+    paddingHorizontal: 6,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.03,
+    shadowColor: '#0047BA',
+    shadowOffset: { width: 0, height: 1.5 },
+    shadowOpacity: 0.04,
     shadowRadius: 3,
-    elevation: 1,
+    elevation: 2,
   },
-  serviceIconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
+  serviceTileImage: {
+    width: 46,
+    height: 46,
   },
   serviceTileLabel: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '800',
     color: '#0F172A',
     textAlign: 'center',
@@ -857,6 +941,44 @@ const styles = StyleSheet.create({
     color: '#64748B',
     fontWeight: '600',
     marginTop: 2,
+  },
+  unreadCountPill: {
+    backgroundColor: '#DC2626',
+    paddingHorizontal: 7,
+    paddingVertical: 1.5,
+    borderRadius: 10,
+  },
+  unreadCountText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  attachmentTag: {
+    backgroundColor: '#EFF6FF',
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 6,
+  },
+  attachmentTagText: {
+    color: '#0047BA',
+    fontSize: 9.5,
+    fontWeight: '700',
+  },
+  emptyNoticesBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#FFFFFF',
+    padding: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  emptyNoticesText: {
+    color: '#64748B',
+    fontSize: 12,
+    fontWeight: '600',
+    flex: 1,
   },
 });
 

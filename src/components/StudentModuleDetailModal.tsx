@@ -13,6 +13,10 @@ import {
   Platform,
   StatusBar as RNStatusBar,
   TextInput,
+  KeyboardAvoidingView,
+  Dimensions,
+  Keyboard,
+  RefreshControl,
 } from 'react-native';
 import {
   X,
@@ -32,8 +36,10 @@ import {
   Download,
   ExternalLink,
   ChevronRight,
+  ChevronDown,
   Inbox,
   Sparkles,
+  Check,
   CheckCircle2,
   FolderOpen,
   Plus,
@@ -42,6 +48,13 @@ import {
   Eye,
   MapPin,
   RotateCcw,
+  Zap,
+  Droplets,
+  Hammer,
+  Wrench,
+  Wifi,
+  Wind,
+  Home,
 } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import api, { getStaticFileUrl } from '../config/api';
@@ -59,6 +72,7 @@ import { ModuleContentSkeleton } from './SkeletonLoader';
 import logger from '../utils/logger';
 import studentService from '../services/studentService';
 import Header from './Header';
+import SweetAlert, { SweetAlertContainer } from './SweetAlert';
 
 export interface StudentModuleItem {
   id: string;
@@ -80,6 +94,80 @@ interface StudentModuleDetailModalProps {
   module: StudentModuleItem | null;
   onClose: () => void;
 }
+
+const getComplaintCategoryConfig = (categoryName?: string) => {
+  const norm = (categoryName || '').toLowerCase();
+  if (norm.includes('electric') || norm.includes('power') || norm.includes('light') || norm.includes('fan') || norm.includes('wiring') || norm.includes('switch') || norm.includes('plug')) {
+    return {
+      Icon: Zap,
+      color: '#D97706',
+      bg: '#FEF3C7',
+      border: '#FDE68A',
+      label: 'Electrical',
+    };
+  }
+  if (norm.includes('plumb') || norm.includes('water') || norm.includes('tap') || norm.includes('pipe') || norm.includes('leak') || norm.includes('drain') || norm.includes('washroom') || norm.includes('toilet')) {
+    return {
+      Icon: Droplets,
+      color: '#0284C7',
+      bg: '#E0F2FE',
+      border: '#BAE6FD',
+      label: 'Plumbing',
+    };
+  }
+  if (norm.includes('carpent') || norm.includes('furnitur') || norm.includes('wood') || norm.includes('door') || norm.includes('window') || norm.includes('desk') || norm.includes('bench') || norm.includes('lock') || norm.includes('chair')) {
+    return {
+      Icon: Hammer,
+      color: '#B45309',
+      bg: '#FFEDD5',
+      border: '#FED7AA',
+      label: 'Carpentry',
+    };
+  }
+  if (norm.includes('wifi') || norm.includes('net') || norm.includes('it') || norm.includes('internet') || norm.includes('comput') || norm.includes('lan') || norm.includes('system')) {
+    return {
+      Icon: Wifi,
+      color: '#4F46E5',
+      bg: '#EEF2FF',
+      border: '#C7D2FE',
+      label: 'IT & Network',
+    };
+  }
+  if (norm.includes('clean') || norm.includes('sanitat') || norm.includes('waste') || norm.includes('housekeep') || norm.includes('sweep') || norm.includes('garbage') || norm.includes('dust')) {
+    return {
+      Icon: Sparkles,
+      color: '#059669',
+      bg: '#D1FAE5',
+      border: '#A7F3D0',
+      label: 'Housekeeping',
+    };
+  }
+  if (norm.includes('ac') || norm.includes('air') || norm.includes('cool') || norm.includes('hvac') || norm.includes('vent')) {
+    return {
+      Icon: Wind,
+      color: '#0891B2',
+      bg: '#ECFEFF',
+      border: '#CFFAFE',
+      label: 'AC / HVAC',
+    };
+  }
+  if (norm.includes('hostel') || norm.includes('room') || norm.includes('bed') || norm.includes('mess') || norm.includes('dorm')) {
+    return {
+      Icon: Home,
+      color: '#7C3AED',
+      bg: '#F3E8FF',
+      border: '#E9D5FF',
+      label: 'Hostel',
+    };
+  }
+  return {
+    Icon: Wrench,
+    color: '#0047BA',
+    bg: '#EFF6FF',
+    border: '#BFDBFE',
+    label: categoryName || 'Maintenance',
+  };
+};
 
 export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
   module,
@@ -145,6 +233,8 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
   const [joiningClubId, setJoiningClubId] = useState<number | string | null>(null);
   const [complaintCategories, setComplaintCategories] = useState<any[]>([]);
   const [showComplaintModal, setShowComplaintModal] = useState(false);
+  const [categoryDropdownOpen, setCategoryDropdownOpen] = useState(false);
+  const [subCategoryDropdownOpen, setSubCategoryDropdownOpen] = useState(false);
   const [complaintForm, setComplaintForm] = useState({
     category_id: '',
     sub_category_id: '',
@@ -164,6 +254,22 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
   const [feedbackRating, setFeedbackRating] = useState(5);
   const [feedbackText, setFeedbackText] = useState('');
   const [submittingFeedback, setSubmittingFeedback] = useState(false);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+
+  useEffect(() => {
+    const showSub = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
+      (e) => setKeyboardHeight(e.endCoordinates.height)
+    );
+    const hideSub = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
+      () => setKeyboardHeight(0)
+    );
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   const handleRefreshComplaints = async () => {
     try {
@@ -184,33 +290,30 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
   const handleReopenComplaint = (ticketItem: any) => {
     if (!ticketItem?.id) return;
     const ticketIdLabel = ticketItem.complaint_number || ticketItem.ticket_number || ticketItem.id;
-    Alert.alert(
-      'Re-Raise Complaint',
-      `Are you sure you want to re-raise complaint #${ticketIdLabel}? The campus maintenance team will reopen it as pending.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Yes, Re-Raise',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              setReopeningTicketId(ticketItem.id);
-              await api.post(`/tickets/${ticketItem.id}/reopen`);
-              Alert.alert('Complaint Reopened', 'The complaint status has been changed back to pending.');
-              await handleRefreshComplaints();
-              if (selectedTicketForDetails?.id === ticketItem.id) {
-                setShowTicketDetailsModal(false);
-                setSelectedTicketForDetails(null);
-              }
-            } catch (err: any) {
-              Alert.alert('Reopen Error', err.response?.data?.message || 'Failed to reopen complaint.');
-            } finally {
-              setReopeningTicketId(null);
-            }
+    SweetAlert.confirm({
+      title: 'Re-Raise Complaint',
+      message: `Are you sure you want to re-raise complaint #${ticketIdLabel}? The campus maintenance team will reopen it as pending.`,
+      icon: 'warning',
+      confirmText: 'Yes, Re-Raise',
+      cancelText: 'Cancel',
+      isDestructive: true,
+      onConfirm: async () => {
+        try {
+          setReopeningTicketId(ticketItem.id);
+          await api.post(`/tickets/${ticketItem.id}/reopen`);
+          SweetAlert.success('Complaint Reopened', 'The complaint status has been changed back to pending.');
+          await handleRefreshComplaints();
+          if (selectedTicketForDetails?.id === ticketItem.id) {
+            setShowTicketDetailsModal(false);
+            setSelectedTicketForDetails(null);
           }
+        } catch (err: any) {
+          SweetAlert.error('Reopen Error', err.response?.data?.message || 'Failed to reopen complaint.');
+        } finally {
+          setReopeningTicketId(null);
         }
-      ]
-    );
+      },
+    });
   };
 
   const handleOpenFeedback = (ticketItem: any) => {
@@ -228,7 +331,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
         rating: feedbackRating,
         feedback_text: feedbackText.trim() || undefined,
       });
-      Alert.alert('Thank You', 'Your feedback has been submitted successfully.');
+      SweetAlert.success('Thank You', 'Your feedback has been submitted successfully.');
       setShowFeedbackModal(false);
       setSelectedTicketForFeedback(null);
       if (selectedTicketForDetails?.id === selectedTicketForFeedback.id) {
@@ -237,7 +340,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
       }
       await handleRefreshComplaints();
     } catch (err: any) {
-      Alert.alert('Feedback Error', err.response?.data?.message || 'Failed to submit feedback.');
+      SweetAlert.error('Feedback Error', err.response?.data?.message || 'Failed to submit feedback.');
     } finally {
       setSubmittingFeedback(false);
     }
@@ -245,11 +348,11 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
 
   const handleSubmitComplaint = async () => {
     if (!complaintForm.category_id) {
-      Alert.alert('Category Required', 'Please select a complaint category.');
+      SweetAlert.warning('Category Required', 'Please select a complaint category.');
       return;
     }
     if (!complaintForm.title.trim()) {
-      Alert.alert('Subject Required', 'Please enter a brief complaint subject or title.');
+      SweetAlert.warning('Subject Required', 'Please enter a brief complaint subject or title.');
       return;
     }
 
@@ -264,7 +367,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
         room_no: complaintForm.room_no.trim() || undefined,
       });
 
-      Alert.alert('Complaint Submitted', 'Your maintenance complaint has been logged and assigned.');
+      SweetAlert.success('Complaint Submitted', 'Your maintenance complaint has been logged and assigned.');
       setShowComplaintModal(false);
       setComplaintForm({
         category_id: '',
@@ -278,7 +381,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
       const res = await api.get('/tickets/student/my-tickets');
       setData(res.data?.data || res.data?.tickets || []);
     } catch (err: any) {
-      Alert.alert('Submission Error', err.response?.data?.message || 'Failed to submit complaint. Please try again.');
+      SweetAlert.error('Submission Error', err.response?.data?.message || 'Failed to submit complaint. Please try again.');
     } finally {
       setSubmittingComplaint(false);
     }
@@ -294,7 +397,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
   const submitServiceRequest = async () => {
     const purpose = servicePurpose.trim();
     if (!selectedService || !purpose) {
-      Alert.alert('Purpose required', 'Please enter why you need this service.');
+      SweetAlert.warning('Purpose Required', 'Please enter why you need this service.');
       return;
     }
 
@@ -318,11 +421,11 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
       }));
       setSelectedService(null);
       setServicePurpose('');
-      Alert.alert('Request submitted', 'Your service request has been submitted.');
+      SweetAlert.success('Request Submitted', 'Your service request has been submitted.');
     } catch (error: any) {
       logger.error('MODULE_DETAIL', 'Failed to submit student service request', error.message);
-      Alert.alert(
-        'Request failed',
+      SweetAlert.error(
+        'Request Failed',
         error.response?.data?.message || 'Unable to submit the service request. Please try again.'
       );
     } finally {
@@ -334,11 +437,11 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
     const purpose = borrowPurpose.trim();
     const returnDate = borrowReturnDate.trim();
     if (!selectedCertificate || !purpose || !returnDate) {
-      Alert.alert('Details required', 'Enter a purpose and return date to continue.');
+      SweetAlert.warning('Details Required', 'Enter a purpose and return date to continue.');
       return;
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(returnDate)) {
-      Alert.alert('Invalid date', 'Use YYYY-MM-DD for the return date.');
+      SweetAlert.warning('Invalid Date', 'Use YYYY-MM-DD for the return date.');
       return;
     }
 
@@ -367,11 +470,11 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
       setSelectedCertificate(null);
       setBorrowPurpose('');
       setBorrowReturnDate('');
-      Alert.alert('Request submitted', 'Your original-certificate request has been submitted.');
+      SweetAlert.success('Request Submitted', 'Your original-certificate request has been submitted.');
     } catch (error: any) {
       logger.error('MODULE_DETAIL', 'Failed to submit certificate request', error.message);
-      Alert.alert(
-        'Request failed',
+      SweetAlert.error(
+        'Request Failed',
         error.response?.data?.message || 'Unable to submit the certificate request. Please try again.'
       );
     } finally {
@@ -390,11 +493,11 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
             : item
         )
       );
-      Alert.alert('Request submitted', `Your request to join ${club.name || club.club_name || 'this club'} has been submitted.`);
+      SweetAlert.success('Request Submitted', `Your request to join ${club.name || club.club_name || 'this club'} has been submitted.`);
     } catch (error: any) {
       logger.error('MODULE_DETAIL', 'Failed to submit club membership request', error.message);
-      Alert.alert(
-        'Request failed',
+      SweetAlert.error(
+        'Request Failed',
         error.response?.data?.message || 'Unable to submit the membership request. Please try again.'
       );
     } finally {
@@ -610,7 +713,20 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
             <ModuleContentSkeleton />
           </ScrollView>
         ) : (
-          <ScrollView contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 24) + 24 }]} showsVerticalScrollIndicator={false}>
+          <ScrollView
+            contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 24) + 24 }]}
+            showsVerticalScrollIndicator={false}
+            refreshControl={
+              module.id === 'my-tickets' ? (
+                <RefreshControl
+                  refreshing={refreshingComplaints}
+                  onRefresh={handleRefreshComplaints}
+                  colors={['#0047BA']}
+                  tintColor="#0047BA"
+                />
+              ) : undefined
+            }
+          >
             {/* 1. Timetable View (Matches Image 1 design & live period highlighting) */}
             {module.id === 'timetable' && (
               <StudentTimetableView data={data} student={student} />
@@ -1272,261 +1388,172 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
 
               return (
                 <View style={styles.section}>
-                  {/* Top Action Bar: Raise Complaint + Refresh */}
-                  <View style={{ flexDirection: 'row', gap: 10, marginBottom: 12 }}>
-                    <TouchableOpacity
-                      style={{
-                        flex: 1,
-                        backgroundColor: '#1E3A8A',
-                        borderRadius: 14,
-                        paddingVertical: 12,
-                        paddingHorizontal: 16,
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 8,
-                        elevation: 2,
-                        shadowColor: '#1E3A8A',
-                        shadowOffset: { width: 0, height: 2 },
-                        shadowOpacity: 0.25,
-                        shadowRadius: 4,
-                      }}
-                      onPress={() => setShowComplaintModal(true)}
-                      activeOpacity={0.85}
-                    >
-                      <Plus size={18} color="#FFFFFF" />
-                      <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 14 }}>
-                        Raise Complaint
-                      </Text>
-                    </TouchableOpacity>
+                  {/* Dashboard-style Maintenance Featured Banner Card with Raise Complaint button */}
+                  <View style={styles.maintenanceBannerCard}>
+                    <View style={styles.maintenanceBannerImgContainer}>
+                      <Image
+                        source={require('../../assets/dashboard/maintenance-report.webp')}
+                        style={styles.maintenanceBannerImg}
+                        resizeMode="cover"
+                      />
+                      <View style={styles.maintenanceBannerOverlay}>
+                        <Text style={styles.maintenanceBannerImageTitle}>
+                          Any Issues{'\n'}Buddy?
+                        </Text>
+                      </View>
+                    </View>
 
-                    <TouchableOpacity
-                      style={{
-                        width: 48,
-                        backgroundColor: '#F8FAFC',
-                        borderRadius: 14,
-                        borderWidth: 1,
-                        borderColor: '#E2E8F0',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
-                      onPress={handleRefreshComplaints}
-                      disabled={refreshingComplaints}
-                      activeOpacity={0.7}
-                    >
-                      {refreshingComplaints ? (
-                        <ActivityIndicator size="small" color="#1E3A8A" />
-                      ) : (
-                        <RefreshCw size={18} color="#1E3A8A" />
-                      )}
-                    </TouchableOpacity>
+                    <View style={styles.maintenanceBannerBody}>
+                      {/* <Text style={styles.maintenanceBannerSub}>
+                        Spot something that needs fixing on campus? Flag it in seconds and track real-time resolution right from your pocket.
+                      </Text> */}
+
+                      <TouchableOpacity
+                        style={styles.maintenanceBannerBtn}
+                        onPress={() => setShowComplaintModal(true)}
+                        activeOpacity={0.85}
+                      >
+                        <Plus size={15} color="#FFFFFF" />
+                        <Text style={styles.maintenanceBannerBtnText}>Raise Maintenance Ticket</Text>
+                      </TouchableOpacity>
+                    </View>
                   </View>
 
-                  {/* Filter Pills Bar */}
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
-                    <View style={{ flexDirection: 'row', gap: 6, paddingVertical: 2 }}>
-                      {[
-                        { id: 'all', label: 'All', count: complaintsList.length },
-                        { id: 'pending', label: 'Pending', count: pendingCount },
-                        { id: 'in_progress', label: 'In Progress', count: inProgCount },
-                        { id: 'completed', label: 'Resolved', count: completedCount },
-                      ].map((tab) => {
-                        const active = complaintFilter === tab.id;
-                        return (
-                          <TouchableOpacity
-                            key={tab.id}
-                            onPress={() => setComplaintFilter(tab.id as any)}
-                            style={{
-                              flexDirection: 'row',
-                              alignItems: 'center',
-                              gap: 6,
-                              paddingHorizontal: 12,
-                              paddingVertical: 6,
-                              borderRadius: 20,
-                              backgroundColor: active ? '#1E3A8A' : '#F1F5F9',
-                              borderWidth: 1,
-                              borderColor: active ? '#1E3A8A' : '#E2E8F0',
-                            }}
-                          >
-                            <Text style={{ fontSize: 12, fontWeight: '700', color: active ? '#FFFFFF' : '#475569' }}>
-                              {tab.label}
-                            </Text>
-                            <View
-                              style={{
-                                paddingHorizontal: 6,
-                                paddingVertical: 1,
-                                borderRadius: 10,
-                                backgroundColor: active ? 'rgba(255,255,255,0.25)' : '#E2E8F0',
-                              }}
-                            >
-                              <Text style={{ fontSize: 10, fontWeight: '700', color: active ? '#FFFFFF' : '#64748B' }}>
-                                {tab.count}
-                              </Text>
-                            </View>
-                          </TouchableOpacity>
-                        );
-                      })}
+                  {/* Overview Mini-Stats Cards (Aligned with other pages UI) */}
+                  <View style={styles.ticketStatsRow}>
+                    <View style={[styles.ticketStatCard, { backgroundColor: '#FEF3C7', borderColor: '#FDE68A' }]}>
+                      <Text style={[styles.ticketStatNum, { color: '#B45309' }]}>{pendingCount}</Text>
+                      <Text style={[styles.ticketStatLabel, { color: '#92400E' }]}>Pending</Text>
                     </View>
-                  </ScrollView>
+                    <View style={[styles.ticketStatCard, { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }]}>
+                      <Text style={[styles.ticketStatNum, { color: '#1D4ED8' }]}>{inProgCount}</Text>
+                      <Text style={[styles.ticketStatLabel, { color: '#1E40AF' }]}>In Progress</Text>
+                    </View>
+                    <View style={[styles.ticketStatCard, { backgroundColor: '#DCFCE7', borderColor: '#BBF7D0' }]}>
+                      <Text style={[styles.ticketStatNum, { color: '#15803D' }]}>{completedCount}</Text>
+                      <Text style={[styles.ticketStatLabel, { color: '#166534' }]}>Resolved</Text>
+                    </View>
+                  </View>
+
+                  {/* Segmented Filter Switcher (NO Horizontal Scroll) */}
+                  <View style={styles.ticketSegmentTrack}>
+                    {[
+                      { id: 'all', label: 'All', count: complaintsList.length },
+                      { id: 'pending', label: 'Pending', count: pendingCount },
+                      { id: 'in_progress', label: 'Active', count: inProgCount },
+                      { id: 'completed', label: 'Resolved', count: completedCount },
+                    ].map((tab) => {
+                      const active = complaintFilter === tab.id;
+                      return (
+                        <TouchableOpacity
+                          key={tab.id}
+                          onPress={() => setComplaintFilter(tab.id as any)}
+                          style={[styles.ticketSegmentBtn, active && styles.ticketSegmentBtnActive]}
+                          activeOpacity={0.7}
+                        >
+                          <Text style={[styles.ticketSegmentText, active && styles.ticketSegmentTextActive]} numberOfLines={1}>
+                            {tab.label}
+                          </Text>
+                          <View style={[styles.ticketSegmentBadge, active && styles.ticketSegmentBadgeActive]}>
+                            <Text style={[styles.ticketSegmentBadgeText, active && styles.ticketSegmentBadgeTextActive]}>
+                              {tab.count}
+                            </Text>
+                          </View>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
 
                   {/* Complaints Cards List */}
                   {filteredList.length > 0 ? (
                     filteredList.map((item: any, idx: number) => {
                       const stCfg = getStatusConfig(item.status);
-                      const isCompletedOrClosed = item.status === 'completed' || item.status === 'closed';
-                      const isReopeningThis = reopeningTicketId === item.id;
+                      const catCfg = getComplaintCategoryConfig(item.category_name);
+                      const CatIcon = catCfg.Icon;
 
                       return (
-                        <View key={item.id || idx} style={[styles.card, { paddingBottom: 12 }]}>
-                          {/* Header: Title and Status Badge */}
-                          <View style={styles.cardHeader}>
-                            <Text style={[styles.cardTitle, { flex: 1, marginRight: 8 }]} numberOfLines={2}>
-                              {item.title || item.subject || `Complaint #${item.id}`}
-                            </Text>
+                        <TouchableOpacity
+                          key={item.id || idx}
+                          activeOpacity={0.72}
+                          onPress={() => {
+                            setSelectedTicketForDetails(item);
+                            setShowTicketDetailsModal(true);
+                          }}
+                          style={styles.complaintCard}
+                        >
+                          {/* Card Header: Category & Status */}
+                          <View style={styles.complaintCardHeader}>
+                            <View style={[styles.complaintCatTag, { backgroundColor: catCfg.bg, borderColor: catCfg.border }]}>
+                              <CatIcon size={12} color={catCfg.color} />
+                              <Text style={[styles.complaintCatTagText, { color: catCfg.color }]} numberOfLines={1} ellipsizeMode="tail">
+                                {item.category_name || 'Maintenance'}
+                                {item.sub_category_name ? ` • ${item.sub_category_name}` : ''}
+                              </Text>
+                            </View>
+
                             <View
-                              style={{
-                                paddingHorizontal: 8,
-                                paddingVertical: 3,
-                                borderRadius: 8,
-                                backgroundColor: stCfg.bg,
-                                borderWidth: 1,
-                                borderColor: stCfg.border,
-                              }}
+                              style={[
+                                styles.complaintStatusTag,
+                                {
+                                  backgroundColor: stCfg.bg,
+                                  borderColor: stCfg.border,
+                                },
+                              ]}
                             >
-                              <Text style={{ fontSize: 11, fontWeight: '800', color: stCfg.text, textTransform: 'uppercase' }}>
+                              <Text style={[styles.complaintStatusTagText, { color: stCfg.text }]}>
                                 {stCfg.label}
                               </Text>
                             </View>
                           </View>
 
-                          {/* Category and Complaint Number */}
-                          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginVertical: 4 }}>
-                            {item.category_name ? (
-                              <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: '#F1F5F9' }}>
-                                <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569' }}>
-                                  {item.category_name} {item.sub_category_name ? `• ${item.sub_category_name}` : ''}
-                                </Text>
-                              </View>
-                            ) : null}
-                            {item.complaint_number || item.ticket_number ? (
-                              <Text style={{ fontSize: 11, fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace', color: '#64748B' }}>
-                                #{item.complaint_number || item.ticket_number}
-                              </Text>
-                            ) : null}
-                          </View>
-
-                          {/* Location (Block / Room) */}
-                          {(item.block_no || item.room_no) ? (
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginVertical: 2 }}>
-                              <MapPin size={13} color="#64748B" />
-                              <Text style={{ fontSize: 12, color: '#475569', fontWeight: '500' }}>
-                                {item.block_no ? `Block: ${item.block_no}` : ''}
-                                {(item.block_no && item.room_no) ? ' • ' : ''}
-                                {item.room_no ? `Room: ${item.room_no}` : ''}
-                              </Text>
-                            </View>
-                          ) : null}
-
-                          {/* Description snippet */}
-                          <Text style={[styles.cardSub, { marginVertical: 4 }]} numberOfLines={2}>
-                            {item.description || 'Campus maintenance complaint'}
+                          {/* Card Body: Truncated Title & Description */}
+                          <Text
+                            style={[
+                              styles.complaintTitle,
+                              !item.description && { marginBottom: 10 },
+                            ]}
+                            numberOfLines={1}
+                            ellipsizeMode="tail"
+                          >
+                            {item.title || item.subject || 'Maintenance Request'}
                           </Text>
 
-                          {/* Created date */}
-                          {item.created_at ? (
-                            <Text style={[styles.timeScheduleText, { marginTop: 2, marginBottom: 8 }]}>
-                              Raised on: {new Date(item.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
+                          {item.description ? (
+                            <Text style={styles.complaintDesc} numberOfLines={1} ellipsizeMode="tail">
+                              {item.description}
                             </Text>
                           ) : null}
 
-                          {/* Action Buttons on Complaint Card */}
-                          <View
-                            style={{
-                              flexDirection: 'row',
-                              flexWrap: 'wrap',
-                              alignItems: 'center',
-                              gap: 8,
-                              paddingTop: 8,
-                              borderTopWidth: 1,
-                              borderTopColor: '#F1F5F9',
-                            }}
-                          >
-                            {/* View Details Button */}
-                            <TouchableOpacity
-                              onPress={() => {
-                                setSelectedTicketForDetails(item);
-                                setShowTicketDetailsModal(true);
-                              }}
-                              style={{
-                                flexDirection: 'row',
-                                alignItems: 'center',
-                                gap: 4,
-                                paddingHorizontal: 10,
-                                paddingVertical: 6,
-                                borderRadius: 8,
-                                backgroundColor: '#F1F5F9',
-                                borderWidth: 1,
-                                borderColor: '#E2E8F0',
-                              }}
-                            >
-                              <Eye size={13} color="#334155" />
-                              <Text style={{ fontSize: 11, fontWeight: '700', color: '#334155' }}>
-                                View Details
-                              </Text>
-                            </TouchableOpacity>
+                          {/* Card Footer: Metadata (Location & Date) and View Details CTA */}
+                          <View style={styles.complaintCardFooter}>
+                            <View style={styles.complaintFooterMeta}>
+                              {(item.block_no || item.room_no) ? (
+                                <View style={styles.complaintMetaChip}>
+                                  <MapPin size={11.5} color="#64748B" />
+                                  <Text style={styles.complaintMetaText} numberOfLines={1}>
+                                    {item.block_no ? `Block ${item.block_no}` : ''}
+                                    {(item.block_no && item.room_no) ? ' • ' : ''}
+                                    {item.room_no ? `Room ${item.room_no}` : ''}
+                                  </Text>
+                                </View>
+                              ) : null}
 
-                            {/* Raise Again Button (for completed or closed tickets) */}
-                            {isCompletedOrClosed && (
-                              <TouchableOpacity
-                                onPress={() => handleReopenComplaint(item)}
-                                disabled={isReopeningThis}
-                                style={{
-                                  flexDirection: 'row',
-                                  alignItems: 'center',
-                                  gap: 4,
-                                  paddingHorizontal: 10,
-                                  paddingVertical: 6,
-                                  borderRadius: 8,
-                                  backgroundColor: '#FEF3C7',
-                                  borderWidth: 1,
-                                  borderColor: '#FDE68A',
-                                }}
-                              >
-                                {isReopeningThis ? (
-                                  <ActivityIndicator size="small" color="#B45309" />
-                                ) : (
-                                  <RefreshCw size={13} color="#B45309" />
-                                )}
-                                <Text style={{ fontSize: 11, fontWeight: '700', color: '#B45309' }}>
-                                  Raise Again
-                                </Text>
-                              </TouchableOpacity>
-                            )}
+                              {item.created_at ? (
+                                <View style={styles.complaintMetaChip}>
+                                  <Clock size={11.5} color="#94A3B8" />
+                                  <Text style={styles.complaintMetaText} numberOfLines={1}>
+                                    {new Date(item.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+                                  </Text>
+                                </View>
+                              ) : null}
+                            </View>
 
-                            {/* Rate Service / Feedback Button */}
-                            {isCompletedOrClosed && !item.feedback && (
-                              <TouchableOpacity
-                                onPress={() => handleOpenFeedback(item)}
-                                style={{
-                                  flexDirection: 'row',
-                                  alignItems: 'center',
-                                  gap: 4,
-                                  paddingHorizontal: 10,
-                                  paddingVertical: 6,
-                                  borderRadius: 8,
-                                  backgroundColor: '#DCFCE7',
-                                  borderWidth: 1,
-                                  borderColor: '#BBF7D0',
-                                }}
-                              >
-                                <Star size={13} color="#15803D" />
-                                <Text style={{ fontSize: 11, fontWeight: '700', color: '#15803D' }}>
-                                  Rate Service
-                                </Text>
-                              </TouchableOpacity>
-                            )}
+                            <View style={styles.complaintFooterAction}>
+                              <Text style={styles.complaintViewDetailsText}>View Details</Text>
+                              <ChevronRight size={13} color="#0047BA" />
+                            </View>
                           </View>
-                        </View>
+                        </TouchableOpacity>
                       );
                     })
                   ) : (
@@ -1882,166 +1909,284 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
         </Modal>
 
         {/* File Complaint Modal */}
-        <Modal
-          visible={showComplaintModal}
-          transparent
-          animationType="fade"
-          onRequestClose={() => {
-            if (!submittingComplaint) setShowComplaintModal(false);
-          }}
-        >
-          <View style={styles.actionModalBackdrop}>
-            <View style={[styles.actionModalCard, { maxHeight: '85%' }]}>
-              <ScrollView showsVerticalScrollIndicator={false}>
-                <Text style={styles.actionModalTitle}>File Maintenance Complaint</Text>
-                <Text style={styles.actionModalSubtitle}>
-                  Select category and specify issue details for campus maintenance.
-                </Text>
+        {(() => {
+          const topNavClearance = Math.max(insets.top, Platform.OS === 'ios' ? 48 : 28) + 56;
+          const complaintModalMaxHeight = keyboardHeight > 0
+            ? Math.max(Dimensions.get('window').height - keyboardHeight - topNavClearance - 24, 220)
+            : Dimensions.get('window').height * 0.86;
 
-                {/* Categories */}
-                <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155', marginBottom: 6 }}>
-                  Category *
-                </Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 14 }}>
-                  <View style={{ flexDirection: 'row', gap: 6 }}>
-                    {complaintCategories.map((cat: any) => {
-                      const isSelected = String(complaintForm.category_id) === String(cat.id);
-                      return (
-                        <TouchableOpacity
-                          key={cat.id}
-                          onPress={() => setComplaintForm(prev => ({ ...prev, category_id: String(cat.id), sub_category_id: '' }))}
-                          style={{
-                            paddingHorizontal: 12,
-                            paddingVertical: 8,
-                            borderRadius: 10,
-                            backgroundColor: isSelected ? '#1E3A8A' : '#F1F5F9',
-                            borderWidth: 1,
-                            borderColor: isSelected ? '#1E3A8A' : '#E2E8F0',
-                          }}
-                        >
-                          <Text style={{ fontSize: 12, fontWeight: '700', color: isSelected ? '#FFFFFF' : '#334155' }}>
-                            {cat.name}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                </ScrollView>
-
-                {/* Subcategories if available */}
-                {(() => {
-                  const selectedCat = complaintCategories.find(c => String(c.id) === String(complaintForm.category_id));
-                  if (!selectedCat?.sub_categories?.length) return null;
-                  return (
-                    <View style={{ marginBottom: 14 }}>
-                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#64748B', marginBottom: 6 }}>
-                        Sub-Category (Optional)
+          return (
+            <Modal
+              visible={showComplaintModal}
+              transparent
+              animationType="fade"
+              onRequestClose={() => {
+                if (!submittingComplaint) setShowComplaintModal(false);
+              }}
+              statusBarTranslucent
+            >
+              <KeyboardAvoidingView
+                behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                style={[
+                  styles.actionModalBackdrop,
+                  keyboardHeight > 0 && {
+                    justifyContent: 'flex-start',
+                    paddingTop: topNavClearance,
+                  },
+                ]}
+              >
+                <View style={[styles.complaintModalCard, { maxHeight: complaintModalMaxHeight }]}>
+                  {/* Modal Top Header with Close (X) button */}
+                  <View style={styles.complaintModalHeader}>
+                    <View style={{ flex: 1, paddingRight: 8 }}>
+                      <Text style={styles.actionModalTitle}>File Maintenance Complaint</Text>
+                      <Text style={styles.actionModalSubtitle}>
+                        Select category and specify issue details for campus maintenance.
                       </Text>
-                      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                        <View style={{ flexDirection: 'row', gap: 6 }}>
-                          {selectedCat.sub_categories.map((sub: any) => {
-                            const isSelected = String(complaintForm.sub_category_id) === String(sub.id);
-                            return (
-                              <TouchableOpacity
-                                key={sub.id}
-                                onPress={() => setComplaintForm(prev => ({
-                                  ...prev,
-                                  sub_category_id: isSelected ? '' : String(sub.id)
-                                }))}
-                                style={{
-                                  paddingHorizontal: 10,
-                                  paddingVertical: 6,
-                                  borderRadius: 8,
-                                  backgroundColor: isSelected ? '#3B82F6' : '#F8FAFC',
-                                  borderWidth: 1,
-                                  borderColor: isSelected ? '#3B82F6' : '#E2E8F0',
-                                }}
-                              >
-                                <Text style={{ fontSize: 11, fontWeight: '600', color: isSelected ? '#FFFFFF' : '#475569' }}>
-                                  {sub.name}
-                                </Text>
-                              </TouchableOpacity>
-                            );
-                          })}
-                        </View>
-                      </ScrollView>
                     </View>
-                  );
-                })()}
-
-                {/* Subject / Title */}
-                <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155', marginBottom: 6 }}>
-                  Complaint Subject / Title *
-                </Text>
-                <TextInput
-                  style={[styles.actionModalInput, { minHeight: 44, maxHeight: 44 }]}
-                  placeholder="e.g. Fan not working, Water leakage"
-                  placeholderTextColor="#94A3B8"
-                  value={complaintForm.title}
-                  onChangeText={(val) => setComplaintForm(prev => ({ ...prev, title: val }))}
-                />
-
-                {/* Location row */}
-                <View style={{ flexDirection: 'row', gap: 8 }}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#64748B', marginBottom: 4 }}>Block</Text>
-                    <TextInput
-                      style={[styles.actionModalInput, { minHeight: 40, maxHeight: 40 }]}
-                      placeholder="e.g. Block A"
-                      placeholderTextColor="#94A3B8"
-                      value={complaintForm.block_no}
-                      onChangeText={(val) => setComplaintForm(prev => ({ ...prev, block_no: val }))}
-                    />
+                    <TouchableOpacity
+                      onPress={() => {
+                        setShowComplaintModal(false);
+                        setCategoryDropdownOpen(false);
+                        setSubCategoryDropdownOpen(false);
+                      }}
+                      disabled={submittingComplaint}
+                      style={styles.modalCloseCircleBtn}
+                      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    >
+                      <X size={18} color="#64748B" />
+                    </TouchableOpacity>
                   </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#64748B', marginBottom: 4 }}>Room No</Text>
+
+                  <ScrollView
+                    showsVerticalScrollIndicator={false}
+                    showsHorizontalScrollIndicator={false}
+                    keyboardShouldPersistTaps="handled"
+                    contentContainerStyle={{ paddingBottom: 28 }}
+                    bounces={false}
+                  >
+                    {/* Category Dropdown Selector */}
+                    {(() => {
+                      const selectedCategory = complaintCategories.find(
+                        c => String(c.id) === String(complaintForm.category_id)
+                      );
+                      const selectedCatCfg = selectedCategory
+                        ? getComplaintCategoryConfig(selectedCategory.name)
+                        : null;
+                      const SelectedCatIcon = selectedCatCfg?.Icon;
+
+                      return (
+                        <View style={{ marginBottom: 12 }}>
+                          <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155', marginBottom: 6 }}>
+                            Category *
+                          </Text>
+                          <TouchableOpacity
+                            style={[
+                              styles.dropdownTrigger,
+                              categoryDropdownOpen && styles.dropdownTriggerActive,
+                            ]}
+                            onPress={() => {
+                              setCategoryDropdownOpen(prev => !prev);
+                              setSubCategoryDropdownOpen(false);
+                            }}
+                            activeOpacity={0.8}
+                          >
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                              {SelectedCatIcon ? (
+                                <SelectedCatIcon size={16} color={selectedCatCfg.color} />
+                              ) : null}
+                              <Text style={[styles.dropdownTriggerText, !selectedCategory && { color: '#94A3B8' }]}>
+                                {selectedCategory?.name || 'Select complaint category...'}
+                              </Text>
+                            </View>
+                            <ChevronDown
+                              size={16}
+                              color={categoryDropdownOpen ? '#0047BA' : '#64748B'}
+                              style={categoryDropdownOpen ? { transform: [{ rotate: '180deg' }] } : undefined}
+                            />
+                          </TouchableOpacity>
+
+                          {categoryDropdownOpen && (
+                            <View style={styles.dropdownMenu}>
+                              <ScrollView nestedScrollEnabled showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false} style={{ maxHeight: 180 }}>
+                                {complaintCategories.map((cat: any) => {
+                                  const isSelected = String(complaintForm.category_id) === String(cat.id);
+                                  const itemCatCfg = getComplaintCategoryConfig(cat.name);
+                                  const ItemCatIcon = itemCatCfg.Icon;
+                                  return (
+                                    <TouchableOpacity
+                                      key={cat.id}
+                                      style={[styles.dropdownItem, isSelected && styles.dropdownItemSelected]}
+                                      onPress={() => {
+                                        setComplaintForm(prev => ({
+                                          ...prev,
+                                          category_id: String(cat.id),
+                                          sub_category_id: '',
+                                        }));
+                                        setCategoryDropdownOpen(false);
+                                      }}
+                                      activeOpacity={0.7}
+                                    >
+                                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                                        <ItemCatIcon size={16} color={itemCatCfg.color} />
+                                        <Text style={[styles.dropdownItemText, isSelected && styles.dropdownItemTextSelected]}>
+                                          {cat.name}
+                                        </Text>
+                                      </View>
+                                      {isSelected && <CheckCircle2 size={15} color="#0047BA" />}
+                                    </TouchableOpacity>
+                                  );
+                                })}
+                              </ScrollView>
+                            </View>
+                          )}
+                        </View>
+                      );
+                    })()}
+
+                    {/* Subcategories Dropdown Selector if available */}
+                    {(() => {
+                      const selectedCat = complaintCategories.find(
+                        c => String(c.id) === String(complaintForm.category_id)
+                      );
+                      if (!selectedCat?.sub_categories?.length) return null;
+                      const selectedSub = selectedCat.sub_categories.find(
+                        (s: any) => String(s.id) === String(complaintForm.sub_category_id)
+                      );
+
+                      return (
+                        <View style={{ marginBottom: 12 }}>
+                          <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155', marginBottom: 6 }}>
+                            Sub-Category (Optional)
+                          </Text>
+                          <TouchableOpacity
+                            style={[
+                              styles.dropdownTrigger,
+                              subCategoryDropdownOpen && styles.dropdownTriggerActive,
+                            ]}
+                            onPress={() => {
+                              setSubCategoryDropdownOpen(prev => !prev);
+                              setCategoryDropdownOpen(false);
+                            }}
+                            activeOpacity={0.8}
+                          >
+                            <Text style={[styles.dropdownTriggerText, !selectedSub && { color: '#94A3B8' }]}>
+                              {selectedSub?.name || 'Select sub-category...'}
+                            </Text>
+                            <ChevronDown
+                              size={16}
+                              color={subCategoryDropdownOpen ? '#0047BA' : '#64748B'}
+                              style={subCategoryDropdownOpen ? { transform: [{ rotate: '180deg' }] } : undefined}
+                            />
+                          </TouchableOpacity>
+
+                          {subCategoryDropdownOpen && (
+                            <View style={styles.dropdownMenu}>
+                              <ScrollView nestedScrollEnabled showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false} style={{ maxHeight: 150 }}>
+                                {selectedCat.sub_categories.map((sub: any) => {
+                                  const isSelected = String(complaintForm.sub_category_id) === String(sub.id);
+                                  return (
+                                    <TouchableOpacity
+                                      key={sub.id}
+                                      style={[styles.dropdownItem, isSelected && styles.dropdownItemSelected]}
+                                      onPress={() => {
+                                        setComplaintForm(prev => ({
+                                          ...prev,
+                                          sub_category_id: isSelected ? '' : String(sub.id),
+                                        }));
+                                        setSubCategoryDropdownOpen(false);
+                                      }}
+                                      activeOpacity={0.7}
+                                    >
+                                      <Text style={[styles.dropdownItemText, isSelected && styles.dropdownItemTextSelected]}>
+                                        {sub.name}
+                                      </Text>
+                                      {isSelected && <CheckCircle2 size={15} color="#0047BA" />}
+                                    </TouchableOpacity>
+                                  );
+                                })}
+                              </ScrollView>
+                            </View>
+                          )}
+                        </View>
+                      );
+                    })()}
+
+                    {/* Subject / Title */}
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155', marginBottom: 6 }}>
+                      Complaint Subject / Title *
+                    </Text>
                     <TextInput
-                      style={[styles.actionModalInput, { minHeight: 40, maxHeight: 40 }]}
-                      placeholder="e.g. 204"
+                      style={[styles.actionModalInput, { minHeight: 44 }]}
+                      placeholder="e.g. Fan not working, Water leakage"
                       placeholderTextColor="#94A3B8"
-                      value={complaintForm.room_no}
-                      onChangeText={(val) => setComplaintForm(prev => ({ ...prev, room_no: val }))}
+                      value={complaintForm.title}
+                      onChangeText={(val) => setComplaintForm(prev => ({ ...prev, title: val }))}
                     />
-                  </View>
-                </View>
 
-                {/* Description */}
-                <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155', marginBottom: 6 }}>
-                  Description (Optional)
-                </Text>
-                <TextInput
-                  style={[styles.actionModalInput, { minHeight: 70, maxHeight: 110 }]}
-                  placeholder="Describe the issue in detail..."
-                  placeholderTextColor="#94A3B8"
-                  multiline
-                  value={complaintForm.description}
-                  onChangeText={(val) => setComplaintForm(prev => ({ ...prev, description: val }))}
-                />
+                    {/* Location row */}
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#64748B', marginBottom: 4 }}>Block</Text>
+                        <TextInput
+                          style={[styles.actionModalInput, { minHeight: 40 }]}
+                          placeholder="e.g. Block A"
+                          placeholderTextColor="#94A3B8"
+                          value={complaintForm.block_no}
+                          onChangeText={(val) => setComplaintForm(prev => ({ ...prev, block_no: val }))}
+                        />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#64748B', marginBottom: 4 }}>Room No</Text>
+                        <TextInput
+                          style={[styles.actionModalInput, { minHeight: 40 }]}
+                          placeholder="e.g. 204"
+                          placeholderTextColor="#94A3B8"
+                          value={complaintForm.room_no}
+                          onChangeText={(val) => setComplaintForm(prev => ({ ...prev, room_no: val }))}
+                        />
+                      </View>
+                    </View>
 
-                <View style={styles.actionModalButtons}>
-                  <TouchableOpacity
-                    style={[styles.actionModalButton, styles.actionModalCancelButton]}
-                    onPress={() => setShowComplaintModal(false)}
-                    disabled={submittingComplaint}
-                  >
-                    <Text style={styles.actionModalCancelText}>Cancel</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.actionModalButton, styles.actionModalSubmitButton]}
-                    onPress={handleSubmitComplaint}
-                    disabled={submittingComplaint}
-                  >
-                    {submittingComplaint ? (
-                      <ActivityIndicator size="small" color="#FFFFFF" />
-                    ) : (
-                      <Text style={styles.actionModalSubmitText}>Submit Complaint</Text>
-                    )}
-                  </TouchableOpacity>
+                    {/* Description */}
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155', marginBottom: 6 }}>
+                      Description (Optional)
+                    </Text>
+                    <TextInput
+                      style={[styles.actionModalInput, { minHeight: 70, maxHeight: 120 }]}
+                      placeholder="Describe the issue in detail..."
+                      placeholderTextColor="#94A3B8"
+                      multiline
+                      value={complaintForm.description}
+                      onChangeText={(val) => setComplaintForm(prev => ({ ...prev, description: val }))}
+                    />
+
+                    <View style={styles.actionModalButtons}>
+                      <TouchableOpacity
+                        style={[styles.actionModalButton, styles.actionModalCancelButton]}
+                        onPress={() => setShowComplaintModal(false)}
+                        disabled={submittingComplaint}
+                      >
+                        <Text style={styles.actionModalCancelText}>Cancel</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.actionModalButton, styles.actionModalSubmitButton]}
+                        onPress={handleSubmitComplaint}
+                        disabled={submittingComplaint}
+                      >
+                        {submittingComplaint ? (
+                          <ActivityIndicator size="small" color="#FFFFFF" />
+                        ) : (
+                          <Text style={styles.actionModalSubmitText}>Submit Complaint</Text>
+                        )}
+                      </TouchableOpacity>
+                    </View>
+                  </ScrollView>
                 </View>
-              </ScrollView>
-            </View>
-          </View>
-        </Modal>
+              </KeyboardAvoidingView>
+            </Modal>
+          );
+        })()}
 
         {/* Complaint Details Modal */}
         <Modal
@@ -2055,7 +2200,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
         >
           <View style={styles.actionModalBackdrop}>
             <View style={[styles.actionModalCard, { maxHeight: '88%' }]}>
-              <ScrollView showsVerticalScrollIndicator={false}>
+              <ScrollView showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
                 {selectedTicketForDetails && (() => {
                   const t = selectedTicketForDetails;
                   const isCompletedOrClosed = t.status === 'completed' || t.status === 'closed';
@@ -2134,6 +2279,138 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                           </View>
                         ) : null}
                       </View>
+
+                      {/* Status Progress Stepper */}
+                      {(() => {
+                        const progressSteps = [
+                          { key: 'submitted', label: 'Submitted' },
+                          { key: 'assigned', label: 'Assigned' },
+                          { key: 'in_progress', label: 'In Progress' },
+                          { key: 'resolved', label: 'Resolved' },
+                        ];
+
+                        const rawStatus = String(t.status || 'pending').toLowerCase();
+                        let currentStepIndex = 0;
+                        if (['completed', 'resolved', 'closed'].includes(rawStatus)) {
+                          currentStepIndex = 3;
+                        } else if (['resolving', 'in_progress', 'progress'].includes(rawStatus)) {
+                          currentStepIndex = 2;
+                        } else if (['approaching', 'assigned'].includes(rawStatus)) {
+                          currentStepIndex = 1;
+                        } else {
+                          currentStepIndex = 0;
+                        }
+
+                        const assignedTech = (() => {
+                          if (assignmentsList.length > 0) {
+                            const first = assignmentsList[0];
+                            return first.assigned_to || first.technician_name || first.name;
+                          }
+                          return t.assigned_to || null;
+                        })();
+
+                        return (
+                          <View style={styles.complaintStepperCard}>
+                            <View style={styles.complaintStepperHeader}>
+                              <Text style={styles.complaintStepperTitle}>Status Progress</Text>
+                              <Text
+                                style={[
+                                  styles.complaintStepperCurrentBadge,
+                                  isCompletedOrClosed
+                                    ? { color: '#15803D', backgroundColor: '#DCFCE7' }
+                                    : { color: '#0047BA', backgroundColor: '#EFF6FF' },
+                                ]}
+                              >
+                                {progressSteps[currentStepIndex].label}
+                              </Text>
+                            </View>
+
+                            <View style={styles.complaintStepperTrackRow}>
+                              {progressSteps.map((step, sIdx) => {
+                                const isCompleted = sIdx <= currentStepIndex;
+                                const isCurrent = sIdx === currentStepIndex;
+                                const isAllDone = currentStepIndex === 3;
+
+                                const nodeColor = isAllDone && isCompleted
+                                  ? '#16A34A'
+                                  : isCompleted
+                                  ? '#0047BA'
+                                  : '#F1F5F9';
+
+                                const nodeBorder = isAllDone && isCompleted
+                                  ? '#BBF7D0'
+                                  : isCurrent
+                                  ? '#BFDBFE'
+                                  : isCompleted
+                                  ? '#0047BA'
+                                  : '#CBD5E1';
+
+                                return (
+                                  <View key={step.key} style={styles.complaintStepCol}>
+                                    <View style={styles.complaintStepNodeRow}>
+                                      <View
+                                        style={[
+                                          styles.complaintStepConnector,
+                                          sIdx === 0 && { backgroundColor: 'transparent' },
+                                          sIdx > 0 && {
+                                            backgroundColor: sIdx <= currentStepIndex
+                                              ? (isAllDone ? '#16A34A' : '#0047BA')
+                                              : '#E2E8F0',
+                                          },
+                                        ]}
+                                      />
+                                      <View
+                                        style={[
+                                          styles.complaintStepCircle,
+                                          {
+                                            backgroundColor: nodeColor,
+                                            borderColor: nodeBorder,
+                                          },
+                                          isCurrent && styles.complaintStepCircleActiveRing,
+                                        ]}
+                                      >
+                                        {isCompleted ? (
+                                          <Check size={12} color="#FFFFFF" strokeWidth={3} />
+                                        ) : (
+                                          <Text style={styles.complaintStepNumberText}>{sIdx + 1}</Text>
+                                        )}
+                                      </View>
+                                      <View
+                                        style={[
+                                          styles.complaintStepConnector,
+                                          sIdx === progressSteps.length - 1 && { backgroundColor: 'transparent' },
+                                          sIdx < progressSteps.length - 1 && {
+                                            backgroundColor: sIdx < currentStepIndex
+                                              ? (isAllDone ? '#16A34A' : '#0047BA')
+                                              : '#E2E8F0',
+                                          },
+                                        ]}
+                                      />
+                                    </View>
+                                    <Text
+                                      style={[
+                                        styles.complaintStepLabel,
+                                        isCurrent && (isAllDone ? { color: '#15803D', fontWeight: '800' } : styles.complaintStepLabelCurrent),
+                                        isCompleted && !isCurrent && styles.complaintStepLabelCompleted,
+                                      ]}
+                                      numberOfLines={2}
+                                    >
+                                      {step.label}
+                                    </Text>
+                                  </View>
+                                );
+                              })}
+                            </View>
+
+                            {assignedTech && currentStepIndex >= 1 && (
+                              <View style={{ marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#E2E8F0', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                                <Text style={{ fontSize: 11, color: '#64748B', fontWeight: '600' }}>Assigned Technician</Text>
+                                <Text style={{ fontSize: 11, color: '#0F172A', fontWeight: '700' }}>{assignedTech}</Text>
+                              </View>
+                            )}
+                          </View>
+                        );
+                      })()}
 
                       {/* Location Information */}
                       {(t.block_no || t.room_no || t.floor_no) ? (
@@ -2383,6 +2660,7 @@ export const StudentModuleDetailModal: React.FC<StudentModuleDetailModalProps> =
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
       <StudentModuleView module={module} onBack={onClose} />
+      <SweetAlertContainer />
     </Modal>
   );
 };
@@ -3112,5 +3390,478 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: '#1D4ED8',
+  },
+  ticketTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  ticketSectionTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0F172A',
+    letterSpacing: -0.2,
+  },
+  ticketSectionSubtitle: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 2,
+    fontWeight: '500',
+  },
+  raiseTicketSmallBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#0047BA',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 8,
+    shadowColor: '#0047BA',
+    shadowOffset: { width: 0, height: 1.5 },
+    shadowOpacity: 0.2,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  raiseTicketSmallBtnText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 12,
+  },
+  ticketRefreshSmallBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ticketStatsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 12,
+  },
+  ticketStatCard: {
+    flex: 1,
+    paddingVertical: 9,
+    paddingHorizontal: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ticketStatNum: {
+    fontSize: 17,
+    fontWeight: '800',
+    lineHeight: 21,
+  },
+  ticketStatLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    marginTop: 2,
+    textTransform: 'uppercase',
+    letterSpacing: 0.3,
+  },
+  ticketSegmentTrack: {
+    flexDirection: 'row',
+    backgroundColor: '#F1F5F9',
+    borderRadius: 12,
+    padding: 3,
+    marginBottom: 14,
+  },
+  ticketSegmentBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingVertical: 7,
+    paddingHorizontal: 4,
+    borderRadius: 9,
+  },
+  ticketSegmentBtnActive: {
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  ticketSegmentText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  ticketSegmentTextActive: {
+    color: '#0047BA',
+    fontWeight: '700',
+  },
+  ticketSegmentBadge: {
+    backgroundColor: '#E2E8F0',
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderRadius: 8,
+  },
+  ticketSegmentBadgeActive: {
+    backgroundColor: '#EFF6FF',
+  },
+  ticketSegmentBadgeText: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  ticketSegmentBadgeTextActive: {
+    color: '#0047BA',
+  },
+  complaintModalCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    paddingHorizontal: 20,
+    paddingTop: 18,
+    paddingBottom: 16,
+    width: '100%',
+    maxWidth: 520,
+    alignSelf: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+    elevation: 6,
+  },
+  complaintModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  modalCloseCircleBtn: {
+    padding: 6,
+    borderRadius: 16,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dropdownTrigger: {
+    minHeight: 44,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 10,
+    backgroundColor: '#F8FAFC',
+    paddingHorizontal: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+  },
+  dropdownTriggerActive: {
+    borderColor: '#0047BA',
+    backgroundColor: '#FFFFFF',
+    borderBottomLeftRadius: 4,
+    borderBottomRightRadius: 4,
+  },
+  dropdownTriggerText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#0F172A',
+  },
+  dropdownMenu: {
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 10,
+    backgroundColor: '#FFFFFF',
+    marginBottom: 10,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  dropdownItem: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  dropdownItemSelected: {
+    backgroundColor: '#EFF6FF',
+  },
+  dropdownItemText: {
+    fontSize: 12.5,
+    fontWeight: '500',
+    color: '#334155',
+  },
+  dropdownItemTextSelected: {
+    color: '#0047BA',
+    fontWeight: '700',
+  },
+  complaintCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 2,
+    width: '100%',
+  },
+  complaintCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 9,
+  },
+  complaintCatTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 3.5,
+    borderRadius: 7,
+    borderWidth: 1,
+    maxWidth: '70%',
+  },
+  complaintCatTagText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  complaintStatusTag: {
+    paddingHorizontal: 8,
+    paddingVertical: 3.5,
+    borderRadius: 7,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  complaintStatusTagText: {
+    fontSize: 10,
+    fontWeight: '800',
+    textTransform: 'uppercase',
+    letterSpacing: 0.3,
+  },
+  complaintTitle: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: '#0F172A',
+    letterSpacing: -0.2,
+    marginBottom: 4,
+  },
+  complaintDesc: {
+    fontSize: 12,
+    color: '#64748B',
+    lineHeight: 17,
+    marginBottom: 10,
+  },
+  complaintCardFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+  },
+  complaintFooterMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 10,
+    flex: 1,
+    marginRight: 8,
+  },
+  complaintMetaChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  complaintMetaText: {
+    fontSize: 11,
+    color: '#64748B',
+    fontWeight: '500',
+  },
+  complaintFooterAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    marginLeft: 'auto',
+  },
+  complaintViewDetailsText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#0047BA',
+  },
+  complaintStepperCard: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 10,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginBottom: 14,
+  },
+  complaintStepperHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+    paddingHorizontal: 4,
+  },
+  complaintStepperTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#0F172A',
+    letterSpacing: -0.2,
+  },
+  complaintStepperCurrentBadge: {
+    fontSize: 10,
+    fontWeight: '700',
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+    borderRadius: 6,
+    overflow: 'hidden',
+  },
+  complaintStepperTrackRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    width: '100%',
+  },
+  complaintStepCol: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  complaintStepNodeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    width: '100%',
+    justifyContent: 'center',
+    marginBottom: 6,
+  },
+  complaintStepConnector: {
+    flex: 1,
+    height: 3,
+    borderRadius: 1.5,
+  },
+  complaintStepCircle: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 2,
+  },
+  complaintStepCircleActiveRing: {
+    borderWidth: 3,
+    borderColor: '#BFDBFE',
+    shadowColor: '#0047BA',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.25,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  complaintStepNumberText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#94A3B8',
+  },
+  complaintStepLabel: {
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: '#94A3B8',
+    textAlign: 'center',
+    lineHeight: 13,
+  },
+  complaintStepLabelCompleted: {
+    color: '#334155',
+    fontWeight: '700',
+  },
+  complaintStepLabelCurrent: {
+    color: '#0047BA',
+    fontWeight: '800',
+  },
+  maintenanceBannerCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    shadowColor: '#1E3A8A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 3,
+    marginBottom: 16,
+    overflow: 'hidden',
+  },
+  maintenanceBannerImgContainer: {
+    width: '100%',
+    height: 140,
+    backgroundColor: '#1E3A8A',
+    position: 'relative',
+  },
+  maintenanceBannerImg: {
+    width: '100%',
+    height: '100%',
+  },
+  maintenanceBannerOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    justifyContent: 'center',
+    alignItems: 'flex-start',
+    backgroundColor: 'rgba(15, 23, 42, 0.35)',
+  },
+  maintenanceBannerImageTitle: {
+    fontSize: 22,
+    fontWeight: '900',
+    color: '#FFFFFF',
+    textAlign: 'left',
+    lineHeight: 28,
+    letterSpacing: -0.4,
+    textShadowColor: 'rgba(0, 0, 0, 0.65)',
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 6,
+  },
+  maintenanceBannerBody: {
+    padding: 14,
+    gap: 12,
+  },
+  maintenanceBannerSub: {
+    fontSize: 12,
+    color: '#64748B',
+    lineHeight: 18,
+  },
+  maintenanceBannerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#0047BA',
+    paddingVertical: 11,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    gap: 6,
+    shadowColor: '#0047BA',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  maintenanceBannerBtnText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
+    letterSpacing: 0.2,
   },
 });

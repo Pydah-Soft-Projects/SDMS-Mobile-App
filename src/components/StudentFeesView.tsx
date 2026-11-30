@@ -31,6 +31,7 @@ import api from '../config/api';
 import feeService from '../services/feeService';
 import { FeesSkeleton } from './SkeletonLoader';
 import logger from '../utils/logger';
+import SweetAlert from './SweetAlert';
 
 interface StudentFeesViewProps {
   admissionNo?: string;
@@ -508,12 +509,12 @@ export default function StudentFeesView({
   const handleConfirmPayment = async () => {
     const num = Number(payAmountInput);
     if (!num || isNaN(num) || num <= 0) {
-      Alert.alert('Invalid Amount', 'Please enter a valid payment amount.');
+      SweetAlert.warning('Invalid Amount', 'Please enter a valid payment amount.');
       return;
     }
 
     if (paymentTarget?.balance && num > paymentTarget.balance) {
-      Alert.alert(
+      SweetAlert.warning(
         'Amount Exceeded',
         `Payment amount cannot exceed the balance due of ₹${formatNumber(
           paymentTarget.balance
@@ -552,7 +553,7 @@ export default function StudentFeesView({
       if (order?.success && order?.checkoutUrl) {
         setPaymentModalOpen(false);
         router.push({
-          pathname: '/payment/webview',
+          pathname: '/payment/webview' as any,
           params: {
             checkoutUrl: order.checkoutUrl,
             paymentId: order.paymentId,
@@ -563,14 +564,14 @@ export default function StudentFeesView({
           },
         });
       } else {
-        Alert.alert(
+        SweetAlert.error(
           'Payment Initialization Failed',
           order?.error || order?.message || 'Failed to initialize payment gateway order.'
         );
       }
     } catch (err: any) {
       logger.error('PAYMENT_CHECKOUT', 'Payment initiation error', err?.message);
-      Alert.alert(
+      SweetAlert.error(
         'Payment Gateway Notice',
         err.response?.data?.error ||
           err.response?.data?.message ||

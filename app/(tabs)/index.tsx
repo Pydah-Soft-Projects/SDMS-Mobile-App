@@ -119,6 +119,21 @@ const SERVICE_IMAGES: Record<string, any> = {
   results: require('../../assets/dashboard/results.webp'),
   library: require('../../assets/dashboard/resources.webp'),
   resources: require('../../assets/dashboard/resources.webp'),
+  'semester-registration': require('../../assets/dashboard/semester-registration.webp'),
+  clubs: require('../../assets/dashboard/clubs.webp'),
+  'crt-portal': require('../../assets/dashboard/crt-portal.webp'),
+  crt: require('../../assets/dashboard/crt-portal.webp'),
+  services: require('../../assets/dashboard/services.webp'),
+  'my-tickets': require('../../assets/dashboard/my-tickets.webp'),
+  maintenance: require('../../assets/dashboard/my-tickets.webp'),
+  transport: require('../../assets/dashboard/transport.webp'),
+  hostel: require('../../assets/dashboard/hostel.webp'),
+  scholarship: require('../../assets/dashboard/scholarship.webp'),
+  feedback: require('../../assets/dashboard/feedback.webp'),
+  polls: require('../../assets/dashboard/polls.webp'),
+  internship: require('../../assets/dashboard/internship.webp'),
+  'my-documents': require('../../assets/dashboard/documents.webp'),
+  documents: require('../../assets/dashboard/documents.webp'),
 };
 
 export default function DashboardScreen() {

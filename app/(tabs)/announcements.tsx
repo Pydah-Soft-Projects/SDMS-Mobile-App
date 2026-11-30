@@ -15,6 +15,7 @@ import {
   Platform,
   Modal,
   Dimensions,
+  Animated,
 } from 'react-native';
 import {
   Bell,
@@ -46,20 +47,74 @@ const SafeAnnouncementImage: React.FC<{
   uri?: string | null;
   style: any;
   resizeMode?: 'cover' | 'contain' | 'stretch' | 'center';
-}> = React.memo(({ uri, style, resizeMode = 'cover' }) => {
+  index?: number;
+  immediate?: boolean;
+}> = React.memo(({ uri, style, resizeMode = 'cover', index = 0, immediate = false }) => {
+  const [shouldLoad, setShouldLoad] = useState(immediate);
+  const [isLoaded, setIsLoaded] = useState(false);
   const [loadError, setLoadError] = useState(false);
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (immediate) {
+      setShouldLoad(true);
+      return;
+    }
+
+    // Progressive parts loading:
+    // Display text and card structure FIRST with an instant lightweight placeholder.
+    // Stagger heavy image network and decode operations into successive parts:
+    // Part 1 (cards 0-1): 30ms (allows initial text & layout paint)
+    // Part 2 (cards 2-3): 110ms
+    // Part 3 (cards 4-5): 190ms
+    // Part 4 (cards 6+): 270ms
+    const part = Math.floor(index / 2);
+    const delay = Math.min(30 + part * 80, 320);
+
+    const timer = setTimeout(() => {
+      setShouldLoad(true);
+    }, delay);
+
+    return () => clearTimeout(timer);
+  }, [uri, index, immediate]);
+
+  const handleImageLoad = () => {
+    setIsLoaded(true);
+    Animated.timing(fadeAnim, {
+      toValue: 1,
+      duration: 180,
+      useNativeDriver: true,
+    }).start();
+  };
 
   if (!uri || loadError) {
     return <DefaultEventPoster style={style} />;
   }
 
+  const staticUrl = getStaticFileUrl(uri);
+
   return (
-    <Image
-      source={{ uri: getStaticFileUrl(uri) }}
-      style={style}
-      resizeMode={resizeMode}
-      onError={() => setLoadError(true)}
-    />
+    <View style={[style, styles.progressiveImageWrapper]}>
+      {/* 1. Fast lightweight placeholder shown immediately with text */}
+      {!isLoaded && (
+        <View style={[StyleSheet.absoluteFill, styles.posterSkeletonPlaceholder]}>
+          <View style={styles.posterSkeletonIcon}>
+            <CalendarDays size={20} color="#64748B" />
+          </View>
+        </View>
+      )}
+
+      {/* 2. Heavy Image is mounted in progressive parts without blocking UI */}
+      {shouldLoad && staticUrl ? (
+        <Animated.Image
+          source={{ uri: staticUrl }}
+          style={[style, { opacity: fadeAnim }]}
+          resizeMode={resizeMode}
+          onLoad={handleImageLoad}
+          onError={() => setLoadError(true)}
+        />
+      ) : null}
+    </View>
   );
 });
 
@@ -383,7 +438,7 @@ export default function AnnouncementsScreen() {
           {activeTab === 'announcements' && (
             <>
               {announcements.length > 0 ? (
-                announcements.map((item) => {
+                announcements.map((item, idx) => {
                   const pStyle = getPriorityStyle(item.priority);
                   const formattedDate = new Date(item.createdAt).toLocaleDateString('en-IN', {
                     day: 'numeric',
@@ -416,7 +471,7 @@ export default function AnnouncementsScreen() {
                       </Text>
 
                       <View style={styles.cardImageWrapper}>
-                        <SafeAnnouncementImage uri={item.imageUrl} style={styles.cardImage} />
+                        <SafeAnnouncementImage uri={item.imageUrl} style={styles.cardImage} index={idx} />
                         <View style={styles.imageTapHint}>
                           <Maximize2 size={11} color="#FFFFFF" />
                           <Text style={styles.imageTapHintText}>Tap for full view</Text>
@@ -517,6 +572,7 @@ export default function AnnouncementsScreen() {
                           uri={event.image_url || event.poster_url}
                           style={styles.cardImage}
                           resizeMode="contain"
+                          index={idx}
                         />
                         <View style={styles.imageTapHint}>
                           <Maximize2 size={11} color="#FFFFFF" />
@@ -948,6 +1004,7 @@ export default function AnnouncementsScreen() {
                       uri={imgUri}
                       style={styles.modalFullImage}
                       resizeMode="contain"
+                      immediate={true}
                     />
                     <TouchableOpacity
                       style={styles.zoomButton}
@@ -1270,6 +1327,26 @@ const styles = StyleSheet.create({
   cardImage: {
     width: '100%',
     height: '100%',
+  },
+  progressiveImageWrapper: {
+    width: '100%',
+    height: '100%',
+    justifyContent: 'center',
+    alignItems: 'center',
+    overflow: 'hidden',
+  },
+  posterSkeletonPlaceholder: {
+    backgroundColor: '#1E293B',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  posterSkeletonIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#334155',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   title: {
     fontSize: 16,

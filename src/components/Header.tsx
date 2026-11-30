@@ -169,7 +169,7 @@ export const Header: React.FC<HeaderProps> = ({
               hitSlop={8}
               activeOpacity={0.7}
             >
-              <BellRing size={19} color="#1E3A8A" />
+              <BellRing size={19} color="#0047BA" />
               {unreadCount > 0 && (
                 <View style={styles.badge}>
                   <Text style={styles.badgeText}>{unreadCount > 9 ? '9+' : unreadCount}</Text>

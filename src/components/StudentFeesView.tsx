@@ -664,12 +664,12 @@ export default function StudentFeesView({
           </View>
         </View>
 
-        <View style={styles.cpgTag}>
+        {/* <View style={styles.cpgTag}>
           <ShieldCheck size={13} color="#059669" />
           <Text style={styles.cpgTagText}>
             Official Pydah Payment Gateway (PPG) Integrated Checkout
           </Text>
-        </View>
+        </View> */}
       </View>
 
       {/* SECTION 1: FEE DUES BREAKDOWN */}

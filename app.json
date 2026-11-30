@@ -62,8 +62,8 @@
       [
         "expo-notifications",
         {
-          "icon": "./assets/campo-icon.png",
-          "color": "#1E3A8A"
+          "icon": "./assets/notification-icon.png",
+          "color": "#0047BA"
         }
       ]
     ],

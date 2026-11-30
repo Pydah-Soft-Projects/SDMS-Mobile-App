@@ -104,7 +104,7 @@ export const ensureAndroidNotificationChannel = async () => {
           description: ch.description,
           importance: Notifications.AndroidImportance.MAX,
           vibrationPattern: [0, 250, 250, 250],
-          lightColor: '#1E3A8A',
+          lightColor: '#0047BA',
           sound: 'default',
           enableVibrate: true,
           showBadge: true,
@@ -518,6 +518,7 @@ export const notificationService = {
                   sound: 'default',
                   priority: Notifications.AndroidNotificationPriority?.MAX ?? 'max',
                   channelId: 'default',
+                  color: '#0047BA',
                 },
                 trigger: null,
               });

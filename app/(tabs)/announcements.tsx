@@ -132,16 +132,57 @@ export default function AnnouncementsScreen() {
     params.tab === 'polls' ? 'polls' : params.tab === 'events' ? 'events' : 'announcements'
   );
 
-  const handleTabChange = useCallback((newTab: 'announcements' | 'events' | 'polls') => {
-    setActiveTab(newTab);
-    scrollRef.current?.scrollTo({ y: 0, animated: false });
-  }, []);
+  const PAGE_SIZE = 10;
 
-  const [loading, setLoading] = useState(true);
+  // Loading state per tab (shows skeleton loader when true)
+  const [loadingMap, setLoadingMap] = useState<{
+    announcements: boolean;
+    events: boolean;
+    polls: boolean;
+  }>({
+    announcements: true,
+    events: true,
+    polls: true,
+  });
+
+  // Tracks whether each tab has loaded its initial data
+  const hasLoadedRef = useRef<{
+    announcements: boolean;
+    events: boolean;
+    polls: boolean;
+  }>({
+    announcements: false,
+    events: false,
+    polls: false,
+  });
+
   const [refreshing, setRefreshing] = useState(false);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [events, setEvents] = useState<any[]>([]);
   const [polls, setPolls] = useState<any[]>([]);
+
+  // Pagination states
+  const [hasMoreMap, setHasMoreMap] = useState<{
+    announcements: boolean;
+    events: boolean;
+  }>({
+    announcements: false,
+    events: false,
+  });
+  const [loadingMoreMap, setLoadingMoreMap] = useState<{
+    announcements: boolean;
+    events: boolean;
+  }>({
+    announcements: false,
+    events: false,
+  });
+
+  const announcementsRef = useRef<Announcement[]>([]);
+  announcementsRef.current = announcements;
+
+  const eventsRef = useRef<any[]>([]);
+  eventsRef.current = events;
+
   const [selectedPollOptions, setSelectedPollOptions] = useState<{ [pollId: string | number]: number }>({});
   const [votingPollId, setVotingPollId] = useState<number | string | null>(null);
   const [registeringEventId, setRegisteringEventId] = useState<number | string | null>(null);
@@ -156,15 +197,91 @@ export default function AnnouncementsScreen() {
   // Full Screen Image Viewer Modal state
   const [fullScreenImageUrl, setFullScreenImageUrl] = useState<string | null>(null);
 
+  const sortEventsNewestFirst = (list: any[]) => {
+    return (list || []).slice().sort((a, b) => {
+      const timeA = new Date(a.event_date || a.createdAt || 0).getTime();
+      const timeB = new Date(b.event_date || b.createdAt || 0).getTime();
+      if (timeB !== timeA) return timeB - timeA;
+      return Number(b.id || 0) - Number(a.id || 0);
+    });
+  };
+
+  // Reset tab cache if userType changes
   useEffect(() => {
-    if (params.tab === 'polls') {
-      setActiveTab('polls');
-    } else if (params.tab === 'events') {
-      setActiveTab('events');
-    } else if (params.tab === 'announcements') {
-      setActiveTab('announcements');
+    hasLoadedRef.current = {
+      announcements: false,
+      events: false,
+      polls: false,
+    };
+  }, [userType]);
+
+  // Fetch data specifically for a requested tab on-demand
+  const fetchTabData = useCallback(
+    async (tab: 'announcements' | 'events' | 'polls', isRefresh = false) => {
+      if (!isRefresh) {
+        setLoadingMap((prev) => ({ ...prev, [tab]: true }));
+      }
+
+      try {
+        if (tab === 'announcements') {
+          const res = isStaff
+            ? await announcementService.getAdminAnnouncementsPaginated({ limit: PAGE_SIZE, offset: 0 })
+            : await announcementService.getStudentAnnouncementsPaginated({ limit: PAGE_SIZE, offset: 0 });
+          const filteredAnnouncements = (res.data || []).filter((item: any) => !isExamRelated(item));
+          setAnnouncements(filteredAnnouncements);
+          setHasMoreMap((prev) => ({ ...prev, announcements: res.hasMore }));
+        } else if (tab === 'events') {
+          const res = await studentService.getEventsPaginated({ limit: PAGE_SIZE, offset: 0 });
+          const filteredEvents = sortEventsNewestFirst(
+            (res.data || []).filter((item: any) => !isExamRelated(item))
+          );
+          setEvents(filteredEvents);
+          setHasMoreMap((prev) => ({ ...prev, events: res.hasMore }));
+        } else if (tab === 'polls') {
+          const pollsData = isStaff
+            ? await announcementService.getAdminPolls()
+            : await announcementService.getStudentPolls();
+          setPolls(pollsData || []);
+        }
+        hasLoadedRef.current[tab] = true;
+      } catch (e: any) {
+        console.warn(`[ANNOUNCEMENTS] Failed to load ${tab}:`, e);
+        if (tab === 'announcements') setAnnouncements([]);
+        if (tab === 'events') setEvents([]);
+        if (tab === 'polls') setPolls([]);
+      } finally {
+        setLoadingMap((prev) => ({ ...prev, [tab]: false }));
+      }
+    },
+    [isStaff]
+  );
+
+  // Tab switching: renders page and loading first, then loads the data on first click
+  const handleTabChange = useCallback(
+    (newTab: 'announcements' | 'events' | 'polls') => {
+      setActiveTab(newTab);
+      requestAnimationFrame(() => {
+        scrollRef.current?.scrollTo({ y: 0, animated: false });
+      });
+
+      // If this tab was never loaded, show page + loading skeleton first, then fetch in next tick
+      if (!hasLoadedRef.current[newTab]) {
+        setLoadingMap((prev) => ({ ...prev, [newTab]: true }));
+        setTimeout(() => {
+          fetchTabData(newTab);
+        }, 50);
+      }
+    },
+    [fetchTabData]
+  );
+
+  useEffect(() => {
+    const targetTab =
+      params.tab === 'polls' ? 'polls' : params.tab === 'events' ? 'events' : params.tab === 'announcements' ? 'announcements' : null;
+    if (targetTab && targetTab !== activeTab) {
+      handleTabChange(targetTab);
     }
-  }, [params.tab]);
+  }, [params.tab, activeTab, handleTabChange]);
 
   // Automatically open detail modal when params.id is provided
   useEffect(() => {
@@ -192,60 +309,65 @@ export default function AnnouncementsScreen() {
     }
   }, [params.id, params.type, params.tab, params._t, announcements, events]);
 
-  const sortEventsNewestFirst = (list: any[]) => {
-    return (list || []).slice().sort((a, b) => {
-      const timeA = new Date(a.event_date || a.createdAt || 0).getTime();
-      const timeB = new Date(b.event_date || b.createdAt || 0).getTime();
-      if (timeB !== timeA) return timeB - timeA;
-      return Number(b.id || 0) - Number(a.id || 0);
-    });
-  };
-
-  const loadData = async () => {
-    try {
-      const [announcesData, eventsData, pollsData, permissionStatus] = await Promise.all([
-        isStaff
-          ? announcementService.getAdminAnnouncements()
-          : announcementService.getStudentAnnouncements(),
-        studentService.getEvents(),
-        isStaff
-          ? announcementService.getAdminPolls()
-          : announcementService.getStudentPolls(),
-        notificationService.checkHasPermission(),
-      ]);
-
-      const filteredAnnouncements = (announcesData || []).filter((item: any) => !isExamRelated(item));
-      const filteredEvents = sortEventsNewestFirst((eventsData || []).filter((item: any) => !isExamRelated(item)));
-
-      setAnnouncements(filteredAnnouncements);
-      setEvents(filteredEvents);
-      setPolls(pollsData || []);
-      setHasPermission(permissionStatus);
-
-      // Mark all notices as seen when the screen loads
-      await notificationService.markAllAsSeen();
-    } catch {
-      setAnnouncements([]);
-      setEvents([]);
-      setPolls([]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useFocusEffect(
     useCallback(() => {
-      // Clear notification counts immediately every time the user visits this screen
-      notificationService.markAllAsSeen();
-      loadData();
-    }, [userType])
+      notificationService.markAllAsSeen().catch(() => {});
+      notificationService.checkHasPermission().then(setHasPermission).catch(() => {});
+
+      // On screen focus: if current active tab is not loaded yet, show page + loading, then fetch
+      const currentTab = activeTab;
+      if (!hasLoadedRef.current[currentTab]) {
+        setLoadingMap((prev) => ({ ...prev, [currentTab]: true }));
+        const timer = setTimeout(() => {
+          fetchTabData(currentTab);
+        }, 50);
+        return () => clearTimeout(timer);
+      }
+    }, [activeTab, fetchTabData])
   );
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await loadData();
+    await fetchTabData(activeTab, true);
     setRefreshing(false);
   };
+
+  const loadMore = useCallback(async (tab: 'announcements' | 'events') => {
+    if (loadingMoreMap[tab] || !hasMoreMap[tab] || loadingMap[tab]) return;
+
+    setLoadingMoreMap((prev) => ({ ...prev, [tab]: true }));
+    try {
+      if (tab === 'announcements') {
+        const currentLength = announcementsRef.current.length;
+        const res = isStaff
+          ? await announcementService.getAdminAnnouncementsPaginated({ limit: PAGE_SIZE, offset: currentLength })
+          : await announcementService.getStudentAnnouncementsPaginated({ limit: PAGE_SIZE, offset: currentLength });
+        const filteredNew = (res.data || []).filter((item: any) => !isExamRelated(item));
+        setAnnouncements((prev) => {
+          const existingIds = new Set(prev.map((a) => a.id));
+          const uniqueNew = filteredNew.filter((a) => !existingIds.has(a.id));
+          return [...prev, ...uniqueNew];
+        });
+        setHasMoreMap((prev) => ({ ...prev, announcements: res.hasMore }));
+      } else if (tab === 'events') {
+        const currentLength = eventsRef.current.length;
+        const res = await studentService.getEventsPaginated({ limit: PAGE_SIZE, offset: currentLength });
+        const filteredNew = sortEventsNewestFirst(
+          (res.data || []).filter((item: any) => !isExamRelated(item))
+        );
+        setEvents((prev) => {
+          const existingIds = new Set(prev.map((e) => e.id));
+          const uniqueNew = filteredNew.filter((e) => !existingIds.has(e.id));
+          return [...prev, ...uniqueNew];
+        });
+        setHasMoreMap((prev) => ({ ...prev, events: res.hasMore }));
+      }
+    } catch (e: any) {
+      console.warn(`[PAGINATION] Failed to load more ${tab}`, e);
+    } finally {
+      setLoadingMoreMap((prev) => ({ ...prev, [tab]: false }));
+    }
+  }, [loadingMoreMap, hasMoreMap, loadingMap, isStaff]);
 
   const openAttachment = async (url: string) => {
     try {
@@ -268,9 +390,24 @@ export default function AnnouncementsScreen() {
         await api.post(`/events/${eventId}/register`);
         SweetAlert.success('Registered Successfully!', 'You are registered for this event.');
       }
-      // Refresh event list
-      const updatedEvents = await studentService.getEvents();
-      setEvents(sortEventsNewestFirst((updatedEvents || []).filter((item: any) => !isExamRelated(item))));
+      // Optimistically update event status in current list without losing pagination
+      setEvents((prev) =>
+        prev.map((e) => {
+          if (e.id === eventId) {
+            const nextStatus = !isRegistered;
+            const currentCount = Number(e.registered_count || 0);
+            const nextCount = Math.max(0, currentCount + (nextStatus ? 1 : -1));
+            return {
+              ...e,
+              is_registered: nextStatus,
+              registered: nextStatus,
+              registered_count: nextCount,
+              is_full: e.max_seats ? nextCount >= Number(e.max_seats) : false,
+            };
+          }
+          return e;
+        })
+      );
     } catch (err: any) {
       const msg = err.response?.data?.message || err.message || 'Action failed. Please try again.';
       SweetAlert.error('Event Action', msg);
@@ -388,7 +525,7 @@ export default function AnnouncementsScreen() {
         </View>
       </View>
 
-      {loading ? (
+      {loadingMap[activeTab] ? (
         <AnnouncementsSkeleton />
       ) : (
         <ScrollView
@@ -396,7 +533,18 @@ export default function AnnouncementsScreen() {
           contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 16) + 84 }]}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
           showsVerticalScrollIndicator={false}
-          scrollEventThrottle={16}
+          scrollEventThrottle={150}
+          onScroll={({ nativeEvent }) => {
+            const { layoutMeasurement, contentOffset, contentSize } = nativeEvent;
+            const paddingToBottom = 160;
+            if (layoutMeasurement.height + contentOffset.y >= contentSize.height - paddingToBottom) {
+              if (activeTab === 'announcements' && hasMoreMap.announcements && !loadingMoreMap.announcements) {
+                loadMore('announcements');
+              } else if (activeTab === 'events' && hasMoreMap.events && !loadingMoreMap.events) {
+                loadMore('events');
+              }
+            }
+          }}
           overScrollMode="never"
         >
           {/* Permission Notice Banner if disabled */}
@@ -433,10 +581,9 @@ export default function AnnouncementsScreen() {
           )}
 
           {/* TAB 1: ANNOUNCEMENTS */}
-          {activeTab === 'announcements' && (
-            <>
-              {announcements.length > 0 ? (
-                announcements.map((item, idx) => {
+          <View style={{ display: activeTab === 'announcements' ? 'flex' : 'none' }}>
+            {announcements.length > 0 ? (
+              announcements.map((item, idx) => {
                   const pStyle = getPriorityStyle(item.priority);
                   const formattedDate = new Date(item.createdAt).toLocaleDateString('en-IN', {
                     day: 'numeric',
@@ -521,14 +668,39 @@ export default function AnnouncementsScreen() {
                   </Text>
                 </View>
               )}
-            </>
-          )}
+
+            {/* Pagination footer for Circulars */}
+            {hasMoreMap.announcements ? (
+              <TouchableOpacity
+                style={styles.loadMoreButton}
+                onPress={() => loadMore('announcements')}
+                disabled={loadingMoreMap.announcements}
+                activeOpacity={0.8}
+              >
+                {loadingMoreMap.announcements ? (
+                  <View style={styles.loadMoreLoadingRow}>
+                    <ActivityIndicator size="small" color="#1E3A8A" />
+                    <Text style={styles.loadMoreLoadingText}>Loading more circulars...</Text>
+                  </View>
+                ) : (
+                  <View style={styles.loadMoreRow}>
+                    <Text style={styles.loadMoreText}>Load More Circulars</Text>
+                    <ChevronRight size={16} color="#1E3A8A" />
+                  </View>
+                )}
+              </TouchableOpacity>
+            ) : announcements.length > 0 ? (
+              <View style={styles.endOfListRow}>
+                <CheckCircle2 size={14} color="#94A3B8" />
+                <Text style={styles.endOfListText}>You've reached the end of circulars</Text>
+              </View>
+            ) : null}
+          </View>
 
           {/* TAB 2: CAMPUS EVENTS */}
-          {activeTab === 'events' && (
-            <>
-              {events.length > 0 ? (
-                events.map((event: any, idx: number) => {
+          <View style={{ display: activeTab === 'events' ? 'flex' : 'none' }}>
+            {events.length > 0 ? (
+              events.map((event: any, idx: number) => {
                   const formattedDate = event.event_date
                     ? new Date(event.event_date).toLocaleDateString('en-IN', {
                         day: 'numeric',
@@ -650,14 +822,39 @@ export default function AnnouncementsScreen() {
                   </Text>
                 </View>
               )}
-            </>
-          )}
+
+            {/* Pagination footer for Campus Events */}
+            {hasMoreMap.events ? (
+              <TouchableOpacity
+                style={styles.loadMoreButton}
+                onPress={() => loadMore('events')}
+                disabled={loadingMoreMap.events}
+                activeOpacity={0.8}
+              >
+                {loadingMoreMap.events ? (
+                  <View style={styles.loadMoreLoadingRow}>
+                    <ActivityIndicator size="small" color="#1E3A8A" />
+                    <Text style={styles.loadMoreLoadingText}>Loading more events...</Text>
+                  </View>
+                ) : (
+                  <View style={styles.loadMoreRow}>
+                    <Text style={styles.loadMoreText}>Load More Events</Text>
+                    <ChevronRight size={16} color="#1E3A8A" />
+                  </View>
+                )}
+              </TouchableOpacity>
+            ) : events.length > 0 ? (
+              <View style={styles.endOfListRow}>
+                <CheckCircle2 size={14} color="#94A3B8" />
+                <Text style={styles.endOfListText}>You've reached the end of events</Text>
+              </View>
+            ) : null}
+          </View>
 
           {/* TAB 3: CAMPUS POLLS & VOTING */}
-          {activeTab === 'polls' && (
-            <>
-              {polls.length > 0 ? (
-                polls.map((poll: any) => {
+          <View style={{ display: activeTab === 'polls' ? 'flex' : 'none' }}>
+            {polls.length > 0 ? (
+              polls.map((poll: any) => {
                   const options: string[] = Array.isArray(poll.options) ? poll.options : [];
                   const totalVotes = poll.total_votes || 0;
                   const voteCounts: number[] = Array.isArray(poll.vote_counts) ? poll.vote_counts : [];
@@ -871,8 +1068,7 @@ export default function AnnouncementsScreen() {
                   </Text>
                 </View>
               )}
-            </>
-          )}
+          </View>
         </ScrollView>
       )}
 
@@ -1949,5 +2145,56 @@ const styles = StyleSheet.create({
   },
   pollProgressBarFillMyChoice: {
     backgroundColor: '#1E3A8A',
+  },
+  loadMoreButton: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    marginTop: 10,
+    marginBottom: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  loadMoreRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  loadMoreText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#1E3A8A',
+  },
+  loadMoreLoadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  loadMoreLoadingText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  endOfListRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 18,
+    marginTop: 4,
+    marginBottom: 16,
+  },
+  endOfListText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#94A3B8',
   },
 });

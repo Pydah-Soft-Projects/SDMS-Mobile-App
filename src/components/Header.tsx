@@ -14,6 +14,7 @@ import { useRouter } from 'expo-router';
 import { useAuth } from '../context/AuthContext';
 import notificationService from '../services/notificationService';
 import { getStaticFileUrl } from '../config/api';
+import NotificationPopupModal from './NotificationPopupModal';
 
 export interface HeaderProps {
   title: string;
@@ -54,6 +55,7 @@ export const Header: React.FC<HeaderProps> = ({
   const showActions = isStudent || isParent;
 
   const [unreadCount, setUnreadCount] = useState(0);
+  const [showNotificationModal, setShowNotificationModal] = useState(false);
 
   useEffect(() => {
     if (!showActions) return;
@@ -161,9 +163,7 @@ export const Header: React.FC<HeaderProps> = ({
             {/* Notification Bell */}
             <TouchableOpacity
               onPress={() => {
-                setUnreadCount(0);
-                notificationService.markAllAsSeen();
-                router.push('/(tabs)/announcements' as any);
+                setShowNotificationModal(true);
               }}
               style={styles.bellBtn}
               hitSlop={8}
@@ -192,6 +192,15 @@ export const Header: React.FC<HeaderProps> = ({
           </>
         )}
       </View>
+
+      {/* Latest Notifications Popup Modal */}
+      <NotificationPopupModal
+        visible={showNotificationModal}
+        onClose={() => setShowNotificationModal(false)}
+        onMarkAllAsRead={() => {
+          setUnreadCount(0);
+        }}
+      />
     </View>
   );
 };

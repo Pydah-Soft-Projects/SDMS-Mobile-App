@@ -3,16 +3,29 @@ import { Announcement } from '../types';
 import logger from '../utils/logger';
 import { isExamRelated } from '../utils/filterUtils';
 
+export interface PaginatedResult<T> {
+  data: T[];
+  total: number;
+  hasMore: boolean;
+}
+
 export const announcementService = {
   /**
-   * Fetch announcements tailored for student (filtered by branch/course/college)
+   * Fetch announcements tailored for student (filtered by branch/course/college) with pagination
    * Endpoint: GET /api/announcements/student
    */
-  async getStudentAnnouncements(): Promise<Announcement[]> {
+  async getStudentAnnouncementsPaginated(params?: {
+    limit?: number;
+    offset?: number;
+  }): Promise<PaginatedResult<Announcement>> {
     try {
-      const response = await api.get('/announcements/student');
-      const list = response.data?.data || (Array.isArray(response.data) ? response.data : []);
-      return (list || [])
+      const response = await api.get('/announcements/student', { params });
+      const raw = response.data;
+      const list = raw?.data || (Array.isArray(raw) ? raw : []);
+      const total = typeof raw?.total === 'number' ? raw.total : (Array.isArray(list) ? list.length : 0);
+      const hasMore = typeof raw?.hasMore === 'boolean' ? raw.hasMore : false;
+
+      const formatted = (list || [])
         .filter((item: any) => !isExamRelated(item))
         .map((item: any) => {
           const rawImg =
@@ -31,21 +44,43 @@ export const announcementService = {
             attachmentUrl: item.attachment_url ? getStaticFileUrl(item.attachment_url) : undefined,
           };
         });
+
+      return {
+        data: formatted,
+        total,
+        hasMore,
+      };
     } catch (e: any) {
       logger.error('ANNOUNCEMENTS', 'Failed to fetch student circulars', e.message);
-      return [];
+      return { data: [], total: 0, hasMore: false };
     }
   },
 
   /**
-   * Fetch all institutional circulars for admin/staff
+   * Fetch announcements tailored for student (filtered by branch/course/college)
+   * Endpoint: GET /api/announcements/student
+   */
+  async getStudentAnnouncements(params?: { limit?: number; offset?: number }): Promise<Announcement[]> {
+    const res = await this.getStudentAnnouncementsPaginated(params);
+    return res.data;
+  },
+
+  /**
+   * Fetch all institutional circulars for admin/staff with pagination
    * Endpoint: GET /api/announcements/admin
    */
-  async getAdminAnnouncements(): Promise<Announcement[]> {
+  async getAdminAnnouncementsPaginated(params?: {
+    limit?: number;
+    offset?: number;
+  }): Promise<PaginatedResult<Announcement>> {
     try {
-      const response = await api.get('/announcements/admin');
-      const list = response.data?.data || (Array.isArray(response.data) ? response.data : []);
-      return (list || []).map((item: any) => ({
+      const response = await api.get('/announcements/admin', { params });
+      const raw = response.data;
+      const list = raw?.data || (Array.isArray(raw) ? raw : []);
+      const total = typeof raw?.total === 'number' ? raw.total : (Array.isArray(list) ? list.length : 0);
+      const hasMore = typeof raw?.hasMore === 'boolean' ? raw.hasMore : false;
+
+      const formatted = (list || []).map((item: any) => ({
         id: item.id,
         title: item.title,
         content: item.content || item.description || '',
@@ -54,10 +89,25 @@ export const announcementService = {
         category: item.category || 'Administrative',
         attachmentUrl: item.attachment_url || item.image_url,
       }));
+
+      return {
+        data: formatted,
+        total,
+        hasMore,
+      };
     } catch (e: any) {
       logger.warn('ANNOUNCEMENTS', 'Falling back to student announcements for staff', e.message);
-      return this.getStudentAnnouncements();
+      return this.getStudentAnnouncementsPaginated(params);
     }
+  },
+
+  /**
+   * Fetch all institutional circulars for admin/staff
+   * Endpoint: GET /api/announcements/admin
+   */
+  async getAdminAnnouncements(params?: { limit?: number; offset?: number }): Promise<Announcement[]> {
+    const res = await this.getAdminAnnouncementsPaginated(params);
+    return res.data;
   },
 
   /**

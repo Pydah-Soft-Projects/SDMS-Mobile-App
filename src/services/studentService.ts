@@ -243,15 +243,35 @@ export const studentService = {
   },
 
   /**
-   * Fetch campus events for student
+   * Fetch campus events for student with pagination
    * Endpoint: GET /api/events/student
    */
-  async getEvents(): Promise<any[]> {
+  async getEventsPaginated(params?: {
+    limit?: number;
+    offset?: number;
+  }): Promise<{
+    data: any[];
+    total: number;
+    hasMore: boolean;
+  }> {
     try {
-      const res = await api.get('/events/student');
-      const list = res.data?.data || res.data?.events || (Array.isArray(res.data) ? res.data : []);
+      let res;
+      try {
+        res = await api.get('/events/student', { params });
+      } catch (err: any) {
+        if (err.response?.status === 404 || err.response?.status === 403) {
+          res = await api.get('/events/admin', { params });
+        } else {
+          throw err;
+        }
+      }
+      const raw = res?.data;
+      const list = raw?.data || raw?.events || (Array.isArray(raw) ? raw : []);
+      const total = typeof raw?.total === 'number' ? raw.total : (Array.isArray(list) ? list.length : 0);
+      const hasMore = typeof raw?.hasMore === 'boolean' ? raw.hasMore : false;
+
       if (Array.isArray(list)) {
-        return list
+        const sorted = list
           .filter((item: any) => !isExamRelated(item))
           .slice()
           .sort((a: any, b: any) => {
@@ -260,12 +280,26 @@ export const studentService = {
             if (timeB !== timeA) return timeB - timeA;
             return Number(b.id || 0) - Number(a.id || 0);
           });
+        return {
+          data: sorted,
+          total,
+          hasMore,
+        };
       }
-      return [];
+      return { data: [], total: 0, hasMore: false };
     } catch (e: any) {
       logger.warn('STUDENT_SERVICE', 'Failed to fetch events', e.message);
-      return [];
+      return { data: [], total: 0, hasMore: false };
     }
+  },
+
+  /**
+   * Fetch campus events for student
+   * Endpoint: GET /api/events/student
+   */
+  async getEvents(params?: { limit?: number; offset?: number }): Promise<any[]> {
+    const res = await this.getEventsPaginated(params);
+    return res.data;
   },
 
   /**

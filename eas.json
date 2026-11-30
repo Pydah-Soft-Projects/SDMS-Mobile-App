@@ -27,7 +27,7 @@
         "EXPO_PUBLIC_APP_ENV": "production",
         "EXPO_PUBLIC_API_URL": "https://sdms.pydah.edu.in/api",
         "EXPO_PUBLIC_CRM_BACKEND_URL": "https://crm.pydah.edu.in",
-        "EXPO_PUBLIC_GATEWAY_URL": "https://sdms.pydah.edu.in/api/v1"
+        "EXPO_PUBLIC_GATEWAY_URL": "https://ppg-backend.pydah.edu.in/api/v1"
       },
       "android": {
         "buildType": "apk"
@@ -46,7 +46,7 @@
         "EXPO_PUBLIC_APP_ENV": "production",
         "EXPO_PUBLIC_API_URL": "https://sdms.pydah.edu.in/api",
         "EXPO_PUBLIC_CRM_BACKEND_URL": "https://crm.pydah.edu.in",
-        "EXPO_PUBLIC_GATEWAY_URL": "https://sdms.pydah.edu.in/api/v1"
+        "EXPO_PUBLIC_GATEWAY_URL": "https://ppg-backend.pydah.edu.in/api/v1"
       },
       "channel": "production"
     },
@@ -60,18 +60,35 @@
         "EXPO_PUBLIC_APP_ENV": "production",
         "EXPO_PUBLIC_API_URL": "https://sdms.pydah.edu.in/api",
         "EXPO_PUBLIC_CRM_BACKEND_URL": "https://crm.pydah.edu.in",
-        "EXPO_PUBLIC_GATEWAY_URL": "https://sdms.pydah.edu.in/api/v1"
+        "EXPO_PUBLIC_GATEWAY_URL": "https://ppg-backend.pydah.edu.in/api/v1"
+      },
+      "channel": "production"
+    },
+    "production-aab": {
+      "autoIncrement": true,
+      "distribution": "store",
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_APP_ENV": "production",
+        "EXPO_PUBLIC_API_URL": "https://sdms.pydah.edu.in/api",
+        "EXPO_PUBLIC_CRM_BACKEND_URL": "https://crm.pydah.edu.in",
+        "EXPO_PUBLIC_GATEWAY_URL": "https://ppg-backend.pydah.edu.in/api/v1"
       },
       "channel": "production"
     },
     "app-store": {
       "autoIncrement": true,
       "distribution": "store",
+      "android": {
+        "buildType": "app-bundle"
+      },
       "env": {
         "EXPO_PUBLIC_APP_ENV": "production",
         "EXPO_PUBLIC_API_URL": "https://sdms.pydah.edu.in/api",
         "EXPO_PUBLIC_CRM_BACKEND_URL": "https://crm.pydah.edu.in",
-        "EXPO_PUBLIC_GATEWAY_URL": "https://sdms.pydah.edu.in/api/v1"
+        "EXPO_PUBLIC_GATEWAY_URL": "https://ppg-backend.pydah.edu.in/api/v1"
       },
       "channel": "production"
     }

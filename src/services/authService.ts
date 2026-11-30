@@ -206,13 +206,12 @@ export const authService = {
   },
 
   /**
-   * Request Password Reset Link / OTP
+   * Request Password Reset via Registered Mobile Number
    * Endpoint: POST /api/students/forgot-password
    */
-  async forgotPassword(rollNumberOrEmail: string) {
+  async forgotPassword(mobileNumber: string) {
     const response = await api.post('/students/forgot-password', {
-      username: rollNumberOrEmail,
-      identifier: rollNumberOrEmail,
+      mobileNumber: mobileNumber.trim(),
     });
     return response.data;
   },

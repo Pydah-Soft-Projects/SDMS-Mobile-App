@@ -8,24 +8,40 @@ import authService from '../../src/services/authService';
 
 export default function ForgotPasswordScreen() {
   const router = useRouter();
-  const [identifier, setIdentifier] = useState('');
+  const [phoneNumber, setPhoneNumber] = useState('');
   const [loading, setLoading] = useState(false);
-  const [success, setSuccess] = useState(false);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [resetAccounts, setResetAccounts] = useState<string[]>([]);
 
   const handleSubmit = async () => {
-    if (!identifier.trim()) {
-      Alert.alert('Required', 'Please enter your Roll Number or registered Email.');
+    const cleaned = phoneNumber.trim();
+    if (!cleaned) {
+      Alert.alert('Required', 'Please enter your registered phone number.');
+      return;
+    }
+    if (!/^\d{10}$/.test(cleaned)) {
+      Alert.alert('Invalid', 'Please enter a valid 10-digit phone number.');
       return;
     }
 
     setLoading(true);
     try {
-      await authService.forgotPassword(identifier.trim());
-      setSuccess(true);
+      const res = await authService.forgotPassword(cleaned);
+      if (res?.success === false) {
+        Alert.alert('Request Failed', res.message || 'Could not reset password.');
+        return;
+      }
+      const accounts = Array.isArray(res?.data)
+        ? res.data.filter((item: any) => item?.admission_number).map((item: any) => item.admission_number)
+        : [];
+      setResetAccounts(accounts);
+      setSuccessMessage(
+        res?.message || `New password has been sent to ${cleaned}.`
+      );
     } catch (err: any) {
       Alert.alert(
         'Request Failed',
-        err.response?.data?.message || 'Could not send reset link. Please contact the administrator.'
+        err.response?.data?.message || 'Could not process request. Please contact the administrator.'
       );
     } finally {
       setLoading(false);
@@ -33,7 +49,7 @@ export default function ForgotPasswordScreen() {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
       <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
         <ArrowLeft size={24} color="#1E3A8A" />
       </TouchableOpacity>
@@ -44,15 +60,16 @@ export default function ForgotPasswordScreen() {
         </View>
         <Text style={styles.title}>Forgot Password</Text>
         <Text style={styles.subtitle}>
-          Enter your Roll Number or Email. We'll send instructions or reset your password.
+          Enter your registered phone number to reset your password.
         </Text>
       </View>
 
-      {success ? (
+      {successMessage ? (
         <View style={styles.successBox}>
-          <Text style={styles.successTitle}>Request Sent</Text>
+          <Text style={styles.successTitle}>Password Reset Sent</Text>
           <Text style={styles.successText}>
-            If an account matches "{identifier}", recovery instructions have been dispatched.
+            {successMessage}
+            {resetAccounts.length > 0 ? `\nRoll / Admission No: ${resetAccounts.join(', ')}` : ''}
           </Text>
           <CustomButton
             title="Return to Login"
@@ -63,15 +80,16 @@ export default function ForgotPasswordScreen() {
       ) : (
         <View>
           <CustomInput
-            label="Roll Number / Email"
-            placeholder="e.g. 21A91A0501"
-            value={identifier}
-            onChangeText={setIdentifier}
-            autoCapitalize="none"
+            label="Phone Number"
+            placeholder="e.g. 9876543210"
+            value={phoneNumber}
+            onChangeText={setPhoneNumber}
+            keyboardType="phone-pad"
+            maxLength={10}
           />
 
           <CustomButton
-            title="Send Reset Instructions"
+            title="Send New Password"
             onPress={handleSubmit}
             isLoading={loading}
             style={{ marginTop: 12 }}
@@ -87,6 +105,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     paddingHorizontal: 24,
     paddingTop: 60,
+    paddingBottom: 40,
     backgroundColor: '#FFFFFF',
   },
   backBtn: {
@@ -125,6 +144,7 @@ const styles = StyleSheet.create({
     borderColor: '#86EFAC',
     borderRadius: 12,
     padding: 20,
+    marginTop: 12,
   },
   successTitle: {
     fontSize: 16,
@@ -135,7 +155,6 @@ const styles = StyleSheet.create({
   successText: {
     fontSize: 14,
     color: '#166534',
-    lineHeight: 20,
+    lineHeight: 22,
   },
 });
-

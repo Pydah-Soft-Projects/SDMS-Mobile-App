@@ -35,7 +35,10 @@
               "pathPrefix": "/"
             }
           ],
-          "category": ["BROWSABLE", "DEFAULT"]
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         }
       ],
       "permissions": [
@@ -96,8 +99,11 @@
     },
     "updates": {
       "url": "https://u.expo.dev/67a64fa5-347f-489f-baa9-1072a5cb9ba1",
-      "checkAutomatically": "OFF",
+      "checkAutomatically": "NEVER",
       "fallbackToCacheTimeout": 0
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
     }
   }
 }

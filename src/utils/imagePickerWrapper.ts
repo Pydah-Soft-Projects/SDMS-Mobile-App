@@ -1,4 +1,4 @@
-import * as ExpoImagePicker from '../../node_modules/expo-image-picker/build/ImagePicker';
+import * as ExpoImagePicker from 'expo-image-picker';
 
 export const launchImageLibraryAsync = ExpoImagePicker.launchImageLibraryAsync;
 export const requestMediaLibraryPermissionsAsync = ExpoImagePicker.requestMediaLibraryPermissionsAsync;

@@ -17,33 +17,22 @@ import {
   Bed,
   Utensils,
   ShieldCheck,
-  Receipt,
   Calendar,
-  CreditCard,
-  Wrench,
-  Clock,
-  User,
-  Building,
-  Phone,
-  AlertTriangle,
-  Sparkles,
   CheckCircle2,
   XCircle,
   RotateCw,
+  ChevronLeft,
   ChevronRight,
   Info,
   Coffee,
   Sun,
   Moon,
   Cookie,
-  FileText,
-  Tag,
   Plus,
   X,
   Send,
-  Check,
 } from 'lucide-react-native';
-import api from '../config/api';
+import api, { getStaticFileUrl } from '../config/api';
 import SweetAlert from './SweetAlert';
 
 export interface StudentHostelViewProps {
@@ -52,12 +41,45 @@ export interface StudentHostelViewProps {
   user?: any;
 }
 
+function MealItemRow({ item }: { item: any }) {
+  const [imgError, setImgError] = useState(false);
+  const itemName = typeof item === 'string' ? item : item?.name || '';
+  const rawImg =
+    typeof item === 'object' && item !== null
+      ? item.imageUrl || item.image || item.photo || null
+      : null;
+  const resolvedUrl = rawImg ? getStaticFileUrl(String(rawImg)) : '';
+
+  if (resolvedUrl && !imgError) {
+    return (
+      <View style={styles.mealItemWithImgCard}>
+        <Image
+          source={{ uri: resolvedUrl }}
+          style={styles.mealItemThumb}
+          resizeMode="cover"
+          onError={() => setImgError(true)}
+        />
+        <Text style={styles.mealItemWithImgText} numberOfLines={2}>
+          {itemName}
+        </Text>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.mealItemRow}>
+      <View style={styles.mealItemBullet} />
+      <Text style={styles.mealItemText}>{itemName}</Text>
+    </View>
+  );
+}
+
 export default function StudentHostelView({
   hostelData,
   onRefresh,
   user,
 }: StudentHostelViewProps) {
-  const [activeTab, setActiveTab] = useState<string>('overview');
+  const [activeTab, setActiveTab] = useState<'menu' | 'attendance' | 'leaves'>('menu');
   const [selectedMenuIndex, setSelectedMenuIndex] = useState<number>(0);
   const [refreshing, setRefreshing] = useState<boolean>(false);
 
@@ -81,14 +103,9 @@ export default function StudentHostelView({
   const data = hostelData?.data || hostelData || {};
   const student = data.student || {};
   const allocation = data.allocation || {};
-  const fees = data.fees || {};
-  const payments = Array.isArray(data.payments) ? data.payments : [];
   const leaves = Array.isArray(data.leaves) ? data.leaves : [];
-  const complaints = Array.isArray(data.complaints) ? data.complaints : [];
   const attendance = data.attendance || { stats: {}, recentRecords: [] };
-  const requestsHistory = Array.isArray(data.requestsHistory) ? data.requestsHistory : [];
   const menus = Array.isArray(data.menus) ? data.menus : [];
-  const announcements = Array.isArray(data.announcements) ? data.announcements : [];
 
   // Helper to compare calendar days in local and UTC formats
   const getLocalDateYMD = (d = new Date()) => {
@@ -108,23 +125,6 @@ export default function StudentHostelView({
     return dLocalYMD === targetLocalYMD || dUtcYMD === targetLocalYMD;
   };
 
-  // Filter out any past/old dates - keep today and upcoming menus
-  const activeMenus = useMemo(() => {
-    if (!menus || menus.length === 0) return [];
-    const todayLocalYMD = getLocalDateYMD(new Date());
-
-    return menus
-      .filter((m: any) => {
-        if (!m.date) return false;
-        const d = new Date(m.date);
-        if (isNaN(d.getTime())) return false;
-        const dLocalYMD = getLocalDateYMD(d);
-        const dUtcYMD = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
-        return dLocalYMD >= todayLocalYMD || dUtcYMD >= todayLocalYMD;
-      })
-      .sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime());
-  }, [menus]);
-
   // Resolve today's menu
   const todayMenu = useMemo(() => {
     if (data.todayMenu && isSameCalendarDay(data.todayMenu.date)) {
@@ -135,7 +135,23 @@ export default function StudentHostelView({
     return matchToday || null;
   }, [data.todayMenu, menus]);
 
-  const todayMeals = todayMenu?.meals || {};
+  // Filter out any past/old dates - keep today and upcoming menus
+  const activeMenus = useMemo(() => {
+    const sourceMenus = menus && menus.length > 0 ? menus : todayMenu ? [todayMenu] : [];
+    if (sourceMenus.length === 0) return [];
+    const todayLocalYMD = getLocalDateYMD(new Date());
+
+    return sourceMenus
+      .filter((m: any) => {
+        if (!m?.date) return false;
+        const d = new Date(m.date);
+        if (isNaN(d.getTime())) return false;
+        const dLocalYMD = getLocalDateYMD(d);
+        const dUtcYMD = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+        return dLocalYMD >= todayLocalYMD || dUtcYMD >= todayLocalYMD;
+      })
+      .sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime());
+  }, [menus, todayMenu]);
 
   const hasMealsUpdated = (menuObj: any) => {
     if (!menuObj || !menuObj.meals) return false;
@@ -147,8 +163,6 @@ export default function StudentHostelView({
         (m.dinner && m.dinner.length > 0)
     );
   };
-
-  const isTodayMenuUpdated = hasMealsUpdated(todayMenu);
 
   // Auto-select today's menu tab if present in activeMenus
   useEffect(() => {
@@ -256,15 +270,6 @@ export default function StudentHostelView({
     }
   };
 
-  const formatCurrency = (amount: any) => {
-    const num = Number(amount) || 0;
-    return new Intl.NumberFormat('en-IN', {
-      style: 'currency',
-      currency: 'INR',
-      maximumFractionDigits: 0,
-    }).format(num);
-  };
-
   const formatDate = (dateStr: any) => {
     if (!dateStr) return 'N/A';
     try {
@@ -308,15 +313,9 @@ export default function StudentHostelView({
     }
     return (
       <View style={styles.mealItemsContainer}>
-        {mealItems.map((item, idx) => {
-          const itemName = typeof item === 'string' ? item : item?.name || '';
-          return (
-            <View key={idx} style={styles.mealItemRow}>
-              <View style={styles.mealItemBullet} />
-              <Text style={styles.mealItemText}>{itemName}</Text>
-            </View>
-          );
-        })}
+        {mealItems.map((item, idx) => (
+          <MealItemRow key={item?._id || item?.name || idx} item={item} />
+        ))}
       </View>
     );
   };
@@ -372,25 +371,61 @@ export default function StudentHostelView({
   const hostelName = allocation.hostelName || data.hostel_name || 'Campus Hostel';
   const hostelId = allocation.hostelId || student.hostelId || 'N/A';
 
-  const tabList = [
-    { id: 'overview', label: 'Resident Profile', icon: User },
+  const SHOW_LEAVES_SECTION = false;
+
+  const tabList: Array<{
+    id: 'menu' | 'attendance' | 'leaves';
+    label: string;
+    icon: any;
+    badge?: string;
+    badgeType?: 'success' | 'warning';
+  }> = [
     {
       id: 'menu',
-      label: 'Mess Menu',
+      label: 'Menu',
       icon: Utensils,
-      badge: isTodayMenuUpdated ? 'Updated' : 'Not Updated',
-      badgeType: isTodayMenuUpdated ? 'success' : 'warning',
     },
-    { id: 'fees', label: 'Fees & Receipts', icon: Receipt, badge: payments.length ? String(payments.length) : undefined },
-    { id: 'leaves', label: 'Leaves & Pass', icon: ShieldCheck, badge: leaves.length ? String(leaves.length) : undefined },
-    { id: 'attendance', label: 'Attendance', icon: Calendar },
-    { id: 'complaints', label: 'Complaints', icon: Wrench, badge: complaints.length ? String(complaints.length) : undefined },
-    { id: 'history', label: 'Allocation History', icon: Clock, badge: requestsHistory.length ? String(requestsHistory.length) : undefined },
+    {
+      id: 'attendance',
+      label: 'Attendance',
+      icon: Calendar,
+    },
+    ...(SHOW_LEAVES_SECTION
+      ? [
+          {
+            id: 'leaves' as const,
+            label: 'Leaves',
+            icon: ShieldCheck,
+            badge: leaves.length ? String(leaves.length) : undefined,
+          },
+        ]
+      : []),
   ];
 
   return (
     <View style={styles.container}>
-      {/* Top Header Card */}
+      {/* Top Hero Card with Hostel Image & Heading */}
+      <View style={styles.heroCard}>
+        <Image
+          source={require('../../assets/hostel-banner.webp')}
+          style={styles.heroBgImage}
+          resizeMode="cover"
+        />
+        <View style={styles.heroContentOverlay}>
+          <View style={styles.heroEyebrowPill}>
+            <Hotel size={12} color="#93C5FD" />
+            <Text style={styles.heroEyebrowText}>HOSTEL RESIDENCE</Text>
+          </View>
+          <Text style={styles.heroTitle} numberOfLines={2}>
+            {hostelName}
+          </Text>
+          <Text style={styles.heroSubtitle} numberOfLines={2}>
+            Room Allocation, Mess Menu{'\n'}& Daily Attendance
+          </Text>
+        </View>
+      </View>
+
+      {/* Hostel & Room Details Card */}
       <View style={styles.headerCard}>
         <View style={styles.headerRow}>
           <View style={styles.headerTitleContainer}>
@@ -451,263 +486,75 @@ export default function StudentHostelView({
             </TouchableOpacity>
           )}
         </View>
-      </View>
 
-      {/* Quick KPI Overview Cards (2x2 Grid) */}
-      <View style={styles.kpiGrid}>
-        {/* Card 1: Room Allocation */}
-        <View style={styles.kpiCard}>
-          <View style={styles.kpiCardHeader}>
-            <Text style={styles.kpiCardTag}>ROOM ALLOCATION</Text>
-            <View style={[styles.kpiIconBox, { backgroundColor: '#EFF6FF' }]}>
-              <Bed size={16} color="#0047BA" />
+        {/* Room Details Grid inside Top Card */}
+        <View style={styles.roomDetailsGrid}>
+          <View style={styles.roomDetailItemHighlight}>
+            <View style={styles.roomDetailHeaderRow}>
+              <Bed size={13} color="#0047BA" />
+              <Text style={styles.roomDetailLabel}>ROOM NO.</Text>
             </View>
-          </View>
-          <Text style={styles.kpiCardMainVal}>
-            Room {allocation.roomNumber || data.room_no || 'N/A'}
-          </Text>
-          <Text style={styles.kpiCardSub} numberOfLines={1}>
-            Bed {allocation.bedNumber || '—'} • {allocation.categoryName || 'Standard'}
-          </Text>
-          <View style={styles.kpiCardFooter}>
-            <Text style={styles.kpiCardFooterText}>
-              Locker: <Text style={styles.boldDarkText}>{allocation.lockerNumber || '—'}</Text>
-            </Text>
-            <Text style={styles.kpiCardFooterText}>
-              Code: <Text style={styles.boldDarkText}>{allocation.hostelCode || 'GH'}</Text>
+            <Text style={styles.roomDetailPrimaryVal}>
+              {allocation.roomNumber || data.room_no || 'N/A'}
             </Text>
           </View>
-        </View>
 
-        {/* Card 2: Food & Diet */}
-        <View style={styles.kpiCard}>
-          <View style={styles.kpiCardHeader}>
-            <Text style={styles.kpiCardTag}>MESS & MEALS</Text>
-            <View style={[styles.kpiIconBox, { backgroundColor: '#ECFDF5' }]}>
-              <Utensils size={16} color="#059669" />
-            </View>
-          </View>
-          <Text style={styles.kpiCardMainVal}>
-            {allocation.mealType === 'non-veg' ? 'Non-Veg 🍗' : 'Vegetarian 🥦'}
-          </Text>
-          <Text style={styles.kpiCardSub} numberOfLines={1}>
-            Full Board • {allocation.hostelCode || 'Hostel'}
-          </Text>
-          <View style={styles.kpiCardFooter}>
-            <Text style={styles.kpiCardFooterText}>
-              Admit: <Text style={styles.boldDarkText}>{formatDate(allocation.admitDate)}</Text>
+          <View style={styles.roomDetailItem}>
+            <Text style={styles.roomDetailLabel}>BED NO.</Text>
+            <Text style={styles.roomDetailVal} numberOfLines={1}>
+              {allocation.bedNumber || '—'}
             </Text>
           </View>
-        </View>
 
-        {/* Card 3: Fee Summary */}
-        <View style={styles.kpiCard}>
-          <View style={styles.kpiCardHeader}>
-            <Text style={styles.kpiCardTag}>FEE SUMMARY</Text>
-            <View style={[styles.kpiIconBox, { backgroundColor: '#FEF3C7' }]}>
-              <CreditCard size={16} color="#D97706" />
-            </View>
-          </View>
-          <Text style={styles.kpiCardMainVal}>
-            {formatCurrency(fees.totalCalculatedFee)}
-          </Text>
-          <View style={styles.feeSubRow}>
-            <Text style={styles.kpiCardSub}>
-              Paid: <Text style={{ color: '#16A34A', fontWeight: '700' }}>{formatCurrency(fees.totalPaid)}</Text>
-            </Text>
-            <Text style={styles.kpiCardSub}>
-              Due: <Text style={{ color: fees.balanceDue > 0 ? '#DC2626' : '#16A34A', fontWeight: '700' }}>{formatCurrency(fees.balanceDue)}</Text>
+          <View style={styles.roomDetailItem}>
+            <Text style={styles.roomDetailLabel}>LOCKER NO.</Text>
+            <Text style={styles.roomDetailVal} numberOfLines={1}>
+              {allocation.lockerNumber || '—'}
             </Text>
           </View>
-          <View style={styles.kpiCardFooter}>
-            <View
-              style={[
-                styles.miniStatusBadge,
-                {
-                  backgroundColor:
-                    fees.balanceDue === 0 && fees.totalCalculatedFee > 0
-                      ? '#DCFCE7'
-                      : fees.totalPaid > 0
-                      ? '#FEF3C7'
-                      : '#FEE2E2',
-                },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.miniStatusText,
-                  {
-                    color:
-                      fees.balanceDue === 0 && fees.totalCalculatedFee > 0
-                        ? '#15803D'
-                        : fees.totalPaid > 0
-                        ? '#B45309'
-                        : '#DC2626',
-                  },
-                ]}
-              >
-                {fees.balanceDue === 0 && fees.totalCalculatedFee > 0
-                  ? 'Fully Paid'
-                  : fees.totalPaid > 0
-                  ? 'Partially Paid'
-                  : 'Payment Due'}
-              </Text>
-            </View>
-          </View>
-        </View>
 
-        {/* Card 4: Attendance Stats */}
-        <View style={styles.kpiCard}>
-          <View style={styles.kpiCardHeader}>
-            <Text style={styles.kpiCardTag}>ATTENDANCE</Text>
-            <View style={[styles.kpiIconBox, { backgroundColor: '#EFF6FF' }]}>
-              <Calendar size={16} color="#0047BA" />
-            </View>
-          </View>
-          <Text style={styles.kpiCardMainVal}>
-            {attendance.stats?.totalDays || 0} Days
-          </Text>
-          <Text style={styles.kpiCardSub} numberOfLines={1}>
-            M: {attendance.stats?.morningPresent || 0} • E: {attendance.stats?.eveningPresent || 0}
-          </Text>
-          <View style={styles.kpiCardFooter}>
-            <Text style={styles.kpiCardFooterText}>
-              Leaves: <Text style={styles.boldDarkText}>{leaves.length}</Text>
+          <View style={styles.roomDetailItem}>
+            <Text style={styles.roomDetailLabel}>CATEGORY</Text>
+            <Text style={styles.roomDetailVal} numberOfLines={1}>
+              {allocation.categoryName || 'Standard'}
             </Text>
-            <Text style={styles.kpiCardFooterText}>
-              Tickets: <Text style={styles.boldDarkText}>{complaints.length}</Text>
+          </View>
+
+          <View style={styles.roomDetailItem}>
+            <Text style={styles.roomDetailLabel}>HOSTEL CODE</Text>
+            <Text style={styles.roomDetailVal} numberOfLines={1}>
+              {allocation.hostelCode || 'GH'}
+            </Text>
+          </View>
+
+          <View style={styles.roomDetailItem}>
+            <Text style={styles.roomDetailLabel}>MEAL DIET</Text>
+            <Text style={styles.roomDetailVal} numberOfLines={1}>
+              {allocation.mealType === 'non-veg' ? 'Non-Veg 🍗' : 'Veg 🥦'}
             </Text>
           </View>
         </View>
       </View>
 
-      {/* Today's Mess Menu Card (Banner positioned directly below KPI cards, matching web) */}
-      <View style={styles.todayMenuCard}>
-        <View style={styles.todayMenuHeader}>
-          <View style={styles.todayMenuHeaderLeft}>
-            <View style={styles.todayMenuIconBox}>
-              <Utensils size={18} color="#0047BA" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <View style={styles.todayMenuTitleRow}>
-                <Text style={styles.todayMenuTitle}>Today's Mess Menu</Text>
-                <View
-                  style={[
-                    styles.menuStatusPill,
-                    {
-                      backgroundColor: isTodayMenuUpdated ? '#DCFCE7' : '#FEF3C7',
-                      borderColor: isTodayMenuUpdated ? '#BBF7D0' : '#FDE68A',
-                    },
-                  ]}
-                >
-                  <View
-                    style={[
-                      styles.statusDot,
-                      { backgroundColor: isTodayMenuUpdated ? '#16A34A' : '#D97706' },
-                    ]}
-                  />
-                  <Text
-                    style={[
-                      styles.menuStatusPillText,
-                      { color: isTodayMenuUpdated ? '#15803D' : '#B45309' },
-                    ]}
-                  >
-                    {isTodayMenuUpdated ? 'Updated' : 'Not Updated'}
-                  </Text>
-                </View>
-              </View>
-              <Text style={styles.todayMenuDateText}>
-                {formatDate(todayMenu?.date || new Date())} • Daily 4-session schedule
-              </Text>
-            </View>
-          </View>
-
-          <TouchableOpacity
-            style={styles.weeklyMenuLink}
-            onPress={() => setActiveTab('menu')}
-            activeOpacity={0.7}
-          >
-            <Text style={styles.weeklyMenuLinkText}>Full Menu</Text>
-            <ChevronRight size={14} color="#0047BA" />
-          </TouchableOpacity>
-        </View>
-
-        {/* {!isTodayMenuUpdated && (
-          <View style={styles.notUpdatedNoticeBanner}>
-            <Info size={14} color="#D97706" style={{ marginTop: 1 }} />
-            <Text style={styles.notUpdatedNoticeText}>
-              Today's mess menu schedule has not been updated yet by hostel mess management.
-            </Text>
-          </View>
-        )} */}
-
-        {/* 4 Sessions Grid in 2x2 for clean mobile layout */}
-        <View style={styles.mealSessionsGrid}>
-          {/* Breakfast */}
-          <View style={styles.mealSessionBox}>
-            <View style={styles.mealSessionBoxHeader}>
-              <View style={styles.sessionTitleRow}>
-                <Sun size={14} color="#D97706" />
-                <Text style={[styles.sessionTitle, { color: '#D97706' }]}>Breakfast</Text>
-              </View>
-            </View>
-            {renderMealList(todayMeals.breakfast)}
-          </View>
-
-          {/* Lunch */}
-          <View style={styles.mealSessionBox}>
-            <View style={styles.mealSessionBoxHeader}>
-              <View style={styles.sessionTitleRow}>
-                <Coffee size={14} color="#0047BA" />
-                <Text style={[styles.sessionTitle, { color: '#0047BA' }]}>Lunch</Text>
-              </View>
-            </View>
-            {renderMealList(todayMeals.lunch)}
-          </View>
-
-          {/* Snacks & Tea */}
-          <View style={styles.mealSessionBox}>
-            <View style={styles.mealSessionBoxHeader}>
-              <View style={styles.sessionTitleRow}>
-                <Cookie size={14} color="#7C3AED" />
-                <Text style={[styles.sessionTitle, { color: '#7C3AED' }]}>Snacks & Tea</Text>
-              </View>
-            </View>
-            {renderMealList(todayMeals.snacks)}
-          </View>
-
-          {/* Dinner */}
-          <View style={styles.mealSessionBox}>
-            <View style={styles.mealSessionBoxHeader}>
-              <View style={styles.sessionTitleRow}>
-                <Moon size={14} color="#0284C7" />
-                <Text style={[styles.sessionTitle, { color: '#0284C7' }]}>Dinner</Text>
-              </View>
-            </View>
-            {renderMealList(todayMeals.dinner)}
-          </View>
-        </View>
-      </View>
-
-      {/* Tabs Navigation Bar (Horizontal Scroll) */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.tabsScrollContent}
-        style={styles.tabsContainer}
-      >
+      {/* 3 Tabs Bar: Menu, Attendance, Leaves */}
+      <View style={styles.segmentedTabsContainer}>
         {tabList.map((tab) => {
           const isCurrent = activeTab === tab.id;
           const Icon = tab.icon;
           return (
             <TouchableOpacity
               key={tab.id}
-              style={[styles.tabButton, isCurrent && styles.tabButtonActive]}
+              style={[styles.segmentedTabButton, isCurrent && styles.segmentedTabButtonActive]}
               onPress={() => setActiveTab(tab.id)}
-              activeOpacity={0.7}
+              activeOpacity={0.75}
             >
-              <Icon size={14} color={isCurrent ? '#0047BA' : '#64748B'} />
-              <Text style={[styles.tabButtonText, isCurrent && styles.tabButtonTextActive]}>
+              <Icon size={15} color={isCurrent ? '#0047BA' : '#64748B'} />
+              <Text
+                style={[
+                  styles.segmentedTabText,
+                  isCurrent && styles.segmentedTabTextActive,
+                ]}
+              >
                 {tab.label}
               </Text>
               {tab.badge && (
@@ -715,30 +562,14 @@ export default function StudentHostelView({
                   style={[
                     styles.tabBadge,
                     {
-                      backgroundColor:
-                        tab.badgeType === 'success'
-                          ? '#DCFCE7'
-                          : tab.badgeType === 'warning'
-                          ? '#FEF3C7'
-                          : isCurrent
-                          ? '#EFF6FF'
-                          : '#F1F5F9',
+                      backgroundColor: isCurrent ? '#DBEAFE' : '#F1F5F9',
                     },
                   ]}
                 >
                   <Text
                     style={[
                       styles.tabBadgeText,
-                      {
-                        color:
-                          tab.badgeType === 'success'
-                            ? '#15803D'
-                            : tab.badgeType === 'warning'
-                            ? '#B45309'
-                            : isCurrent
-                            ? '#0047BA'
-                            : '#64748B',
-                      },
+                      { color: isCurrent ? '#0047BA' : '#64748B' },
                     ]}
                   >
                     {tab.badge}
@@ -748,105 +579,9 @@ export default function StudentHostelView({
             </TouchableOpacity>
           );
         })}
-      </ScrollView>
+      </View>
 
-      {/* TAB 1: Resident Profile Overview */}
-      {activeTab === 'overview' && (
-        <View style={styles.tabContentSection}>
-          {/* Student Profile Card */}
-          <View style={styles.profileCard}>
-            <View style={styles.profileHeader}>
-              {student.studentPhoto ? (
-                <Image
-                  source={{ uri: student.studentPhoto }}
-                  style={styles.profilePhoto}
-                />
-              ) : (
-                <View style={styles.profileAvatarPlaceholder}>
-                  <Text style={styles.profileAvatarText}>
-                    {student.name ? student.name.charAt(0) : 'S'}
-                  </Text>
-                </View>
-              )}
-              <View style={{ flex: 1 }}>
-                <Text style={styles.profileName}>{student.name || 'Student Resident'}</Text>
-                <Text style={styles.profileAdmission}>{student.admissionNumber || 'N/A'}</Text>
-                <Text style={styles.profileCourse}>
-                  {student.course || 'Degree'} {student.branch ? `• ${student.branch}` : ''}
-                </Text>
-              </View>
-            </View>
-
-            {/* Quick 6 Grid Items */}
-            <View style={styles.profileDetailsGrid}>
-              <View style={styles.profileDetailBox}>
-                <Text style={styles.profileDetailLabel}>ROLL NUMBER</Text>
-                <Text style={styles.profileDetailValue}>{student.rollNumber || 'N/A'}</Text>
-              </View>
-              <View style={styles.profileDetailBox}>
-                <Text style={styles.profileDetailLabel}>ACADEMIC YEAR</Text>
-                <Text style={styles.profileDetailValue}>{allocation.academicYear || 'N/A'}</Text>
-              </View>
-              <View style={styles.profileDetailBox}>
-                <Text style={styles.profileDetailLabel}>YEAR & BATCH</Text>
-                <Text style={styles.profileDetailValue}>
-                  {student.year ? `Year ${student.year}` : 'Year —'} ({student.batch || 'Batch —'})
-                </Text>
-              </View>
-              <View style={styles.profileDetailBox}>
-                <Text style={styles.profileDetailLabel}>STUDENT PHONE</Text>
-                <Text style={styles.profileDetailValue}>{student.studentPhone || 'N/A'}</Text>
-              </View>
-              <View style={styles.profileDetailBox}>
-                <Text style={styles.profileDetailLabel}>PARENT PHONE</Text>
-                <Text style={styles.profileDetailValue}>
-                  {student.parentPhone || student.motherPhone || 'N/A'}
-                </Text>
-              </View>
-              <View style={styles.profileDetailBox}>
-                <Text style={styles.profileDetailLabel}>INSTITUTION</Text>
-                <Text style={styles.profileDetailValue} numberOfLines={1}>
-                  {student.college?.name || 'Pydah Educational Institutions'}
-                </Text>
-              </View>
-            </View>
-
-            {/* Quick Action Button */}
-            <TouchableOpacity
-              style={styles.reportIssueBtn}
-              onPress={() => setActiveTab('complaints')}
-              activeOpacity={0.8}
-            >
-              <Wrench size={14} color="#0047BA" />
-              <Text style={styles.reportIssueBtnText}>Report Hostel Maintenance Issue</Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Notices & Announcements Card if any */}
-          {announcements.length > 0 && (
-            <View style={styles.announcementsSection}>
-              <View style={styles.announcementsHeader}>
-                <Sparkles size={16} color="#D97706" />
-                <Text style={styles.announcementsTitle}>Hostel Notices & Announcements</Text>
-              </View>
-              {announcements.map((ann: any) => (
-                <View key={ann.id || ann._id} style={styles.announcementCard}>
-                  <View style={styles.announcementCardTop}>
-                    <View style={styles.noticeTag}>
-                      <Text style={styles.noticeTagText}>Notice</Text>
-                    </View>
-                    <Text style={styles.announcementDate}>{formatDate(ann.createdAt)}</Text>
-                  </View>
-                  <Text style={styles.announcementTitle}>{ann.title}</Text>
-                  <Text style={styles.announcementDesc}>{ann.description}</Text>
-                </View>
-              ))}
-            </View>
-          )}
-        </View>
-      )}
-
-      {/* TAB 2: Mess Menu */}
+      {/* TAB 1: Mess Menu */}
       {activeTab === 'menu' && (
         <View style={styles.tabContentSection}>
           {activeMenus.length === 0 ? (
@@ -862,74 +597,13 @@ export default function StudentHostelView({
             </View>
           ) : (
             <>
-              {/* Day selection horizontal tabs */}
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.daySelectorScroll}
-              >
-                {activeMenus.map((m: any, idx: number) => {
-                  const isSelected = selectedMenuIndex === idx;
-                  const menuDate = formatDate(m.date);
-                  const isToday = isSameCalendarDay(m.date);
-                  const tomorrowDate = new Date();
-                  tomorrowDate.setDate(tomorrowDate.getDate() + 1);
-                  const isTomorrow = isSameCalendarDay(m.date, tomorrowDate);
-                  const isUpdated = hasMealsUpdated(m);
-
-                  const tabLabel = isToday
-                    ? `Today (${menuDate})`
-                    : isTomorrow
-                    ? `Tomorrow (${menuDate})`
-                    : menuDate;
-
-                  return (
-                    <TouchableOpacity
-                      key={m.id || idx}
-                      style={[
-                        styles.dayTabButton,
-                        isSelected && styles.dayTabButtonActive,
-                      ]}
-                      onPress={() => setSelectedMenuIndex(idx)}
-                      activeOpacity={0.7}
-                    >
-                      <Text
-                        style={[
-                          styles.dayTabButtonText,
-                          isSelected && styles.dayTabButtonTextActive,
-                        ]}
-                      >
-                        {tabLabel}
-                      </Text>
-                      {!isUpdated && (
-                        <View
-                          style={[
-                            styles.miniNotUpdatedBadge,
-                            isSelected && { backgroundColor: 'rgba(255,255,255,0.25)' },
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.miniNotUpdatedBadgeText,
-                              isSelected && { color: '#FFFFFF' },
-                            ]}
-                          >
-                            Pending
-                          </Text>
-                        </View>
-                      )}
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-
-              {/* Selected Day Meals Grid */}
+              {/* Selected Day Meals Card */}
               {(() => {
                 const currentMenu =
                   activeMenus[selectedMenuIndex] || activeMenus[0] || todayMenu;
                 const meals = currentMenu?.meals || {};
-                const isSelectedToday = isSameCalendarDay(currentMenu?.date);
                 const isCurrentUpdated = hasMealsUpdated(currentMenu);
+                const hasMultipleMenus = activeMenus.length > 1;
 
                 return (
                   <View style={styles.dayMenuDetailContainer}>
@@ -939,11 +613,6 @@ export default function StudentHostelView({
                           <Text style={styles.dayMenuDateHeader}>
                             Menu for {formatDate(currentMenu?.date)}
                           </Text>
-                          {isSelectedToday && (
-                            <View style={styles.todayPill}>
-                              <Text style={styles.todayPillText}>Today</Text>
-                            </View>
-                          )}
                           <View
                             style={[
                               styles.menuStatusPill,
@@ -967,6 +636,45 @@ export default function StudentHostelView({
                           Diet: <Text style={styles.boldDarkText}>{allocation.mealType === 'non-veg' ? 'Non-Veg 🍗' : 'Veg 🥦'}</Text>
                         </Text>
                       </View>
+
+                      {hasMultipleMenus && (
+                        <View style={styles.dayNavArrows}>
+                          <TouchableOpacity
+                            style={[
+                              styles.dayNavBtn,
+                              selectedMenuIndex <= 0 && styles.dayNavBtnDisabled,
+                            ]}
+                            disabled={selectedMenuIndex <= 0}
+                            onPress={() => setSelectedMenuIndex((prev) => Math.max(0, prev - 1))}
+                            activeOpacity={0.7}
+                          >
+                            <ChevronLeft
+                              size={16}
+                              color={selectedMenuIndex <= 0 ? '#CBD5E1' : '#0047BA'}
+                            />
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={[
+                              styles.dayNavBtn,
+                              selectedMenuIndex >= activeMenus.length - 1 && styles.dayNavBtnDisabled,
+                            ]}
+                            disabled={selectedMenuIndex >= activeMenus.length - 1}
+                            onPress={() =>
+                              setSelectedMenuIndex((prev) =>
+                                Math.min(activeMenus.length - 1, prev + 1)
+                              )
+                            }
+                            activeOpacity={0.7}
+                          >
+                            <ChevronRight
+                              size={16}
+                              color={
+                                selectedMenuIndex >= activeMenus.length - 1 ? '#CBD5E1' : '#0047BA'
+                              }
+                            />
+                          </TouchableOpacity>
+                        </View>
+                      )}
                     </View>
 
                     {/* 4 Sessions */}
@@ -1023,119 +731,8 @@ export default function StudentHostelView({
         </View>
       )}
 
-      {/* TAB 3: Fees & Receipts */}
-      {activeTab === 'fees' && (
-        <View style={styles.tabContentSection}>
-          {/* Term Breakdown Cards */}
-          <View style={styles.termsRow}>
-            {['term1', 'term2', 'term3'].map((termKey, idx) => {
-              const termData = fees[termKey] || { amount: 0, lateFee: 0 };
-              return (
-                <View key={termKey} style={styles.termCard}>
-                  <View style={styles.termHeaderRow}>
-                    <Text style={styles.termTitle}>TERM {idx + 1}</Text>
-                    {termData.lateFeeApplied && (
-                      <View style={styles.lateFeeBadge}>
-                        <Text style={styles.lateFeeBadgeText}>Late Fee</Text>
-                      </View>
-                    )}
-                  </View>
-                  <Text style={styles.termAmount}>{formatCurrency(termData.amount)}</Text>
-                  {termData.lateFee > 0 ? (
-                    <Text style={styles.lateFineText}>
-                      Fine: +{formatCurrency(termData.lateFee)}
-                    </Text>
-                  ) : (
-                    <Text style={styles.noLateFineText}>No Late Fine</Text>
-                  )}
-                </View>
-              );
-            })}
-          </View>
-
-          {/* Payment Receipts Section */}
-          <View style={styles.sectionCard}>
-            <View style={styles.sectionCardHeader}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Receipt size={18} color="#0047BA" />
-                <View>
-                  <Text style={styles.sectionCardTitle}>Payment Receipts</Text>
-                  <Text style={styles.sectionCardSubtitle}>
-                    Official payment and transaction logs
-                  </Text>
-                </View>
-              </View>
-              <View style={styles.countBadge}>
-                <Text style={styles.countBadgeText}>{payments.length}</Text>
-              </View>
-            </View>
-
-            {payments.length === 0 ? (
-              <View style={styles.innerEmptyBox}>
-                <Receipt size={32} color="#94A3B8" />
-                <Text style={styles.innerEmptyTitle}>No Payment Records</Text>
-                <Text style={styles.innerEmptySub}>
-                  No fee payments have been logged for this hostel account yet.
-                </Text>
-              </View>
-            ) : (
-              <View style={styles.itemListContainer}>
-                {payments.map((p: any) => {
-                  const isSuccess = (p.status || '').toLowerCase() === 'success';
-                  return (
-                    <View key={p.id || p.receiptNumber} style={styles.receiptCard}>
-                      <View style={styles.receiptCardHeader}>
-                        <View>
-                          <Text style={styles.receiptNumber}>Receipt #{p.receiptNumber}</Text>
-                          <Text style={styles.receiptDate}>{formatDate(p.paymentDate)}</Text>
-                        </View>
-                        <View style={{ alignItems: 'flex-end' }}>
-                          <Text style={styles.receiptAmount}>{formatCurrency(p.amount)}</Text>
-                          <View
-                            style={[
-                              styles.miniStatusBadge,
-                              { backgroundColor: isSuccess ? '#DCFCE7' : '#FEF3C7' },
-                            ]}
-                          >
-                            <Text
-                              style={[
-                                styles.miniStatusText,
-                                { color: isSuccess ? '#15803D' : '#B45309' },
-                              ]}
-                            >
-                              {p.status || 'Success'}
-                            </Text>
-                          </View>
-                        </View>
-                      </View>
-
-                      <View style={styles.receiptMetaGrid}>
-                        <View style={styles.receiptMetaItem}>
-                          <Text style={styles.receiptMetaLabel}>TERM</Text>
-                          <Text style={styles.receiptMetaVal}>{p.term || 'General'}</Text>
-                        </View>
-                        <View style={styles.receiptMetaItem}>
-                          <Text style={styles.receiptMetaLabel}>METHOD</Text>
-                          <Text style={styles.receiptMetaVal}>{p.paymentMethod || 'Online'}</Text>
-                        </View>
-                        <View style={styles.receiptMetaItemFull}>
-                          <Text style={styles.receiptMetaLabel}>TRANSACTION / UTR</Text>
-                          <Text style={styles.receiptMetaVal} numberOfLines={1}>
-                            {p.transactionId !== 'N/A' ? p.transactionId : p.notes || '—'}
-                          </Text>
-                        </View>
-                      </View>
-                    </View>
-                  );
-                })}
-              </View>
-            )}
-          </View>
-        </View>
-      )}
-
-      {/* TAB 4: Leaves & Gate Pass */}
-      {activeTab === 'leaves' && (
+      {/* TAB 3: Leaves & Gate Pass (Hidden for now) */}
+      {SHOW_LEAVES_SECTION && activeTab === 'leaves' && (
         <View style={styles.tabContentSection}>
           <View style={styles.sectionCard}>
             <View style={styles.sectionCardHeader}>
@@ -1254,7 +851,7 @@ export default function StudentHostelView({
         </View>
       )}
 
-      {/* TAB 5: Attendance */}
+      {/* TAB 2: Attendance */}
       {activeTab === 'attendance' && (
         <View style={styles.tabContentSection}>
           {/* 4 Stat Boxes */}
@@ -1372,182 +969,6 @@ export default function StudentHostelView({
         </View>
       )}
 
-      {/* TAB 6: Complaints */}
-      {activeTab === 'complaints' && (
-        <View style={styles.tabContentSection}>
-          <View style={styles.sectionCard}>
-            <View style={styles.sectionCardHeader}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Wrench size={18} color="#0047BA" />
-                <View>
-                  <Text style={styles.sectionCardTitle}>Complaints & Maintenance</Text>
-                  <Text style={styles.sectionCardSubtitle}>
-                    Issues reported regarding room facilities
-                  </Text>
-                </View>
-              </View>
-              <View style={styles.countBadge}>
-                <Text style={styles.countBadgeText}>{complaints.length}</Text>
-              </View>
-            </View>
-
-            {complaints.length === 0 ? (
-              <View style={styles.innerEmptyBox}>
-                <Wrench size={32} color="#94A3B8" />
-                <Text style={styles.innerEmptyTitle}>No Maintenance Complaints</Text>
-                <Text style={styles.innerEmptySub}>
-                  No issues or grievances have been lodged for your room.
-                </Text>
-              </View>
-            ) : (
-              <View style={styles.itemListContainer}>
-                {complaints.map((c: any) => {
-                  const statusStr = (c.currentStatus || '').toLowerCase();
-                  const isResolved = statusStr === 'closed' || statusStr === 'resolved';
-
-                  return (
-                    <View key={c.id || c._id} style={styles.recordCard}>
-                      <View style={styles.recordCardHeader}>
-                        <View style={{ flex: 1 }}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                            <Text style={styles.recordTitle}>{c.category}</Text>
-                            <View style={styles.categorySubPill}>
-                              <Text style={styles.categorySubPillText}>
-                                {c.subCategory || 'General'}
-                              </Text>
-                            </View>
-                          </View>
-                          <Text style={styles.priorityText}>
-                            Priority: <Text style={styles.boldDarkText}>{c.priority || 'medium'}</Text>
-                          </Text>
-                        </View>
-
-                        <View
-                          style={[
-                            styles.statusBadge,
-                            {
-                              backgroundColor: isResolved ? '#DCFCE7' : '#FEF3C7',
-                              borderColor: isResolved ? '#BBF7D0' : '#FDE68A',
-                            },
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.statusBadgeText,
-                              { color: isResolved ? '#15803D' : '#B45309' },
-                            ]}
-                          >
-                            {c.currentStatus || 'Open'}
-                          </Text>
-                        </View>
-                      </View>
-
-                      <Text style={styles.complaintDesc}>{c.description}</Text>
-
-                      <View style={styles.recordFooter}>
-                        <Text style={styles.recordFooterText}>
-                          Reported: {formatDate(c.createdAt)}
-                        </Text>
-                      </View>
-                    </View>
-                  );
-                })}
-              </View>
-            )}
-          </View>
-        </View>
-      )}
-
-      {/* TAB 7: Allocation History */}
-      {activeTab === 'history' && (
-        <View style={styles.tabContentSection}>
-          <View style={styles.sectionCard}>
-            <View style={styles.sectionCardHeader}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Clock size={18} color="#0047BA" />
-                <View>
-                  <Text style={styles.sectionCardTitle}>Allocation & Tenure History</Text>
-                  <Text style={styles.sectionCardSubtitle}>
-                    Past and current academic year registrations
-                  </Text>
-                </View>
-              </View>
-              <View style={styles.countBadge}>
-                <Text style={styles.countBadgeText}>{requestsHistory.length}</Text>
-              </View>
-            </View>
-
-            {requestsHistory.length === 0 ? (
-              <View style={styles.innerEmptyBox}>
-                <Clock size={32} color="#94A3B8" />
-                <Text style={styles.innerEmptyTitle}>No Past Allocation History</Text>
-                <Text style={styles.innerEmptySub}>
-                  No previous academic year allocations recorded.
-                </Text>
-              </View>
-            ) : (
-              <View style={styles.itemListContainer}>
-                {requestsHistory.map((req: any) => {
-                  const isActive = (req.status || '').toLowerCase() === 'active';
-                  return (
-                    <View key={req.id || req._id} style={styles.recordCard}>
-                      <View style={styles.recordCardHeader}>
-                        <View>
-                          <Text style={styles.recordTitle}>
-                            AY {req.academicYear || 'Previous'}
-                          </Text>
-                          <Text style={styles.hostelCodeText}>
-                            Hostel: {req.hostelCode || 'GH'} • Meal: {req.mealType || 'veg'}
-                          </Text>
-                        </View>
-                        <View
-                          style={[
-                            styles.statusBadge,
-                            {
-                              backgroundColor: isActive ? '#DCFCE7' : '#F1F5F9',
-                              borderColor: isActive ? '#BBF7D0' : '#E2E8F0',
-                            },
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.statusBadgeText,
-                              { color: isActive ? '#15803D' : '#64748B' },
-                            ]}
-                          >
-                            {req.status || 'Past'}
-                          </Text>
-                        </View>
-                      </View>
-
-                      <View style={styles.historyMetaGrid}>
-                        <View style={styles.historyMetaItem}>
-                          <Text style={styles.historyMetaLabel}>ROOM</Text>
-                          <Text style={styles.historyMetaVal}>{req.roomNumber || '—'}</Text>
-                        </View>
-                        <View style={styles.historyMetaItem}>
-                          <Text style={styles.historyMetaLabel}>BED</Text>
-                          <Text style={styles.historyMetaVal}>{req.bedNumber || '—'}</Text>
-                        </View>
-                        <View style={styles.historyMetaItem}>
-                          <Text style={styles.historyMetaLabel}>LOCKER</Text>
-                          <Text style={styles.historyMetaVal}>{req.lockerNumber || '—'}</Text>
-                        </View>
-                      </View>
-
-                      <View style={styles.recordFooter}>
-                        <Text style={styles.recordFooterText}>
-                          Allocated: {formatDate(req.allocatedAt || req.joiningDate || req.admitDate)}
-                        </Text>
-                      </View>
-                    </View>
-                  );
-                })}
-              </View>
-            )}
-          </View>
-        </View>
-      )}
       {/* Leave Application Modal */}
       <Modal
         visible={showApplyModal}
@@ -1843,6 +1264,73 @@ const styles = StyleSheet.create({
     color: '#0047BA',
   },
 
+  /* Hero Banner Card */
+  heroCard: {
+    borderRadius: 20,
+    overflow: 'hidden',
+    backgroundColor: '#071D49',
+    minHeight: 156,
+    marginBottom: 14,
+    position: 'relative',
+    justifyContent: 'center',
+    shadowColor: '#0047BA',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.16,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  heroBgImage: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    width: '100%',
+    height: '100%',
+  },
+  heroContentOverlay: {
+    paddingHorizontal: 18,
+    paddingVertical: 18,
+    maxWidth: '60%',
+    justifyContent: 'center',
+  },
+  heroEyebrowPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 5,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    borderWidth: 1,
+    borderColor: 'rgba(147, 197, 253, 0.35)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 20,
+    marginBottom: 8,
+  },
+  heroEyebrowText: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: '#DBEAFE',
+    letterSpacing: 0.7,
+  },
+  heroTitle: {
+    fontSize: 21,
+    fontWeight: '900',
+    color: '#FFFFFF',
+    lineHeight: 25,
+    letterSpacing: -0.3,
+    textShadowColor: 'rgba(0, 0, 0, 0.35)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
+  },
+  heroSubtitle: {
+    fontSize: 11.5,
+    fontWeight: '500',
+    color: 'rgba(255, 255, 255, 0.88)',
+    lineHeight: 16,
+    marginTop: 5,
+  },
+
   /* Header Card */
   headerCard: {
     backgroundColor: '#FFFFFF',
@@ -1916,6 +1404,95 @@ const styles = StyleSheet.create({
   statusBadgeText: {
     fontSize: 11,
     fontWeight: '700',
+  },
+
+  /* Room Details Grid inside Top Card */
+  roomDetailsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 14,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+  },
+  roomDetailItemHighlight: {
+    width: '31.5%',
+    backgroundColor: '#EFF6FF',
+    borderRadius: 12,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+  },
+  roomDetailItem: {
+    width: '31.5%',
+    backgroundColor: '#F8FAFC',
+    borderRadius: 12,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  roomDetailHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  roomDetailLabel: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: '#64748B',
+    letterSpacing: 0.4,
+  },
+  roomDetailPrimaryVal: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#0047BA',
+    marginTop: 3,
+  },
+  roomDetailVal: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0F172A',
+    marginTop: 3,
+  },
+
+  /* 3-Tab Segmented Bar */
+  segmentedTabsContainer: {
+    flexDirection: 'row',
+    backgroundColor: '#F1F5F9',
+    borderRadius: 14,
+    padding: 4,
+    gap: 4,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  segmentedTabButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: 10,
+    paddingHorizontal: 6,
+    borderRadius: 10,
+  },
+  segmentedTabButtonActive: {
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  segmentedTabText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  segmentedTabTextActive: {
+    color: '#0047BA',
+    fontWeight: '800',
   },
 
   /* KPI Grid */
@@ -2134,7 +1711,30 @@ const styles = StyleSheet.create({
     color: '#94A3B8',
   },
   mealItemsContainer: {
-    gap: 4,
+    gap: 8,
+  },
+  mealItemWithImgCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    padding: 6,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  mealItemThumb: {
+    width: 54,
+    height: 54,
+    borderRadius: 10,
+    backgroundColor: '#E2E8F0',
+  },
+  mealItemWithImgText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0F172A',
+    flex: 1,
+    lineHeight: 18,
   },
   mealItemRow: {
     flexDirection: 'row',
@@ -2438,6 +2038,25 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     color: '#64748B',
     marginTop: 4,
+  },
+  dayNavArrows: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  dayNavBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 9,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dayNavBtnDisabled: {
+    backgroundColor: '#F8FAFC',
+    borderColor: '#E2E8F0',
   },
   fullDaySessionsContainer: {
     gap: 10,

@@ -46,6 +46,7 @@ export default function LoginScreen() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldError, setFieldError] = useState<'identifier' | 'password' | 'both' | null>(null);
   const [loading, setLoading] = useState(false);
   const [isPasswordFocused, setIsPasswordFocused] = useState(false);
 
@@ -86,13 +87,16 @@ export default function LoginScreen() {
   const handleLogin = async () => {
     Keyboard.dismiss();
     setError(null);
+    setFieldError(null);
     const cleanId = identifier.trim();
 
     if (!cleanId) {
+      setFieldError('identifier');
       setError('Please enter your Roll Number, PIN, or Email');
       return;
     }
     if (!password) {
+      setFieldError('password');
       setError('Please enter your password');
       return;
     }
@@ -107,13 +111,28 @@ export default function LoginScreen() {
       });
       passwordManagerService.saveCredential(cleanId, password).catch(() => {});
     } catch (err: any) {
-      const serverMessage =
+      const status = err.response?.status;
+      const rawMessage =
         err.response?.data?.message ||
         err.response?.data?.error ||
-        (err.response
-          ? 'Unable to sign in. Please check your details and try again.'
-          : 'Unable to connect. Check your internet connection and try again.');
-      setError(serverMessage);
+        (!err.response && err.message && !/network/i.test(err.message) ? err.message : '');
+
+      const isInvalidCredentials =
+        status === 401 ||
+        status === 400 ||
+        /invalid|incorrect|wrong|not found|unauthorized|credentials/i.test(String(rawMessage));
+
+      if (isInvalidCredentials) {
+        setFieldError('both');
+        setError('Invalid ID or password. Please check your credentials and try again.');
+      } else {
+        setError(
+          rawMessage ||
+            (err.response
+              ? 'Unable to sign in. Please check your details and try again.'
+              : 'Unable to connect. Check your internet connection and try again.')
+        );
+      }
     } finally {
       setLoading(false);
     }
@@ -260,6 +279,7 @@ export default function LoginScreen() {
                 onPress={() => {
                   setActiveRoleTab('student');
                   setError(null);
+                  setFieldError(null);
                 }}
                 activeOpacity={0.8}
               >
@@ -279,6 +299,7 @@ export default function LoginScreen() {
                 onPress={() => {
                   setActiveRoleTab('parent');
                   setError(null);
+                  setFieldError(null);
                 }}
                 activeOpacity={0.8}
               >
@@ -294,8 +315,8 @@ export default function LoginScreen() {
               </TouchableOpacity>
             </View>
 
-            {/* Error Banner */}
-            {error && (
+            {/* Error Banner (Parent tab) */}
+            {activeRoleTab === 'parent' && error && (
               <View style={styles.errorBanner}>
                 <AlertCircle size={18} color="#B91C1C" style={styles.errorIcon} />
                 <Text style={styles.errorBannerText}>{error}</Text>
@@ -313,6 +334,7 @@ export default function LoginScreen() {
                   onChangeText={(text) => {
                     setIdentifier(text);
                     if (error) setError(null);
+                    if (fieldError) setFieldError(null);
                   }}
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -322,8 +344,16 @@ export default function LoginScreen() {
                   nativeID="username"
                   id="username"
                   returnKeyType="next"
-                  inputWrapperStyle={styles.roundedInputWrapper}
-                  leftIcon={<User size={19} color="#64748B" />}
+                  inputWrapperStyle={[
+                    styles.roundedInputWrapper,
+                    (fieldError === 'identifier' || fieldError === 'both') && styles.inputErrorBorder,
+                  ]}
+                  leftIcon={
+                    <User
+                      size={19}
+                      color={fieldError === 'identifier' || fieldError === 'both' ? '#EF4444' : '#64748B'}
+                    />
+                  }
                 />
 
                 {/* Password Field */}
@@ -334,6 +364,7 @@ export default function LoginScreen() {
                   onChangeText={(text) => {
                     setPassword(text);
                     if (error) setError(null);
+                    if (fieldError) setFieldError(null);
                   }}
                   secureTextEntry={!showPassword}
                   autoCapitalize="none"
@@ -346,8 +377,16 @@ export default function LoginScreen() {
                   onSubmitEditing={handleLogin}
                   onFocus={handlePasswordFocus}
                   onBlur={() => setIsPasswordFocused(false)}
-                  inputWrapperStyle={styles.roundedInputWrapper}
-                  leftIcon={<Lock size={19} color="#64748B" />}
+                  inputWrapperStyle={[
+                    styles.roundedInputWrapper,
+                    (fieldError === 'password' || fieldError === 'both') && styles.inputErrorBorder,
+                  ]}
+                  leftIcon={
+                    <Lock
+                      size={19}
+                      color={fieldError === 'password' || fieldError === 'both' ? '#EF4444' : '#64748B'}
+                    />
+                  }
                   rightIcon={
                     showPassword ? <EyeOff size={19} color="#64748B" /> : <Eye size={19} color="#64748B" />
                   }
@@ -363,6 +402,14 @@ export default function LoginScreen() {
                     <Text style={styles.forgotText}>Forgot Password?</Text>
                   </TouchableOpacity>
                 </View>
+
+                {/* Inline Alert Line */}
+                {error && (
+                  <View style={styles.errorBanner} accessibilityLiveRegion="polite">
+                    <AlertCircle size={18} color="#B91C1C" style={styles.errorIcon} />
+                    <Text style={styles.errorBannerText}>{error}</Text>
+                  </View>
+                )}
 
                 {/* Submit Button */}
                 <CustomButton
@@ -632,6 +679,11 @@ const styles = StyleSheet.create({
   roundedInputWrapper: {
     borderRadius: 28,
     paddingHorizontal: 18,
+  },
+  inputErrorBorder: {
+    borderColor: '#EF4444',
+    borderWidth: 1.5,
+    backgroundColor: '#FEF2F2',
   },
   actionsRow: {
     alignItems: 'flex-end',

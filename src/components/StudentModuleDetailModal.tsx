@@ -632,7 +632,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
             );
           setData(res.data?.data || res.data?.timetable || []);
         } else if (module.id === 'events') {
-          const res = await api.get('/events/student');
+          const res = await api.get('/events/student', { params: { exclude_exam: 'true' } });
           const rawEvents = res.data?.data || res.data?.events || [];
           const sorted = (Array.isArray(rawEvents) ? rawEvents : [])
             .filter((item: any) => !isExamRelated(item))

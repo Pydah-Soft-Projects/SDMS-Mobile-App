@@ -68,6 +68,10 @@ export const authService = {
         isMobile: true,
       });
     } catch (err: any) {
+      const status = err.response?.status;
+      if (status && status >= 400 && status < 500 && status !== 404) {
+        throw err;
+      }
       logger.warn('AUTH', 'Unified login endpoint failed, falling back to /students/login', err.message);
       // Fallback: direct student login route
       response = await api.post('/students/login', {

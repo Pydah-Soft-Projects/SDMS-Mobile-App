@@ -253,14 +253,30 @@ export const studentService = {
     data: any[];
     total: number;
     hasMore: boolean;
+    nextOffset: number;
   }> {
+    const offset = params?.offset || 0;
+    const sortEvents = (items: any[]) =>
+      items
+        .filter((item: any) => !isExamRelated(item))
+        .slice()
+        .sort((a: any, b: any) => {
+          const timeA = new Date(a.event_date || a.createdAt || 0).getTime();
+          const timeB = new Date(b.event_date || b.createdAt || 0).getTime();
+          if (timeB !== timeA) return timeB - timeA;
+          return Number(b.id || 0) - Number(a.id || 0);
+        });
+
     try {
+      const requestParams = { ...params, exclude_exam: 'true' };
+      let endpoint = '/events/student';
       let res;
       try {
-        res = await api.get('/events/student', { params });
+        res = await api.get(endpoint, { params: requestParams });
       } catch (err: any) {
         if (err.response?.status === 404 || err.response?.status === 403) {
-          res = await api.get('/events/admin', { params });
+          endpoint = '/events/admin';
+          res = await api.get(endpoint, { params: requestParams });
         } else {
           throw err;
         }
@@ -271,25 +287,33 @@ export const studentService = {
       const hasMore = typeof raw?.hasMore === 'boolean' ? raw.hasMore : false;
 
       if (Array.isArray(list)) {
-        const sorted = list
-          .filter((item: any) => !isExamRelated(item))
-          .slice()
-          .sort((a: any, b: any) => {
-            const timeA = new Date(a.event_date || a.createdAt || 0).getTime();
-            const timeB = new Date(b.event_date || b.createdAt || 0).getTime();
-            if (timeB !== timeA) return timeB - timeA;
-            return Number(b.id || 0) - Number(a.id || 0);
-          });
+        const sorted = sortEvents(list);
+
+        if (params?.limit && sorted.length === 0 && list.length > 0 && hasMore) {
+          const fullRes = await api.get(endpoint, { params: { exclude_exam: 'true' } });
+          const fullRaw = fullRes?.data;
+          const fullList = fullRaw?.data || fullRaw?.events || (Array.isArray(fullRaw) ? fullRaw : []);
+          const allFiltered = Array.isArray(fullList) ? sortEvents(fullList) : [];
+          const paged = allFiltered.slice(offset, offset + params.limit);
+          return {
+            data: paged,
+            total: allFiltered.length,
+            hasMore: offset + params.limit < allFiltered.length,
+            nextOffset: offset + paged.length,
+          };
+        }
+
         return {
           data: sorted,
           total,
           hasMore,
+          nextOffset: offset + list.length,
         };
       }
-      return { data: [], total: 0, hasMore: false };
+      return { data: [], total: 0, hasMore: false, nextOffset: offset };
     } catch (e: any) {
       logger.warn('STUDENT_SERVICE', 'Failed to fetch events', e.message);
-      return { data: [], total: 0, hasMore: false };
+      return { data: [], total: 0, hasMore: false, nextOffset: offset };
     }
   },
 

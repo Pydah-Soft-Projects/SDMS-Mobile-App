@@ -20,7 +20,10 @@ import {
   AlertTriangle,
   CalendarDays,
   X,
-  Info,
+  Clock,
+  XCircle,
+  BookOpen,
+  User,
 } from 'lucide-react-native';
 import { useAuth } from '../../src/context/AuthContext';
 import Header from '../../src/components/Header';
@@ -28,10 +31,19 @@ import StaffAttendanceView from '../../src/components/StaffAttendanceView';
 import { AttendanceSkeleton } from '../../src/components/SkeletonLoader';
 import studentService from '../../src/services/studentService';
 import parentService from '../../src/services/parentService';
-import { StudentAttendanceData, AttendanceTotals } from '../../src/types';
+import { StudentAttendanceData, AttendanceTotals, PeriodDayRecord } from '../../src/types';
 import logger from '../../src/utils/logger';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+type DayCalendarStatus = 'Present' | 'Absent' | 'Holiday' | 'Pending' | 'Normal';
+
+const formatTimeRange = (startTime?: string | null, endTime?: string | null) => {
+  if (!startTime && !endTime) return 'Scheduled Period';
+  const fmt = (t: string) => String(t).slice(0, 5);
+  if (startTime && endTime) return `${fmt(startTime)} - ${fmt(endTime)}`;
+  return fmt(startTime || endTime || '');
+};
 
 export default function AttendanceScreen() {
   const insets = useSafeAreaInsets();
@@ -44,6 +56,7 @@ export default function AttendanceScreen() {
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [modeTab, setModeTab] = useState<'daywise' | 'periodwise'>('daywise');
   const [activeTab, setActiveTab] = useState<'semester' | 'monthly' | 'weekly'>('semester');
   const [attendanceData, setAttendanceData] = useState<StudentAttendanceData | null>(null);
 
@@ -52,7 +65,14 @@ export default function AttendanceScreen() {
 
   // Insights Modal State
   const [insightsModalVisible, setInsightsModalVisible] = useState(false);
-  const [logFilter, setLogFilter] = useState<'all' | 'present' | 'absent' | 'holiday'>('all');
+  const [logFilter, setLogFilter] = useState<'all' | 'present' | 'absent' | 'pending' | 'holiday'>('all');
+
+  // 7-Hour Period Detail Modal State
+  const [periodModalVisible, setPeriodModalVisible] = useState(false);
+  const [selectedPeriodDateKey, setSelectedPeriodDateKey] = useState<string | null>(null);
+  const [selectedPeriodDay, setSelectedPeriodDay] = useState<PeriodDayRecord | null>(null);
+  const [selectedPeriodIsHoliday, setSelectedPeriodIsHoliday] = useState(false);
+  const [selectedPeriodHolidayReason, setSelectedPeriodHolidayReason] = useState<string | null>(null);
 
   const fetchAttendance = async () => {
     logger.info('ATTENDANCE_SCREEN', 'Fetching live attendance records');
@@ -86,6 +106,7 @@ export default function AttendanceScreen() {
         ...(attendanceData.semester?.series || []),
         ...(attendanceData.monthly?.series || []),
         ...(attendanceData.weekly?.series || []),
+        ...(attendanceData.periodWise?.records || []),
         ...(attendanceData.daily?.records || []),
       ]
         .map((r: any) => r?.date?.split('T')[0])
@@ -102,7 +123,12 @@ export default function AttendanceScreen() {
     }
   }, [attendanceData]);
 
-  // Handle Tab Switch: Update active tab and navigate calendar to appropriate month
+  const handleModeTabChange = (mode: 'daywise' | 'periodwise') => {
+    setModeTab(mode);
+    setLogFilter('all');
+  };
+
+  // Handle Range Tab Switch: Update active range and navigate calendar to appropriate month
   const handleTabChange = (tab: 'semester' | 'monthly' | 'weekly') => {
     setActiveTab(tab);
     if (tab === 'monthly' || tab === 'weekly') {
@@ -111,8 +137,36 @@ export default function AttendanceScreen() {
     }
   };
 
-  // Resolve totals safely based on active tab
+  // Resolve totals safely based on active modeTab ('daywise' | 'periodwise') and range tab
   const getActiveTotals = (): AttendanceTotals => {
+    if (modeTab === 'periodwise') {
+      const pw = attendanceData?.periodWise;
+      let rawTotals: any = null;
+      if (activeTab === 'weekly') rawTotals = pw?.weekly?.totals;
+      else if (activeTab === 'monthly') rawTotals = pw?.monthly?.totals;
+      else rawTotals = pw?.semester?.totals;
+
+      const present = Number(rawTotals?.present ?? 0);
+      const absent = Number(rawTotals?.absent ?? 0);
+      const pending = Number(rawTotals?.pending ?? 0);
+      const workingDays = Number(rawTotals?.workingDays ?? present + absent);
+      const rawPct = rawTotals?.percentage;
+      const computedPercentage =
+        rawPct !== undefined && rawPct !== null && !isNaN(Number(rawPct))
+          ? Number(rawPct)
+          : workingDays > 0
+          ? (present / workingDays) * 100
+          : 0;
+
+      return {
+        percentage: Number.isFinite(computedPercentage) ? computedPercentage : 0,
+        present,
+        absent,
+        pending,
+        workingDays,
+      };
+    }
+
     let rawTotals: any = null;
     if (activeTab === 'weekly') {
       rawTotals = attendanceData?.weekly?.totals;
@@ -124,8 +178,9 @@ export default function AttendanceScreen() {
 
     const present = Number(rawTotals?.present ?? 0);
     const absent = Number(rawTotals?.absent ?? 0);
+    const pending = Number(rawTotals?.pending ?? rawTotals?.unmarked ?? 0);
     const workingDays = Number(rawTotals?.workingDays ?? present + absent);
-    const rawPct = rawTotals?.percentage ?? rawTotals?.rate;
+    const rawPct = rawTotals?.percentage ?? (rawTotals as any)?.rate;
     const computedPercentage =
       rawPct !== undefined && rawPct !== null && !isNaN(Number(rawPct))
         ? Number(rawPct)
@@ -137,25 +192,18 @@ export default function AttendanceScreen() {
       percentage: Number.isFinite(computedPercentage) ? computedPercentage : 0,
       present,
       absent,
+      pending,
       workingDays,
     };
   };
 
-  const getActiveSeries = () => {
-    if (activeTab === 'weekly') return attendanceData?.weekly?.series || [];
-    if (activeTab === 'monthly') return attendanceData?.monthly?.series || [];
-    return attendanceData?.semester?.series || [];
-  };
-
   const totals = getActiveTotals();
-  const series = getActiveSeries();
   const isEligible = (totals.percentage || 0) >= 75;
 
-  // Build high-performance lookup map of attendance by date "YYYY-MM-DD"
-  const attendanceMap = useMemo(() => {
-    const map = new Map<string, { status: 'Present' | 'Absent' | 'Holiday'; reason?: string }>();
+  // Build Day-wise Lookup Map from SDMS day-wise series
+  const daywiseMap = useMemo(() => {
+    const map = new Map<string, { status: 'Present' | 'Absent' | 'Holiday' | 'Pending'; reason?: string }>();
 
-    // 1. Incorporate all series
     const allSeries = [
       ...(attendanceData?.semester?.series || []),
       ...(attendanceData?.monthly?.series || []),
@@ -164,56 +212,39 @@ export default function AttendanceScreen() {
     for (const item of allSeries) {
       if (!item?.date) continue;
       const dateKey = String(item.date).split('T')[0];
-      const isPresent = item.status === 'Present' || String(item.status).toLowerCase() === 'present';
-      const isHoliday =
-        item.isHoliday ||
-        item.status === 'Holiday' ||
-        String(item.status).toLowerCase() === 'holiday';
-      const isAbsent = item.status === 'Absent' || String(item.status).toLowerCase() === 'absent';
+      const stLower = String(item.status || '').toLowerCase();
+      const holidayReason =
+        item.holidayReason ||
+        item.holiday?.title ||
+        item.holiday?.localName ||
+        item.holiday?.name;
 
-      if (isPresent) {
+      if (item.isHoliday || stLower === 'holiday') {
+        map.set(dateKey, { status: 'Holiday', reason: holidayReason });
+      } else if (stLower === 'present') {
         map.set(dateKey, { status: 'Present' });
-      } else if (isAbsent) {
+      } else if (stLower === 'absent') {
         map.set(dateKey, { status: 'Absent' });
-      } else if (isHoliday) {
-        map.set(dateKey, { status: 'Holiday', reason: item.holidayReason });
-      }
-    }
-
-    // 2. Incorporate daily records (fine-grained session attendance)
-    const dailyRecords = attendanceData?.daily?.records || [];
-    for (const rec of dailyRecords) {
-      if (!rec?.date) continue;
-      const dateKey = String(rec.date).split('T')[0];
-      if (rec.present > 0 && rec.absent === 0) {
-        map.set(dateKey, { status: 'Present' });
-      } else if (rec.absent > 0 && rec.present === 0) {
-        map.set(dateKey, { status: 'Absent' });
-      } else if (rec.dayStatus === 'holiday') {
-        map.set(dateKey, { status: 'Holiday' });
-      } else if (rec.dayStatus === 'present') {
-        map.set(dateKey, { status: 'Present' });
-      } else if (rec.dayStatus === 'absent') {
-        map.set(dateKey, { status: 'Absent' });
+      } else if (stLower === 'pending') {
+        map.set(dateKey, { status: 'Pending' });
       }
     }
 
     return map;
   }, [attendanceData]);
 
-  // Comprehensive Daily Activity Log incorporating ALL days (no truncations)
-  const fullActivityLog = useMemo(() => {
+  // Build Period-wise Lookup Map from Academic Portal 7-hour rule
+  // Rule:
+  //  - Any period absent => whole day Absent
+  //  - All 7 hours present (no absent) => Present
+  //  - >=1 present (<7) or all pending (no absent) => Pending
+  const periodwiseMap = useMemo(() => {
     const map = new Map<
       string,
-      {
-        date: string;
-        status: 'Present' | 'Absent' | 'Holiday';
-        reason?: string;
-        sessions?: any[];
-      }
+      { status: 'Present' | 'Absent' | 'Holiday' | 'Pending'; reason?: string; record?: PeriodDayRecord }
     >();
 
-    // 1. From semester, monthly, and weekly series
+    // First populate known holiday dates from series so holidays show consistently
     const allSeries = [
       ...(attendanceData?.semester?.series || []),
       ...(attendanceData?.monthly?.series || []),
@@ -222,60 +253,136 @@ export default function AttendanceScreen() {
     for (const item of allSeries) {
       if (!item?.date) continue;
       const dateKey = String(item.date).split('T')[0];
-      const isPresent =
-        item.status === 'Present' || String(item.status).toLowerCase() === 'present';
-      const isHoliday =
-        item.isHoliday ||
-        item.status === 'Holiday' ||
-        String(item.status).toLowerCase() === 'holiday';
-      const isAbsent =
-        item.status === 'Absent' || String(item.status).toLowerCase() === 'absent';
-
-      const status: 'Present' | 'Absent' | 'Holiday' = isPresent
-        ? 'Present'
-        : isAbsent
-        ? 'Absent'
-        : isHoliday
-        ? 'Holiday'
-        : 'Present';
-
-      if (!map.has(dateKey)) {
-        map.set(dateKey, { date: dateKey, status, reason: item.holidayReason });
+      const stLower = String(item.status || '').toLowerCase();
+      if (item.isHoliday || stLower === 'holiday') {
+        const reason =
+          item.holidayReason ||
+          item.holiday?.title ||
+          item.holiday?.localName ||
+          item.holiday?.name;
+        map.set(dateKey, { status: 'Holiday', reason });
       }
     }
 
-    // 2. From daily records (fine-grained sessions)
-    const dailyRecords = attendanceData?.daily?.records || [];
-    for (const rec of dailyRecords) {
-      if (!rec?.date) continue;
-      const dateKey = String(rec.date).split('T')[0];
-      const status: 'Present' | 'Absent' | 'Holiday' =
-        rec.present > 0 && rec.absent === 0
-          ? 'Present'
-          : rec.absent > 0 && rec.present === 0
-          ? 'Absent'
-          : rec.dayStatus === 'holiday'
-          ? 'Holiday'
-          : rec.dayStatus === 'present'
-          ? 'Present'
-          : rec.dayStatus === 'absent'
-          ? 'Absent'
-          : 'Present';
+    // Apply period-wise records (prefer periodWise.records, fallback to daily.records with sessions > 1 or non-DAILY)
+    const periodRecords: PeriodDayRecord[] = attendanceData?.periodWise?.records || [];
+    if (periodRecords.length > 0) {
+      for (const rec of periodRecords) {
+        if (!rec?.date) continue;
+        const dateKey = String(rec.date).split('T')[0];
+        const status: 'Present' | 'Absent' | 'Holiday' | 'Pending' =
+          rec.absentCount > 0
+            ? 'Absent'
+            : rec.presentCount >= 7
+            ? 'Present'
+            : rec.dayStatus === 'holiday'
+            ? 'Holiday'
+            : 'Pending';
 
-      map.set(dateKey, {
-        date: dateKey,
-        status,
-        sessions: rec.sessions,
+        map.set(dateKey, {
+          status,
+          reason: rec.holidayReason || undefined,
+          record: rec,
+        });
+      }
+    } else if (attendanceData?.daily?.records?.length) {
+      for (const rec of attendanceData.daily.records) {
+        if (!rec?.date) continue;
+        const sessions = Array.isArray(rec.sessions) ? rec.sessions : [];
+        // Skip legacy single 'DAILY' fallback rows
+        if (sessions.length === 1 && sessions[0]?.subjectCode === 'DAILY') continue;
+        const dateKey = String(rec.date).split('T')[0];
+        const absentCount = Number(rec.absent || 0);
+        const presentCount = Number(rec.present || 0);
+        const hours = sessions.map((s: any, idx: number) => ({
+          id: s.id || `${dateKey}_${idx}`,
+          periodNumber: idx + 1,
+          slotLabel: s.slotLabel || `H${idx + 1}`,
+          subjectCode: s.subjectCode || '-',
+          subjectName: s.subjectName || 'Class Session',
+          facultyName: s.facultyName || null,
+          startTime: s.startTime || null,
+          endTime: s.endTime || null,
+          roomLabel: s.roomLabel || null,
+          status: (s.status === 'present' ? 'present' : s.status === 'absent' ? 'absent' : 'pending') as
+            | 'present'
+            | 'absent'
+            | 'pending',
+          remarks: s.remarks || null,
+        }));
+        while (hours.length < 7) {
+          const nextNum = hours.length + 1;
+          hours.push({
+            id: `placeholder_${dateKey}_${nextNum}`,
+            periodNumber: nextNum,
+            slotLabel: `H${nextNum}`,
+            subjectCode: '—',
+            subjectName: 'Period Not Posted',
+            facultyName: null,
+            startTime: null,
+            endTime: null,
+            roomLabel: null,
+            status: 'pending',
+            remarks: null,
+          });
+        }
+        const pendingCount = hours.filter((h) => h.status === 'pending').length;
+        const status: 'Present' | 'Absent' | 'Holiday' | 'Pending' =
+          absentCount > 0 ? 'Absent' : presentCount >= 7 ? 'Present' : 'Pending';
+
+        map.set(dateKey, {
+          status,
+          record: {
+            date: dateKey,
+            dayStatus: status.toLowerCase() as any,
+            totalHours: hours.length,
+            presentCount,
+            absentCount,
+            pendingCount,
+            hours,
+          },
+        });
+      }
+    }
+
+    return map;
+  }, [attendanceData]);
+
+  // Active calendar map based on active tab ('daywise' | 'periodwise')
+  const activeCalendarMap = modeTab === 'periodwise' ? periodwiseMap : daywiseMap;
+
+  // Comprehensive Daily Activity Log for Insights Modal
+  const fullActivityLog = useMemo(() => {
+    const entries: Array<{
+      date: string;
+      status: 'Present' | 'Absent' | 'Pending' | 'Holiday';
+      reason?: string;
+      record?: PeriodDayRecord;
+    }> = [];
+
+    if (modeTab === 'periodwise') {
+      periodwiseMap.forEach((val, dateKey) => {
+        entries.push({
+          date: dateKey,
+          status: val.status,
+          reason: val.reason,
+          record: val.record,
+        });
+      });
+    } else {
+      daywiseMap.forEach((val, dateKey) => {
+        entries.push({
+          date: dateKey,
+          status: val.status,
+          reason: val.reason,
+        });
       });
     }
 
-    // Convert to array and sort descending by date (latest first)
-    return Array.from(map.values()).sort(
-      (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
-    );
-  }, [attendanceData]);
+    return entries.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  }, [modeTab, periodwiseMap, daywiseMap]);
 
-  // Filtered log based on selected logFilter ('all' | 'present' | 'absent' | 'holiday')
+  // Filtered log based on selected logFilter ('all' | 'present' | 'absent' | 'pending' | 'holiday')
   const filteredActivityLog = useMemo(() => {
     if (logFilter === 'all') return fullActivityLog;
     return fullActivityLog.filter(
@@ -296,7 +403,7 @@ export default function AttendanceScreen() {
     );
   };
 
-  // Generate 7-column Calendar Grid for selected month
+  // Generate 7-column Calendar Grid for selected month (identical layout in both tabs)
   const calendarGrid = useMemo(() => {
     const year = selectedMonthDate.getFullYear();
     const month = selectedMonthDate.getMonth();
@@ -307,23 +414,21 @@ export default function AttendanceScreen() {
     const grid: Array<{
       day: number | null;
       dateKey?: string;
-      status?: 'Present' | 'Absent' | 'Holiday' | 'Normal';
+      status?: DayCalendarStatus;
       isSunday?: boolean;
     }> = [];
 
-    // Leading empty slots
     for (let i = 0; i < firstDayIndex; i++) {
       grid.push({ day: null });
     }
 
-    // Actual days of month
     for (let d = 1; d <= daysInMonth; d++) {
       const dateKey = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
       const dayOfWeek = new Date(year, month, d).getDay();
       const isSunday = dayOfWeek === 0;
 
-      let status: 'Present' | 'Absent' | 'Holiday' | 'Normal' = 'Normal';
-      const record = attendanceMap.get(dateKey);
+      let status: DayCalendarStatus = 'Normal';
+      const record = activeCalendarMap.get(dateKey);
 
       if (record) {
         status = record.status;
@@ -340,12 +445,32 @@ export default function AttendanceScreen() {
     }
 
     return grid;
-  }, [selectedMonthDate, attendanceMap]);
+  }, [selectedMonthDate, activeCalendarMap]);
+
+  // Open Period-wise 7-hr detail modal for a given dateKey
+  const openPeriodDetailForDate = (dateKey: string, isSunday = false) => {
+    const entry = periodwiseMap.get(dateKey);
+    setSelectedPeriodDateKey(dateKey);
+    setSelectedPeriodDay(entry?.record || null);
+    setSelectedPeriodIsHoliday(
+      Boolean(entry?.status === 'Holiday' || (!entry?.record && isSunday))
+    );
+    setSelectedPeriodHolidayReason(
+      entry?.reason || (isSunday ? 'Sunday Holiday' : null)
+    );
+    setPeriodModalVisible(true);
+  };
 
   // Handle Day Cell Click
   const handleDayPress = (dayItem: any) => {
     if (!dayItem.day || !dayItem.dateKey) return;
-    const record = attendanceMap.get(dayItem.dateKey);
+
+    if (modeTab === 'periodwise') {
+      openPeriodDetailForDate(dayItem.dateKey, Boolean(dayItem.isSunday));
+      return;
+    }
+
+    const record = daywiseMap.get(dayItem.dateKey);
     const dateFormatted = new Date(dayItem.dateKey).toLocaleDateString('en-IN', {
       weekday: 'long',
       day: 'numeric',
@@ -373,11 +498,38 @@ export default function AttendanceScreen() {
       {/* 1. TOP HEADER */}
       <Header
         title="Attendance Tracker"
-        subtitle="SDMS Live Academic Attendance"
+        subtitle={modeTab === 'periodwise' ? 'Academics Period-wise Attendance' : 'SDMS Day-wise Attendance'}
         showBack
       />
 
-      {/* 2. RANGE FILTER PILLS: Semester | This Month | This Week */}
+      {/* 2. PRIMARY MODE TABS: Day-wise | Period-wise */}
+      <View style={styles.modeTabContainer}>
+        <TouchableOpacity
+          style={[styles.modeTabBtn, modeTab === 'daywise' && styles.modeTabBtnActive]}
+          onPress={() => handleModeTabChange('daywise')}
+          activeOpacity={0.8}
+        >
+          <Text
+            style={[styles.modeTabText, modeTab === 'daywise' && styles.modeTabTextActive]}
+          >
+            Day-wise
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.modeTabBtn, modeTab === 'periodwise' && styles.modeTabBtnActive]}
+          onPress={() => handleModeTabChange('periodwise')}
+          activeOpacity={0.8}
+        >
+          <Text
+            style={[styles.modeTabText, modeTab === 'periodwise' && styles.modeTabTextActive]}
+          >
+            Period-wise
+          </Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* 3. RANGE FILTER PILLS: Semester | This Month | This Week */}
       <View style={styles.tabBar}>
         <TouchableOpacity
           style={[styles.tabBtn, activeTab === 'semester' && styles.tabBtnActive]}
@@ -437,7 +589,7 @@ export default function AttendanceScreen() {
           scrollEventThrottle={16}
           overScrollMode="never"
         >
-          {/* 3. 4 METRIC STATS ROW (Matching exact design) */}
+          {/* 4. 4 METRIC STATS ROW */}
           <View style={styles.metricsRow}>
             {/* Card 1: Percentage */}
             <View style={[styles.metricCard, styles.metricCardBlue]}>
@@ -456,26 +608,50 @@ export default function AttendanceScreen() {
               </View>
             </View>
 
-            {/* Card 2: Working Days */}
-            <View style={[styles.metricCard, styles.metricCardSlate]}>
-              <Text style={styles.metricCardNumberDark}>{totals.workingDays}</Text>
-              <Text style={styles.metricCardLabel}>Working</Text>
-            </View>
+            {modeTab === 'periodwise' ? (
+              <>
+                {/* Card 2: Present (7/7 Hrs) */}
+                <View style={[styles.metricCard, styles.metricCardGreen]}>
+                  <Text style={styles.metricCardNumberGreen}>{totals.present}</Text>
+                  <Text style={styles.metricCardLabelGreen}>Present</Text>
+                </View>
 
-            {/* Card 3: Present Days */}
-            <View style={[styles.metricCard, styles.metricCardGreen]}>
-              <Text style={styles.metricCardNumberGreen}>{totals.present}</Text>
-              <Text style={styles.metricCardLabelGreen}>Present</Text>
-            </View>
+                {/* Card 3: Absent (>=1 hr absent) */}
+                <View style={[styles.metricCard, styles.metricCardRed]}>
+                  <Text style={styles.metricCardNumberRed}>{totals.absent}</Text>
+                  <Text style={styles.metricCardLabelRed}>Absent</Text>
+                </View>
 
-            {/* Card 4: Absent Days */}
-            <View style={[styles.metricCard, styles.metricCardRed]}>
-              <Text style={styles.metricCardNumberRed}>{totals.absent}</Text>
-              <Text style={styles.metricCardLabelRed}>Absent</Text>
-            </View>
+                {/* Card 4: Pending (<7 hrs present) */}
+                <View style={[styles.metricCard, styles.metricCardOrange]}>
+                  <Text style={styles.metricCardNumberOrange}>{totals.pending ?? 0}</Text>
+                  <Text style={styles.metricCardLabelOrange}>Pending</Text>
+                </View>
+              </>
+            ) : (
+              <>
+                {/* Card 2: Working Days */}
+                <View style={[styles.metricCard, styles.metricCardSlate]}>
+                  <Text style={styles.metricCardNumberDark}>{totals.workingDays}</Text>
+                  <Text style={styles.metricCardLabel}>Working</Text>
+                </View>
+
+                {/* Card 3: Present Days */}
+                <View style={[styles.metricCard, styles.metricCardGreen]}>
+                  <Text style={styles.metricCardNumberGreen}>{totals.present}</Text>
+                  <Text style={styles.metricCardLabelGreen}>Present</Text>
+                </View>
+
+                {/* Card 4: Absent Days */}
+                <View style={[styles.metricCard, styles.metricCardRed]}>
+                  <Text style={styles.metricCardNumberRed}>{totals.absent}</Text>
+                  <Text style={styles.metricCardLabelRed}>Absent</Text>
+                </View>
+              </>
+            )}
           </View>
 
-          {/* 4. INTERACTIVE MONTHLY CALENDAR CARD */}
+          {/* 5. INTERACTIVE MONTHLY CALENDAR CARD (Shared view across Day-wise & Period-wise) */}
           <View style={styles.calendarCard}>
             {/* Calendar Navigation Header */}
             <View style={styles.calendarHeader}>
@@ -488,7 +664,12 @@ export default function AttendanceScreen() {
                 <ChevronLeft size={22} color="#0F172A" />
               </TouchableOpacity>
 
-              <Text style={styles.calendarMonthTitle}>{monthYearTitle}</Text>
+              <View style={{ alignItems: 'center' }}>
+                <Text style={styles.calendarMonthTitle}>{monthYearTitle}</Text>
+                {modeTab === 'periodwise' && (
+                  <Text style={styles.calendarHintText}>Tap any date for 7-hr details</Text>
+                )}
+              </View>
 
               <TouchableOpacity
                 onPress={handleNextMonth}
@@ -518,6 +699,7 @@ export default function AttendanceScreen() {
 
                 const isPresent = item.status === 'Present';
                 const isAbsent = item.status === 'Absent';
+                const isPending = item.status === 'Pending';
                 const isHoliday = item.status === 'Holiday';
 
                 return (
@@ -532,6 +714,7 @@ export default function AttendanceScreen() {
                         styles.dayCircle,
                         isPresent && styles.dayCirclePresent,
                         isAbsent && styles.dayCircleAbsent,
+                        isPending && styles.dayCirclePending,
                         isHoliday && styles.dayCircleHoliday,
                       ]}
                     >
@@ -540,6 +723,7 @@ export default function AttendanceScreen() {
                           styles.dayText,
                           isPresent && styles.dayTextPresent,
                           isAbsent && styles.dayTextAbsent,
+                          isPending && styles.dayTextPending,
                           isHoliday && styles.dayTextHoliday,
                         ]}
                       >
@@ -552,7 +736,7 @@ export default function AttendanceScreen() {
             </View>
           </View>
 
-          {/* 5. ATTENDANCE INSIGHTS CARD */}
+          {/* 6. ATTENDANCE INSIGHTS CARD */}
           <TouchableOpacity
             style={styles.insightsCard}
             onPress={() => setInsightsModalVisible(true)}
@@ -563,7 +747,9 @@ export default function AttendanceScreen() {
                 <ChartColumn size={20} color="#0047BA" />
               </View>
               <View>
-                <Text style={styles.insightsTitle}>Attendance Insights</Text>
+                <Text style={styles.insightsTitle}>
+                  {modeTab === 'periodwise' ? 'Period-wise Insights' : 'Attendance Insights'}
+                </Text>
                 <Text style={styles.insightsLink}>View detailed report &gt;</Text>
               </View>
             </View>
@@ -572,7 +758,7 @@ export default function AttendanceScreen() {
             </View>
           </TouchableOpacity>
 
-          {/* 6. STATUS LEGEND ROW */}
+          {/* 7. STATUS LEGEND ROW */}
           <View style={styles.legendRow}>
             <View style={styles.legendItem}>
               <View style={[styles.legendDot, styles.legendDotGreen]} />
@@ -585,12 +771,269 @@ export default function AttendanceScreen() {
             </View>
 
             <View style={styles.legendItem}>
+              <View style={[styles.legendDot, styles.legendDotOrange]} />
+              <Text style={styles.legendText}>Pending</Text>
+            </View>
+
+            <View style={styles.legendItem}>
               <View style={[styles.legendDot, styles.legendDotYellow]} />
               <Text style={styles.legendText}>Holiday</Text>
             </View>
           </View>
         </ScrollView>
       )}
+
+      {/* DETAILED 7-HOUR PERIOD MODAL (When clicking a date in Period-wise Calendar) */}
+      <Modal
+        visible={periodModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setPeriodModalVisible(false)}
+      >
+        <View style={styles.periodModalBackdrop}>
+          <View style={styles.periodModalCard}>
+            {/* Modal Header */}
+            <View style={styles.modalHeaderRow}>
+              <View style={styles.modalHeaderTitleGroup}>
+                <View style={styles.modalIconBox}>
+                  <CalendarDays size={20} color="#0047BA" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.modalTitle}>
+                    {selectedPeriodDateKey
+                      ? new Date(selectedPeriodDateKey).toLocaleDateString('en-IN', {
+                          weekday: 'long',
+                          day: 'numeric',
+                          month: 'short',
+                          year: 'numeric',
+                        })
+                      : 'Period-wise Details'}
+                  </Text>
+                  <Text style={styles.modalSubtitle}>7-Hour Period-wise Breakdown</Text>
+                </View>
+              </View>
+              <TouchableOpacity
+                onPress={() => setPeriodModalVisible(false)}
+                style={styles.modalCloseBtn}
+                hitSlop={8}
+              >
+                <X size={18} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+
+            {selectedPeriodDay ? (
+              <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 460 }}>
+                {/* Verdict Banner */}
+                {(() => {
+                  const isPres = selectedPeriodDay.dayStatus === 'present';
+                  const isAbs = selectedPeriodDay.dayStatus === 'absent';
+                  const isHol = selectedPeriodDay.dayStatus === 'holiday';
+
+                  return (
+                    <View
+                      style={[
+                        styles.periodVerdictBanner,
+                        isPres
+                          ? styles.periodVerdictPresent
+                          : isAbs
+                          ? styles.periodVerdictAbsent
+                          : isHol
+                          ? styles.periodVerdictHoliday
+                          : styles.periodVerdictPending,
+                      ]}
+                    >
+                      <View style={styles.periodVerdictTop}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                          {isPres ? (
+                            <CheckCircle2 size={18} color="#15803D" />
+                          ) : isAbs ? (
+                            <XCircle size={18} color="#B91C1C" />
+                          ) : (
+                            <Clock size={18} color={isHol ? '#B45309' : '#C2410C'} />
+                          )}
+                          <Text
+                            style={[
+                              styles.periodVerdictTitle,
+                              isPres
+                                ? styles.textSuccess
+                                : isAbs
+                                ? styles.textDanger
+                                : isHol
+                                ? styles.textHoliday
+                                : styles.textPending,
+                            ]}
+                          >
+                            Day Status:{' '}
+                            {isPres
+                              ? 'Present (7/7 Hrs)'
+                              : isAbs
+                              ? 'Absent'
+                              : isHol
+                              ? 'Holiday'
+                              : 'Pending'}
+                          </Text>
+                        </View>
+                        <Text style={styles.periodVerdictFraction}>
+                          {selectedPeriodDay.presentCount}/{selectedPeriodDay.totalHours} Hrs Present
+                        </Text>
+                      </View>
+                      <Text style={styles.periodVerdictRuleText}>
+                        {isAbs
+                          ? 'Counted as Absent for the day because 1 or more periods were marked absent.'
+                          : isPres
+                          ? 'Counted as Present after completing all 7 hours without absence.'
+                          : isHol
+                          ? selectedPeriodDay.holidayReason || 'Holiday'
+                          : 'Attendance remains Pending until all 7 hours are marked present without any absence.'}
+                      </Text>
+                    </View>
+                  );
+                })()}
+
+                {/* Mini 3 Counts Row */}
+                <View style={styles.periodCountsRow}>
+                  <View style={[styles.periodCountBox, { backgroundColor: '#F0FDF4', borderColor: '#DCFCE7' }]}>
+                    <Text style={[styles.periodCountVal, { color: '#16A34A' }]}>
+                      {selectedPeriodDay.presentCount}
+                    </Text>
+                    <Text style={[styles.periodCountLbl, { color: '#15803D' }]}>Present Hrs</Text>
+                  </View>
+                  <View style={[styles.periodCountBox, { backgroundColor: '#FEF2F2', borderColor: '#FEE2E2' }]}>
+                    <Text style={[styles.periodCountVal, { color: '#DC2626' }]}>
+                      {selectedPeriodDay.absentCount}
+                    </Text>
+                    <Text style={[styles.periodCountLbl, { color: '#B91C1C' }]}>Absent Hrs</Text>
+                  </View>
+                  <View style={[styles.periodCountBox, { backgroundColor: '#FFF7ED', borderColor: '#FFEDD5' }]}>
+                    <Text style={[styles.periodCountVal, { color: '#EA580C' }]}>
+                      {selectedPeriodDay.pendingCount}
+                    </Text>
+                    <Text style={[styles.periodCountLbl, { color: '#C2410C' }]}>Pending Hrs</Text>
+                  </View>
+                </View>
+
+                {/* 7-Hour Period List */}
+                <View style={styles.hoursListContainer}>
+                  {selectedPeriodDay.hours.map((hr, hIdx) => {
+                    const isHrPres = hr.status === 'present';
+                    const isHrAbs = hr.status === 'absent';
+                    return (
+                      <View
+                        key={hr.id || hIdx}
+                        style={[
+                          styles.hourCard,
+                          isHrPres
+                            ? styles.hourCardPresent
+                            : isHrAbs
+                            ? styles.hourCardAbsent
+                            : styles.hourCardPending,
+                        ]}
+                      >
+                        <View style={styles.hourBadgeColumn}>
+                          <View
+                            style={[
+                              styles.hourNumberBadge,
+                              isHrPres
+                                ? { backgroundColor: '#DCFCE7' }
+                                : isHrAbs
+                                ? { backgroundColor: '#FEE2E2' }
+                                : { backgroundColor: '#FFEDD5' },
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.hourNumberText,
+                                isHrPres
+                                  ? { color: '#15803D' }
+                                  : isHrAbs
+                                  ? { color: '#B91C1C' }
+                                  : { color: '#C2410C' },
+                              ]}
+                            >
+                              H{hr.periodNumber || hIdx + 1}
+                            </Text>
+                          </View>
+                          {hr.slotLabel ? (
+                            <Text style={styles.hourSlotTag}>{hr.slotLabel}</Text>
+                          ) : null}
+                        </View>
+
+                        <View style={styles.hourBodyColumn}>
+                          <View style={styles.hourTopRow}>
+                            <Text style={styles.hourSubjectName} numberOfLines={2}>
+                              {hr.subjectName || 'Class Session'}
+                            </Text>
+                            <View
+                              style={[
+                                styles.hourStatusPill,
+                                isHrPres
+                                  ? styles.pillPresent
+                                  : isHrAbs
+                                  ? styles.pillAbsent
+                                  : styles.pillPending,
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.hourStatusPillText,
+                                  isHrPres
+                                    ? styles.textPresent
+                                    : isHrAbs
+                                    ? styles.textAbsent
+                                    : styles.textPending,
+                                ]}
+                              >
+                                {isHrPres ? 'Present' : isHrAbs ? 'Absent' : 'Pending'}
+                              </Text>
+                            </View>
+                          </View>
+
+                          <View style={styles.hourMetaRow}>
+                            {hr.subjectCode && hr.subjectCode !== '—' ? (
+                              <View style={styles.hourMetaChip}>
+                                <BookOpen size={11} color="#64748B" />
+                                <Text style={styles.hourMetaText}>{hr.subjectCode}</Text>
+                              </View>
+                            ) : null}
+                            <View style={styles.hourMetaChip}>
+                              <Clock size={11} color="#64748B" />
+                              <Text style={styles.hourMetaText}>
+                                {formatTimeRange(hr.startTime, hr.endTime)}
+                              </Text>
+                            </View>
+                            {hr.facultyName ? (
+                              <View style={styles.hourMetaChip}>
+                                <User size={11} color="#64748B" />
+                                <Text style={styles.hourMetaText} numberOfLines={1}>
+                                  {hr.facultyName}
+                                </Text>
+                              </View>
+                            ) : null}
+                          </View>
+                        </View>
+                      </View>
+                    );
+                  })}
+                </View>
+              </ScrollView>
+            ) : (
+              <View style={styles.periodEmptyStateBox}>
+                <CalendarDays size={34} color="#94A3B8" />
+                <Text style={styles.periodEmptyTitle}>
+                  {selectedPeriodIsHoliday
+                    ? selectedPeriodHolidayReason || 'Holiday'
+                    : 'No Period-wise Classes Found'}
+                </Text>
+                <Text style={styles.periodEmptySub}>
+                  {selectedPeriodIsHoliday
+                    ? 'No regular academic classes were scheduled on this holiday.'
+                    : 'No period-wise schedule or attendance was posted from Academics for this date.'}
+                </Text>
+              </View>
+            )}
+          </View>
+        </View>
+      </Modal>
 
       {/* DETAILED ATTENDANCE INSIGHTS MODAL */}
       <Modal
@@ -608,8 +1051,10 @@ export default function AttendanceScreen() {
                   <ChartColumnIncreasing size={20} color="#0047BA" />
                 </View>
                 <View>
-                  <Text style={styles.modalTitle}>Attendance Analysis</Text>
-                  <Text style={styles.modalSubtitle}>Academic Eligibility & Logs</Text>
+                  <Text style={styles.modalTitle}>
+                    {modeTab === 'periodwise' ? 'Period-wise Analysis' : 'Attendance Analysis'}
+                  </Text>
+                  <Text style={styles.modalSubtitle}>Academic Eligibility &amp; Logs</Text>
                 </View>
               </View>
               <TouchableOpacity
@@ -660,25 +1105,25 @@ export default function AttendanceScreen() {
               {/* Summary Stats Grid */}
               <View style={styles.modalStatsGrid}>
                 <View style={styles.modalStatItem}>
-                  <Text style={styles.modalStatLabel}>Total Sessions</Text>
+                  <Text style={styles.modalStatLabel}>Finalized</Text>
                   <Text style={styles.modalStatVal}>{totals.workingDays}</Text>
                 </View>
                 <View style={styles.modalStatItem}>
-                  <Text style={styles.modalStatLabel}>Present Days</Text>
+                  <Text style={styles.modalStatLabel}>Present</Text>
                   <Text style={[styles.modalStatVal, { color: '#16A34A' }]}>
                     {totals.present}
                   </Text>
                 </View>
                 <View style={styles.modalStatItem}>
-                  <Text style={styles.modalStatLabel}>Absent Days</Text>
+                  <Text style={styles.modalStatLabel}>Absent</Text>
                   <Text style={[styles.modalStatVal, { color: '#DC2626' }]}>
                     {totals.absent}
                   </Text>
                 </View>
                 <View style={styles.modalStatItem}>
-                  <Text style={styles.modalStatLabel}>Percentage</Text>
-                  <Text style={[styles.modalStatVal, { color: '#0047BA' }]}>
-                    {(totals.percentage || 0).toFixed(1)}%
+                  <Text style={styles.modalStatLabel}>Pending</Text>
+                  <Text style={[styles.modalStatVal, { color: '#EA580C' }]}>
+                    {totals.pending ?? 0}
                   </Text>
                 </View>
               </View>
@@ -690,7 +1135,7 @@ export default function AttendanceScreen() {
                 </Text>
               </View>
 
-              {/* Filter Chips inside Modal: All | Present | Absent | Holiday */}
+              {/* Filter Chips inside Modal: All | Present | Absent | Pending | Holiday */}
               <View style={styles.modalFilterRow}>
                 <TouchableOpacity
                   style={[
@@ -724,7 +1169,7 @@ export default function AttendanceScreen() {
                       logFilter === 'present' && styles.modalFilterChipTextGreen,
                     ]}
                   >
-                    Present ({totals.present})
+                    Present
                   </Text>
                 </TouchableOpacity>
 
@@ -742,7 +1187,25 @@ export default function AttendanceScreen() {
                       logFilter === 'absent' && styles.modalFilterChipTextRed,
                     ]}
                   >
-                    Absent ({totals.absent})
+                    Absent
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[
+                    styles.modalFilterChip,
+                    logFilter === 'pending' && styles.modalFilterChipActiveOrange,
+                  ]}
+                  onPress={() => setLogFilter('pending')}
+                  activeOpacity={0.8}
+                >
+                  <Text
+                    style={[
+                      styles.modalFilterChipText,
+                      logFilter === 'pending' && styles.modalFilterChipTextOrange,
+                    ]}
+                  >
+                    Pending
                   </Text>
                 </TouchableOpacity>
 
@@ -765,18 +1228,27 @@ export default function AttendanceScreen() {
                 </TouchableOpacity>
               </View>
 
-              {/* Complete List of Daily Records (No 15-item limit!) */}
+              {/* Complete List of Daily Records */}
               {filteredActivityLog.length > 0 ? (
                 filteredActivityLog.map((item, idx) => {
-                  const isPres =
-                    item.status === 'Present' || String(item.status).toLowerCase() === 'present';
-                  const isAbs =
-                    item.status === 'Absent' || String(item.status).toLowerCase() === 'absent';
-                  const isHol =
-                    item.status === 'Holiday' || String(item.status).toLowerCase() === 'holiday';
+                  const stLower = String(item.status).toLowerCase();
+                  const isPres = stLower === 'present';
+                  const isAbs = stLower === 'absent';
+                  const isPend = stLower === 'pending';
+                  const isHol = stLower === 'holiday';
 
                   return (
-                    <View key={item.date || idx} style={styles.logRow}>
+                    <TouchableOpacity
+                      key={item.date || idx}
+                      style={styles.logRow}
+                      activeOpacity={modeTab === 'periodwise' ? 0.7 : 1}
+                      onPress={() => {
+                        if (modeTab === 'periodwise') {
+                          setInsightsModalVisible(false);
+                          openPeriodDetailForDate(item.date, false);
+                        }
+                      }}
+                    >
                       <View style={styles.logLeft}>
                         <CalendarDays size={16} color="#64748B" />
                         <View style={{ flex: 1 }}>
@@ -788,9 +1260,14 @@ export default function AttendanceScreen() {
                               year: 'numeric',
                             })}
                           </Text>
-                          {item.reason && (
+                          {item.record ? (
+                            <Text style={styles.logReasonSub}>
+                              {item.record.presentCount}/{item.record.totalHours} Hrs Present
+                              {item.record.absentCount > 0 ? ` • ${item.record.absentCount} Absent` : ''}
+                            </Text>
+                          ) : item.reason ? (
                             <Text style={styles.logReason}>{item.reason}</Text>
-                          )}
+                          ) : null}
                         </View>
                       </View>
                       <View
@@ -798,6 +1275,7 @@ export default function AttendanceScreen() {
                           styles.logPill,
                           isPres && styles.pillPresent,
                           isAbs && styles.pillAbsent,
+                          isPend && styles.pillPending,
                           isHol && styles.pillHoliday,
                         ]}
                       >
@@ -806,13 +1284,14 @@ export default function AttendanceScreen() {
                             styles.logPillText,
                             isPres && styles.textPresent,
                             isAbs && styles.textAbsent,
+                            isPend && styles.textPending,
                             isHol && styles.textHoliday,
                           ]}
                         >
                           {item.status}
                         </Text>
                       </View>
-                    </View>
+                    </TouchableOpacity>
                   );
                 })
               ) : (
@@ -830,6 +1309,41 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#F8FAFC',
+  },
+  // 0. PRIMARY MODE TABS (Day-wise | Period-wise)
+  modeTabContainer: {
+    flexDirection: 'row',
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 4,
+    gap: 8,
+    maxWidth: 720,
+    alignSelf: 'center',
+    width: '100%',
+  },
+  modeTabBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 12,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  modeTabBtnActive: {
+    backgroundColor: '#0F172A',
+    borderColor: '#0F172A',
+  },
+  modeTabText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  modeTabTextActive: {
+    color: '#FFFFFF',
+    fontWeight: '800',
   },
   // 1. FILTER TABS (Semester | This Month | This Week)
   tabBar: {
@@ -912,6 +1426,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#FEF2F2',
     borderColor: '#FEE2E2',
   },
+  metricCardOrange: {
+    backgroundColor: '#FFF7ED',
+    borderColor: '#FFEDD5',
+  },
   metricCardPercentage: {
     fontSize: 18,
     fontWeight: '900',
@@ -962,6 +1480,17 @@ const styles = StyleSheet.create({
     color: '#B91C1C',
     marginTop: 3,
   },
+  metricCardNumberOrange: {
+    fontSize: 20,
+    fontWeight: '900',
+    color: '#EA580C',
+  },
+  metricCardLabelOrange: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#C2410C',
+    marginTop: 3,
+  },
   // 3. MONTHLY CALENDAR CARD
   calendarCard: {
     backgroundColor: '#FFFFFF',
@@ -989,6 +1518,12 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: '#0F172A',
     letterSpacing: -0.2,
+  },
+  calendarHintText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#64748B',
+    marginTop: 2,
   },
   calendarNavBtn: {
     padding: 6,
@@ -1035,6 +1570,9 @@ const styles = StyleSheet.create({
   dayCircleAbsent: {
     backgroundColor: '#FEE2E2',
   },
+  dayCirclePending: {
+    backgroundColor: '#FFEDD5',
+  },
   dayCircleHoliday: {
     backgroundColor: '#FEF3C7',
   },
@@ -1049,6 +1587,10 @@ const styles = StyleSheet.create({
   },
   dayTextAbsent: {
     color: '#B91C1C',
+    fontWeight: '800',
+  },
+  dayTextPending: {
+    color: '#C2410C',
     fontWeight: '800',
   },
   dayTextHoliday: {
@@ -1129,6 +1671,9 @@ const styles = StyleSheet.create({
   },
   legendDotRed: {
     backgroundColor: '#EF4444',
+  },
+  legendDotOrange: {
+    backgroundColor: '#F97316',
   },
   legendDotYellow: {
     backgroundColor: '#F59E0B',
@@ -1286,6 +1831,9 @@ const styles = StyleSheet.create({
   modalFilterChipActiveRed: {
     backgroundColor: '#FEE2E2',
   },
+  modalFilterChipActiveOrange: {
+    backgroundColor: '#FFEDD5',
+  },
   modalFilterChipActiveYellow: {
     backgroundColor: '#FEF3C7',
   },
@@ -1302,6 +1850,9 @@ const styles = StyleSheet.create({
   },
   modalFilterChipTextRed: {
     color: '#B91C1C',
+  },
+  modalFilterChipTextOrange: {
+    color: '#C2410C',
   },
   modalFilterChipTextYellow: {
     color: '#B45309',
@@ -1330,6 +1881,12 @@ const styles = StyleSheet.create({
     color: '#B45309',
     marginTop: 1,
   },
+  logReasonSub: {
+    fontSize: 11,
+    color: '#64748B',
+    marginTop: 1,
+    fontWeight: '600',
+  },
   logPill: {
     paddingHorizontal: 10,
     paddingVertical: 4,
@@ -1340,6 +1897,9 @@ const styles = StyleSheet.create({
   },
   pillAbsent: {
     backgroundColor: '#FEE2E2',
+  },
+  pillPending: {
+    backgroundColor: '#FFEDD5',
   },
   pillHoliday: {
     backgroundColor: '#FEF3C7',
@@ -1354,6 +1914,9 @@ const styles = StyleSheet.create({
   textAbsent: {
     color: '#B91C1C',
   },
+  textPending: {
+    color: '#C2410C',
+  },
   textHoliday: {
     color: '#B45309',
   },
@@ -1362,5 +1925,195 @@ const styles = StyleSheet.create({
     color: '#94A3B8',
     textAlign: 'center',
     paddingVertical: 16,
+  },
+  // 7. PERIOD-WISE 7-HOUR DETAIL MODAL
+  periodModalBackdrop: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(15, 23, 42, 0.6)',
+  },
+  periodModalCard: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    padding: 20,
+    paddingBottom: Platform.OS === 'ios' ? 32 : 24,
+    maxHeight: '88%',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 16,
+    elevation: 10,
+  },
+  periodVerdictBanner: {
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+    marginBottom: 12,
+  },
+  periodVerdictPresent: {
+    backgroundColor: '#F0FDF4',
+    borderColor: '#BBF7D0',
+  },
+  periodVerdictAbsent: {
+    backgroundColor: '#FEF2F2',
+    borderColor: '#FECACA',
+  },
+  periodVerdictPending: {
+    backgroundColor: '#FFF7ED',
+    borderColor: '#FED7AA',
+  },
+  periodVerdictHoliday: {
+    backgroundColor: '#FFFBEB',
+    borderColor: '#FDE68A',
+  },
+  periodVerdictTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 4,
+  },
+  periodVerdictTitle: {
+    fontSize: 13.5,
+    fontWeight: '800',
+  },
+  periodVerdictFraction: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  periodVerdictRuleText: {
+    fontSize: 11.5,
+    color: '#475569',
+    lineHeight: 16,
+  },
+  periodCountsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 14,
+  },
+  periodCountBox: {
+    flex: 1,
+    borderRadius: 12,
+    paddingVertical: 10,
+    alignItems: 'center',
+    borderWidth: 1,
+  },
+  periodCountVal: {
+    fontSize: 17,
+    fontWeight: '900',
+  },
+  periodCountLbl: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    marginTop: 2,
+  },
+  hoursListContainer: {
+    gap: 8,
+    paddingBottom: 10,
+  },
+  hourCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderRadius: 14,
+    padding: 11,
+    borderWidth: 1,
+  },
+  hourCardPresent: {
+    backgroundColor: '#FFFFFF',
+    borderColor: '#DCFCE7',
+  },
+  hourCardAbsent: {
+    backgroundColor: '#FFF5F5',
+    borderColor: '#FECACA',
+  },
+  hourCardPending: {
+    backgroundColor: '#FFFFFF',
+    borderColor: '#FED7AA',
+  },
+  hourBadgeColumn: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 42,
+  },
+  hourNumberBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  hourNumberText: {
+    fontSize: 13,
+    fontWeight: '900',
+  },
+  hourSlotTag: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#94A3B8',
+    marginTop: 3,
+  },
+  hourBodyColumn: {
+    flex: 1,
+  },
+  hourTopRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  hourSubjectName: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#0F172A',
+    flex: 1,
+    lineHeight: 17,
+  },
+  hourStatusPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+  },
+  hourStatusPillText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+  },
+  hourMetaRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginTop: 5,
+  },
+  hourMetaChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  hourMetaText: {
+    fontSize: 11,
+    color: '#64748B',
+    fontWeight: '600',
+  },
+  periodEmptyStateBox: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 32,
+    paddingHorizontal: 16,
+  },
+  periodEmptyTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginTop: 10,
+    textAlign: 'center',
+  },
+  periodEmptySub: {
+    fontSize: 12.5,
+    color: '#64748B',
+    marginTop: 4,
+    textAlign: 'center',
+    lineHeight: 18,
   },
 });

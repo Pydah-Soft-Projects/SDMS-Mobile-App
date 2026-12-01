@@ -39,6 +39,7 @@ import { useAuth } from '../context/AuthContext';
 import Header from './Header';
 import SweetAlert from './SweetAlert';
 import parentService, { ParentChildSummary, ParentDashboardSummary } from '../services/parentService';
+import studentService from '../services/studentService';
 import announcementService from '../services/announcementService';
 import notificationService from '../services/notificationService';
 import { Announcement } from '../types';
@@ -96,12 +97,6 @@ const PARENT_SERVICES = [
     route: '/student-module/services',
     image: require('../../assets/dashboard/services.webp'),
   },
-  {
-    key: 'announcements',
-    label: 'Notices',
-    route: '/(tabs)/announcements',
-    image: require('../../assets/dashboard/documents.webp'),
-  },
 ];
 
 export const ParentDashboardView: React.FC = () => {
@@ -124,6 +119,9 @@ export const ParentDashboardView: React.FC = () => {
   const [showIdCardModal, setShowIdCardModal] = useState(false);
   const [wardAnnouncements, setWardAnnouncements] = useState<Announcement[]>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
+  const [hasTransportPass, setHasTransportPass] = useState(false);
+  const [hasHostelAccount, setHasHostelAccount] = useState(false);
+  const [layoutSettings, setLayoutSettings] = useState<Record<string, boolean>>({});
 
   // Dynamic greeting: Good Morning, Good Afternoon, or Good Evening
   const greetingText = useMemo(() => {
@@ -133,17 +131,42 @@ export const ParentDashboardView: React.FC = () => {
     return 'Good Evening';
   }, []);
 
+  const visibleServices = useMemo(() => {
+    const isEnabled = (key: string) => layoutSettings[key] !== false;
+    return PARENT_SERVICES.filter((action) => {
+      if (action.key === 'transport') {
+        return isEnabled('transport') && hasTransportPass;
+      }
+      if (action.key === 'hostel') {
+        return isEnabled('hostel') && hasHostelAccount;
+      }
+      return isEnabled(action.key);
+    });
+  }, [layoutSettings, hasTransportPass, hasHostelAccount]);
+
   const loadAllData = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
 
     try {
-      const [summaryRes, profileRes, feeRes, childrenRes, annRes] = await Promise.allSettled([
+      const [
+        summaryRes,
+        profileRes,
+        feeRes,
+        childrenRes,
+        annRes,
+        layoutRes,
+        transportRes,
+        hostelRes,
+      ] = await Promise.allSettled([
         parentService.getDashboardSummary(),
         parentService.getProfile(),
         parentService.getFees(),
         parentService.getChildren(),
         announcementService.getStudentAnnouncements(),
+        studentService.getLayoutSettings(),
+        studentService.getTransportDetails(),
+        studentService.getHostelDetails(),
       ]);
 
       if (summaryRes.status === 'fulfilled' && summaryRes.value) {
@@ -163,6 +186,15 @@ export const ParentDashboardView: React.FC = () => {
       if (annRes.status === 'fulfilled' && Array.isArray(annRes.value)) {
         setWardAnnouncements(annRes.value);
       }
+      if (layoutRes.status === 'fulfilled' && layoutRes.value) {
+        setLayoutSettings(layoutRes.value);
+      }
+      setHasTransportPass(
+        transportRes.status === 'fulfilled' && Boolean(transportRes.value?.hasActivePass)
+      );
+      setHasHostelAccount(
+        hostelRes.status === 'fulfilled' && Boolean(hostelRes.value?.hasHostelAccount)
+      );
 
       // Proactively check for new push alerts & notifications for the active ward
       notificationService.checkForNewAlerts().catch(() => {});
@@ -192,6 +224,8 @@ export const ParentDashboardView: React.FC = () => {
       setSwitchingChildId(childId);
       const success = await switchChild(childId);
       if (success) {
+        setHasTransportPass(false);
+        setHasHostelAccount(false);
         await loadAllData();
       } else {
         SweetAlert.warning('Switch Ward', 'Could not switch active ward. Please try again.');
@@ -448,7 +482,7 @@ export const ParentDashboardView: React.FC = () => {
         </View>
 
         <View style={styles.servicesGrid}>
-          {PARENT_SERVICES.map((action) => (
+          {visibleServices.map((action) => (
             <TouchableOpacity
               key={action.key}
               style={styles.serviceTile}

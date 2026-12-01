@@ -121,10 +121,12 @@ const SafeAnnouncementImage: React.FC<{
 
 export default function AnnouncementsScreen() {
   const insets = useSafeAreaInsets();
-  const { userType } = useAuth();
+  const { user, userType } = useAuth();
+  const activeUserKey = `${userType || ''}:${(user as any)?.studentId || (user as any)?.id || ''}`;
   const isStaff = userType === 'staff' || userType === 'admin';
   const params = useLocalSearchParams<{ tab?: string; id?: string; type?: string; _t?: string }>();
   const openedParamRef = useRef<string | null>(null);
+  const lastParamNavRef = useRef<string>(`${params.tab || ''}:${params._t || ''}`);
   const scrollRef = useRef<ScrollView>(null);
 
   // Active Tab: 'announcements' | 'events' | 'polls'
@@ -182,6 +184,7 @@ export default function AnnouncementsScreen() {
 
   const eventsRef = useRef<any[]>([]);
   eventsRef.current = events;
+  const eventsOffsetRef = useRef<number>(0);
 
   const [selectedPollOptions, setSelectedPollOptions] = useState<{ [pollId: string | number]: number }>({});
   const [votingPollId, setVotingPollId] = useState<number | string | null>(null);
@@ -206,14 +209,15 @@ export default function AnnouncementsScreen() {
     });
   };
 
-  // Reset tab cache if userType changes
+  // Reset tab cache if active user or ward changes
   useEffect(() => {
     hasLoadedRef.current = {
       announcements: false,
       events: false,
       polls: false,
     };
-  }, [userType]);
+    eventsOffsetRef.current = 0;
+  }, [activeUserKey]);
 
   // Fetch data specifically for a requested tab on-demand
   const fetchTabData = useCallback(
@@ -236,6 +240,7 @@ export default function AnnouncementsScreen() {
             (res.data || []).filter((item: any) => !isExamRelated(item))
           );
           setEvents(filteredEvents);
+          eventsOffsetRef.current = res.nextOffset;
           setHasMoreMap((prev) => ({ ...prev, events: res.hasMore }));
         } else if (tab === 'polls') {
           const pollsData = isStaff
@@ -247,7 +252,10 @@ export default function AnnouncementsScreen() {
       } catch (e: any) {
         console.warn(`[ANNOUNCEMENTS] Failed to load ${tab}:`, e);
         if (tab === 'announcements') setAnnouncements([]);
-        if (tab === 'events') setEvents([]);
+        if (tab === 'events') {
+          setEvents([]);
+          eventsOffsetRef.current = 0;
+        }
         if (tab === 'polls') setPolls([]);
       } finally {
         setLoadingMap((prev) => ({ ...prev, [tab]: false }));
@@ -276,12 +284,16 @@ export default function AnnouncementsScreen() {
   );
 
   useEffect(() => {
+    const paramNavKey = `${params.tab || ''}:${params._t || ''}`;
+    if (paramNavKey === lastParamNavRef.current) return;
+    lastParamNavRef.current = paramNavKey;
+
     const targetTab =
       params.tab === 'polls' ? 'polls' : params.tab === 'events' ? 'events' : params.tab === 'announcements' ? 'announcements' : null;
-    if (targetTab && targetTab !== activeTab) {
+    if (targetTab) {
       handleTabChange(targetTab);
     }
-  }, [params.tab, activeTab, handleTabChange]);
+  }, [params.tab, params._t, handleTabChange]);
 
   // Automatically open detail modal when params.id is provided
   useEffect(() => {
@@ -350,8 +362,7 @@ export default function AnnouncementsScreen() {
         });
         setHasMoreMap((prev) => ({ ...prev, announcements: res.hasMore }));
       } else if (tab === 'events') {
-        const currentLength = eventsRef.current.length;
-        const res = await studentService.getEventsPaginated({ limit: PAGE_SIZE, offset: currentLength });
+        const res = await studentService.getEventsPaginated({ limit: PAGE_SIZE, offset: eventsOffsetRef.current });
         const filteredNew = sortEventsNewestFirst(
           (res.data || []).filter((item: any) => !isExamRelated(item))
         );
@@ -360,6 +371,7 @@ export default function AnnouncementsScreen() {
           const uniqueNew = filteredNew.filter((e) => !existingIds.has(e.id));
           return [...prev, ...uniqueNew];
         });
+        eventsOffsetRef.current = res.nextOffset;
         setHasMoreMap((prev) => ({ ...prev, events: res.hasMore }));
       }
     } catch (e: any) {

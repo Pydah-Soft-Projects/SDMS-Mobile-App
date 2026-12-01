@@ -84,13 +84,42 @@ export interface AttendanceTotals {
   absent: number;
   workingDays: number;
   holidays?: number;
+  pending?: number;
+  unmarked?: number;
 }
 
 export interface AttendanceSeriesItem {
   date: string;
-  status: 'Present' | 'Absent' | 'Holiday' | 'Weekend';
+  status: 'Present' | 'Absent' | 'Holiday' | 'Weekend' | 'Pending' | 'present' | 'absent' | 'holiday' | 'pending' | 'unmarked';
   isHoliday?: boolean;
   holidayReason?: string;
+  holiday?: { title?: string; localName?: string; name?: string } | null;
+}
+
+export interface PeriodHourItem {
+  id: string | number;
+  periodNumber: number;
+  slotLabel?: string;
+  subjectCode?: string;
+  subjectName?: string;
+  facultyName?: string | null;
+  startTime?: string | null;
+  endTime?: string | null;
+  roomLabel?: string | null;
+  status: 'present' | 'absent' | 'pending';
+  remarks?: string | null;
+}
+
+export interface PeriodDayRecord {
+  date: string;
+  dayStatus: 'present' | 'absent' | 'pending' | 'holiday';
+  totalHours: number;
+  presentCount: number;
+  absentCount: number;
+  pendingCount: number;
+  isHoliday?: boolean;
+  holidayReason?: string | null;
+  hours: PeriodHourItem[];
 }
 
 export interface StudentAttendanceData {
@@ -126,6 +155,13 @@ export interface StudentAttendanceData {
       sessions?: any[];
     }>;
     totals?: any;
+  };
+  periodWise?: {
+    requiredHoursForPresent?: number;
+    records?: PeriodDayRecord[];
+    weekly?: { startDate?: string; endDate?: string; totals: AttendanceTotals };
+    monthly?: { startDate?: string; endDate?: string; totals: AttendanceTotals };
+    semester?: { startDate?: string; endDate?: string; totals: AttendanceTotals };
   };
 }
 

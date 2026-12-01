@@ -1,27 +1,42 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ArrowLeft, KeyRound } from 'lucide-react-native';
 import CustomInput from '../../src/components/CustomInput';
 import CustomButton from '../../src/components/CustomButton';
+import AuthLanguageSelector from '../../src/components/AuthLanguageSelector';
 import authService from '../../src/services/authService';
 import SweetAlert from '../../src/components/SweetAlert';
+import { useLoginLanguage } from '../../src/utils/loginLanguage';
+
+type ResetSuccessState = { rawMessage?: string; phoneUsed?: string } | null;
 
 export default function ForgotPasswordScreen() {
   const router = useRouter();
+  const { language, setLanguage, t } = useLoginLanguage();
   const [phoneNumber, setPhoneNumber] = useState('');
   const [loading, setLoading] = useState(false);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<ResetSuccessState>(null);
   const [resetAccounts, setResetAccounts] = useState<string[]>([]);
 
   const handleSubmit = async () => {
     const cleaned = phoneNumber.trim();
     if (!cleaned) {
-      SweetAlert.warning('Phone Required', 'Please enter your registered phone number.');
+      SweetAlert.show({
+        title: t.alertPhoneRequiredTitle,
+        message: t.alertPhoneRequiredMsg,
+        icon: 'warning',
+        confirmText: t.alertUnderstoodBtn,
+      });
       return;
     }
     if (!/^\d{10}$/.test(cleaned)) {
-      SweetAlert.warning('Invalid Phone', 'Please enter a valid 10-digit phone number.');
+      SweetAlert.show({
+        title: t.alertInvalidPhoneTitle,
+        message: t.alertInvalidPhoneMsg,
+        icon: 'warning',
+        confirmText: t.alertUnderstoodBtn,
+      });
       return;
     }
 
@@ -29,51 +44,63 @@ export default function ForgotPasswordScreen() {
     try {
       const res = await authService.forgotPassword(cleaned);
       if (res?.success === false) {
-        SweetAlert.error('Request Failed', res.message || 'Could not reset password.');
+        SweetAlert.show({
+          title: t.alertRequestFailedTitle,
+          message: res.message || t.alertCouldNotResetMsg,
+          icon: 'error',
+          confirmText: t.alertOkBtn,
+          isDestructive: true,
+        });
         return;
       }
       const accounts = Array.isArray(res?.data)
         ? res.data.filter((item: any) => item?.admission_number).map((item: any) => item.admission_number)
         : [];
       setResetAccounts(accounts);
-      setSuccessMessage(
-        res?.message || `New password has been sent to ${cleaned}.`
-      );
+      setSuccessMessage(res?.message ? { rawMessage: res.message } : { phoneUsed: cleaned });
     } catch (err: any) {
-      SweetAlert.error(
-        'Request Failed',
-        err.response?.data?.message || 'Could not process request. Please contact the administrator.'
-      );
+      SweetAlert.show({
+        title: t.alertRequestFailedTitle,
+        message: err.response?.data?.message || t.alertCouldNotProcessMsg,
+        icon: 'error',
+        confirmText: t.alertOkBtn,
+        isDestructive: true,
+      });
     } finally {
       setLoading(false);
     }
   };
 
+  const displaySuccessMessage = successMessage
+    ? successMessage.rawMessage || `${t.resetSentDefaultPrefix} ${successMessage.phoneUsed}.`
+    : null;
+
   return (
     <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-      <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-        <ArrowLeft size={24} color="#1E3A8A" />
-      </TouchableOpacity>
+      <View style={styles.topBar}>
+        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+          <ArrowLeft size={24} color="#1E3A8A" />
+        </TouchableOpacity>
+        <AuthLanguageSelector language={language} onSelectLanguage={setLanguage} />
+      </View>
 
       <View style={styles.header}>
         <View style={styles.iconCircle}>
           <KeyRound size={32} color="#1E3A8A" />
         </View>
-        <Text style={styles.title}>Forgot Password</Text>
-        <Text style={styles.subtitle}>
-          Enter your registered phone number to reset your password.
-        </Text>
+        <Text style={styles.title}>{t.forgotTitle}</Text>
+        <Text style={styles.subtitle}>{t.forgotSubtitle}</Text>
       </View>
 
-      {successMessage ? (
+      {displaySuccessMessage ? (
         <View style={styles.successBox}>
-          <Text style={styles.successTitle}>Password Reset Sent</Text>
+          <Text style={styles.successTitle}>{t.resetSentTitle}</Text>
           <Text style={styles.successText}>
-            {successMessage}
-            {resetAccounts.length > 0 ? `\nRoll / Admission No: ${resetAccounts.join(', ')}` : ''}
+            {displaySuccessMessage}
+            {resetAccounts.length > 0 ? `\n${t.rollAdmissionNoPrefix} ${resetAccounts.join(', ')}` : ''}
           </Text>
           <CustomButton
-            title="Return to Login"
+            title={t.returnToLoginBtn}
             onPress={() => router.replace('/(auth)/login')}
             style={{ marginTop: 20 }}
           />
@@ -81,8 +108,8 @@ export default function ForgotPasswordScreen() {
       ) : (
         <View>
           <CustomInput
-            label="Phone Number"
-            placeholder="e.g. 9876543210"
+            label={t.phoneLabel}
+            placeholder={t.phonePlaceholder}
             value={phoneNumber}
             onChangeText={setPhoneNumber}
             keyboardType="phone-pad"
@@ -90,7 +117,7 @@ export default function ForgotPasswordScreen() {
           />
 
           <CustomButton
-            title="Send New Password"
+            title={t.sendNewPasswordBtn}
             onPress={handleSubmit}
             isLoading={loading}
             style={{ marginTop: 12 }}
@@ -109,9 +136,14 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
     backgroundColor: '#FFFFFF',
   },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 20,
+  },
   backBtn: {
     padding: 8,
-    marginBottom: 20,
     alignSelf: 'flex-start',
   },
   header: {

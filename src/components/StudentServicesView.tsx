@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
   Alert,
   ScrollView,
+  Image,
 } from 'react-native';
 import {
   Sparkles,
@@ -169,22 +170,21 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
 
   // Metric counts matching the UI cards in the screenshot
   const availableCount = availableServices.length;
-  const myRequestsCount = allRequests.length > 0 ? allRequests.length : 1;
+  const myRequestsCount = allRequests.length;
   const pendingPaymentCount = allRequests.filter(
     (r) =>
       (r.payment_status || '').toLowerCase() === 'pending' ||
       (r.status || '').toLowerCase() === 'pending_payment'
   ).length;
-  const readyToCollectCount =
-    allRequests.filter((r) => {
-      const st = (r.status || '').toLowerCase();
-      return (
-        st === 'ready' ||
-        st === 'approved' ||
-        st === 'ready_at_office' ||
-        st === 'ready to collect'
-      );
-    }).length || (allRequests.length > 0 ? 1 : 0);
+  const readyToCollectCount = allRequests.filter((r) => {
+    const st = (r.status || '').toLowerCase();
+    return (
+      st === 'ready' ||
+      st === 'approved' ||
+      st === 'ready_at_office' ||
+      st === 'ready to collect'
+    );
+  }).length;
   const completedCount = allRequests.filter((r) => {
     const st = (r.status || '').toLowerCase();
     return st === 'completed' || st === 'delivered' || st === 'issued';
@@ -265,79 +265,75 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
 
   return (
     <View style={styles.container}>
-      {/* Top Header Row with Title and Segmented Tabs */}
-      <View style={styles.headerBlock}>
-        <View style={styles.titleRow}>
-          <Text style={styles.headerTitle}>Campus Services</Text>
-
-          {/* Segmented Controls / Tabs */}
-          <View style={styles.tabsContainer}>
-            <TouchableOpacity
-              style={[
-                styles.tabButton,
-                activeTab === 'catalogs' ? styles.tabButtonActive : styles.tabButtonInactive,
-              ]}
-              onPress={() => setActiveTab('catalogs')}
-              activeOpacity={0.8}
-            >
-              <Text
-                style={[
-                  styles.tabButtonText,
-                  activeTab === 'catalogs'
-                    ? styles.tabButtonTextActive
-                    : styles.tabButtonTextInactive,
-                ]}
-              >
-                Service Catalogs
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[
-                styles.tabButton,
-                activeTab === 'requests' ? styles.tabButtonActive : styles.tabButtonInactive,
-              ]}
-              onPress={() => setActiveTab('requests')}
-              activeOpacity={0.8}
-            >
-              <Text
-                style={[
-                  styles.tabButtonText,
-                  activeTab === 'requests'
-                    ? styles.tabButtonTextActive
-                    : styles.tabButtonTextInactive,
-                ]}
-              >
-                Active Requests
-              </Text>
-              <View
-                style={[
-                  styles.tabBadge,
-                  activeTab === 'requests' ? styles.tabBadgeActive : styles.tabBadgeInactive,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.tabBadgeText,
-                    activeTab === 'requests'
-                      ? styles.tabBadgeTextActive
-                      : styles.tabBadgeTextInactive,
-                  ]}
-                >
-                  {myRequestsCount}
-                </Text>
-              </View>
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* Subtitle with Blue Dot */}
-        <View style={styles.subtitleRow}>
-          <Text style={styles.dotIndicator}>●</Text>
-          <Text style={styles.headerSubtitle}>
-            Request official certificates, applications & track status in real-time
+      {/* Top Hero Image Card */}
+      <View style={styles.heroCard}>
+        <Image
+          source={require('../../assets/services-banner.webp')}
+          style={styles.heroBgImage}
+          resizeMode="cover"
+        />
+        <View style={styles.heroContentOverlay}>
+          <Text style={styles.heroTitle}>Campus Services</Text>
+          <Text style={styles.heroSubtitle}>
+            Certificates, Bonafides{'\n'}&amp; Request Tracking
           </Text>
         </View>
+      </View>
+
+      {/* Segmented Controls / Tabs */}
+      <View style={styles.tabsContainer}>
+        <TouchableOpacity
+          style={[
+            styles.tabButton,
+            activeTab === 'catalogs' && styles.tabButtonActive,
+          ]}
+          onPress={() => setActiveTab('catalogs')}
+          activeOpacity={0.8}
+        >
+          <Text
+            style={[
+              styles.tabButtonText,
+              activeTab === 'catalogs' && styles.tabButtonTextActive,
+            ]}
+          >
+            Service Catalogs
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[
+            styles.tabButton,
+            activeTab === 'requests' && styles.tabButtonActive,
+          ]}
+          onPress={() => setActiveTab('requests')}
+          activeOpacity={0.8}
+        >
+          <Text
+            style={[
+              styles.tabButtonText,
+              activeTab === 'requests' && styles.tabButtonTextActive,
+            ]}
+          >
+            Active Requests
+          </Text>
+          <View
+            style={[
+              styles.tabBadge,
+              activeTab === 'requests' ? styles.tabBadgeActive : styles.tabBadgeInactive,
+            ]}
+          >
+            <Text
+              style={[
+                styles.tabBadgeText,
+                activeTab === 'requests'
+                  ? styles.tabBadgeTextActive
+                  : styles.tabBadgeTextInactive,
+              ]}
+            >
+              {myRequestsCount}
+            </Text>
+          </View>
+        </TouchableOpacity>
       </View>
 
       {/* 4 Metric Stats Cards */}
@@ -707,69 +703,107 @@ const styles = StyleSheet.create({
   container: {
     width: '100%',
   },
-  headerBlock: {
-    marginBottom: 16,
+  heroCard: {
+    borderRadius: 20,
+    overflow: 'hidden',
+    backgroundColor: '#071D49',
+    minHeight: 154,
+    marginBottom: 14,
+    position: 'relative',
+    justifyContent: 'center',
+    shadowColor: '#0047BA',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.16,
+    shadowRadius: 8,
+    elevation: 4,
   },
-  titleRow: {
+  heroBgImage: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    width: '100%',
+    height: '100%',
+  },
+  heroContentOverlay: {
+    paddingHorizontal: 18,
+    paddingVertical: 18,
+    maxWidth: '58%',
+    justifyContent: 'center',
+  },
+  heroEyebrowPill: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 12,
+    alignSelf: 'flex-start',
+    gap: 5,
+    backgroundColor: 'rgba(15, 23, 42, 0.48)',
+    borderWidth: 1,
+    borderColor: 'rgba(147, 197, 253, 0.35)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 20,
+    marginBottom: 8,
   },
-  headerTitle: {
-    fontSize: 22,
+  heroEyebrowText: {
+    fontSize: 9.5,
     fontWeight: '800',
-    color: '#0F172A',
+    color: '#DBEAFE',
+    letterSpacing: 0.7,
+  },
+  heroTitle: {
+    fontSize: 20,
+    fontWeight: '900',
+    color: '#FFFFFF',
+    lineHeight: 24,
     letterSpacing: -0.3,
+    textShadowColor: 'rgba(0, 0, 0, 0.35)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
   },
-  subtitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 6,
-    gap: 6,
-  },
-  dotIndicator: {
-    color: '#3B82F6',
-    fontSize: 10,
-  },
-  headerSubtitle: {
-    fontSize: 13,
-    color: '#64748B',
-    lineHeight: 18,
-    flex: 1,
+  heroSubtitle: {
+    fontSize: 11.5,
+    fontWeight: '500',
+    color: 'rgba(255, 255, 255, 0.88)',
+    lineHeight: 16,
+    marginTop: 5,
   },
   tabsContainer: {
     flexDirection: 'row',
-    alignItems: 'center',
     backgroundColor: '#F1F5F9',
-    padding: 3,
-    borderRadius: 24,
-    gap: 2,
+    borderRadius: 14,
+    padding: 4,
+    gap: 4,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
   },
   tabButton: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 20,
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    borderRadius: 10,
     gap: 6,
   },
   tabButtonActive: {
-    backgroundColor: '#1E3A8A',
-  },
-  tabButtonInactive: {
-    backgroundColor: 'transparent',
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 2,
+    elevation: 2,
   },
   tabButtonText: {
     fontSize: 12.5,
-    fontWeight: '700',
+    fontWeight: '600',
+    color: '#64748B',
   },
   tabButtonTextActive: {
-    color: '#FFFFFF',
-  },
-  tabButtonTextInactive: {
-    color: '#475569',
+    color: '#0047BA',
+    fontWeight: '800',
   },
   tabBadge: {
     paddingHorizontal: 6,
@@ -777,40 +811,34 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   tabBadgeActive: {
-    backgroundColor: 'rgba(255, 255, 255, 0.25)',
+    backgroundColor: '#DBEAFE',
   },
   tabBadgeInactive: {
     backgroundColor: '#E2E8F0',
   },
   tabBadgeText: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '800',
   },
   tabBadgeTextActive: {
-    color: '#FFFFFF',
+    color: '#0047BA',
   },
   tabBadgeTextInactive: {
-    color: '#475569',
+    color: '#64748B',
   },
   statsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 10,
-    marginBottom: 16,
+    marginBottom: 14,
   },
   statCard: {
-    flex: 1,
-    minWidth: '47%',
+    width: '48.4%',
     backgroundColor: '#FFFFFF',
-    borderRadius: 14,
+    borderRadius: 16,
     padding: 14,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.03,
-    shadowRadius: 3,
-    elevation: 1,
   },
   statCardTop: {
     flexDirection: 'row',
@@ -888,7 +916,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 12,
-    backgroundColor: '#EEF2F6',
+    backgroundColor: '#EFF6FF',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -921,8 +949,8 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   requestButton: {
-    backgroundColor: '#1E3A8A',
-    borderRadius: 10,
+    backgroundColor: '#0047BA',
+    borderRadius: 12,
     paddingVertical: 12,
     flexDirection: 'row',
     alignItems: 'center',

@@ -916,50 +916,34 @@ export default function StudentHostelView({
                     </View>
 
                     <View style={styles.attendanceStatusRow}>
-                      <View style={styles.attendanceStatusChip}>
-                        <Text style={styles.attendanceChipLabel}>Morning:</Text>
-                        {att.morning ? (
-                          <View style={styles.presentPill}>
-                            <CheckCircle2 size={12} color="#16A34A" />
-                            <Text style={styles.presentText}>Present</Text>
+                      {[
+                        { key: 'morning', label: 'Morning', present: Boolean(att.morning) },
+                        { key: 'evening', label: 'Evening', present: Boolean(att.evening) },
+                        { key: 'night', label: 'Night', present: Boolean(att.night) },
+                      ].map((session) => (
+                        <View
+                          key={session.key}
+                          style={[
+                            styles.attendanceSessionTile,
+                            session.present ? styles.attendanceSessionPresent : styles.attendanceSessionAbsent,
+                          ]}
+                        >
+                          <Text style={styles.attendanceChipLabel}>{session.label}</Text>
+                          <View style={styles.attendanceSessionStatusRow}>
+                            {session.present ? (
+                              <>
+                                <CheckCircle2 size={13} color="#16A34A" />
+                                <Text style={styles.presentText}>Present</Text>
+                              </>
+                            ) : (
+                              <>
+                                <XCircle size={13} color="#94A3B8" />
+                                <Text style={styles.absentText}>Absent</Text>
+                              </>
+                            )}
                           </View>
-                        ) : (
-                          <View style={styles.absentPill}>
-                            <XCircle size={12} color="#94A3B8" />
-                            <Text style={styles.absentText}>Absent</Text>
-                          </View>
-                        )}
-                      </View>
-
-                      <View style={styles.attendanceStatusChip}>
-                        <Text style={styles.attendanceChipLabel}>Evening:</Text>
-                        {att.evening ? (
-                          <View style={styles.presentPill}>
-                            <CheckCircle2 size={12} color="#16A34A" />
-                            <Text style={styles.presentText}>Present</Text>
-                          </View>
-                        ) : (
-                          <View style={styles.absentPill}>
-                            <XCircle size={12} color="#94A3B8" />
-                            <Text style={styles.absentText}>Absent</Text>
-                          </View>
-                        )}
-                      </View>
-
-                      <View style={styles.attendanceStatusChip}>
-                        <Text style={styles.attendanceChipLabel}>Night:</Text>
-                        {att.night ? (
-                          <View style={styles.presentPill}>
-                            <CheckCircle2 size={12} color="#16A34A" />
-                            <Text style={styles.presentText}>Present</Text>
-                          </View>
-                        ) : (
-                          <View style={styles.absentPill}>
-                            <XCircle size={12} color="#94A3B8" />
-                            <Text style={styles.absentText}>Absent</Text>
-                          </View>
-                        )}
-                      </View>
+                        </View>
+                      ))}
                     </View>
                   </View>
                 ))}
@@ -2345,44 +2329,46 @@ const styles = StyleSheet.create({
   },
   attendanceStatusRow: {
     flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 8,
+  },
+  attendanceSessionTile: {
+    flex: 1,
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 6,
+    borderRadius: 10,
+    borderWidth: 1,
     gap: 4,
   },
-  attendanceStatusChip: {
+  attendanceSessionPresent: {
+    backgroundColor: '#F0FDF4',
+    borderColor: '#BBF7D0',
+  },
+  attendanceSessionAbsent: {
+    backgroundColor: '#FFFFFF',
+    borderColor: '#E2E8F0',
+  },
+  attendanceSessionStatusRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
   },
   attendanceChipLabel: {
-    fontSize: 10.5,
+    fontSize: 10,
+    fontWeight: '700',
     color: '#64748B',
-  },
-  presentPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    backgroundColor: '#DCFCE7',
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-    borderRadius: 4,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
   },
   presentText: {
-    fontSize: 10,
+    fontSize: 11.5,
     fontWeight: '700',
     color: '#15803D',
   },
-  absentPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    backgroundColor: '#F1F5F9',
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-    borderRadius: 4,
-  },
   absentText: {
-    fontSize: 10,
+    fontSize: 11.5,
     fontWeight: '600',
     color: '#94A3B8',
   },

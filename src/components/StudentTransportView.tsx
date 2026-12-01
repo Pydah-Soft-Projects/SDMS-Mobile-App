@@ -13,6 +13,7 @@ import {
   Dimensions,
   useWindowDimensions,
   ScrollView,
+  Image,
 } from 'react-native';
 import { WebView } from 'react-native-webview';
 import {
@@ -769,46 +770,112 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
     activePass.busDetails?.busNumber ||
     'Assigned Bus';
 
+  const routeDisplayName =
+    activePass.routeName ||
+    activePass.routeDetails?.routeName ||
+    (activePass.routeId ? `Route ${activePass.routeId}` : 'Assigned Route');
+  const stopDisplayName = activePass.stopName || studentStage?.stageName || 'Designated Stop';
+  const originDisplayName =
+    activePass.routeDetails?.startPoint || allRouteStages[0]?.stageName || 'Route Origin';
+  const destinationDisplayName =
+    activePass.routeDetails?.destination?.name || 'Pydah College Campus';
+
   return (
     <View style={styles.container}>
-      {/* ── 1. UNIFIED TRANSIT PASS BANNER WITH PASS DETAILS AT TOP ── */}
+      {/* ── 0. TOP HERO IMAGE CARD ── */}
+      <View style={styles.heroCard}>
+        <Image
+          source={require('../../assets/transport-banner.webp')}
+          style={styles.heroBgImage}
+          resizeMode="cover"
+        />
+        <View style={styles.heroContentOverlay}>
+          <View style={styles.heroEyebrowPill}>
+            <Bus size={12} color="#93C5FD" />
+            <Text style={styles.heroEyebrowText}>
+              {activePass.routeId ? ` • ROUTE ${activePass.routeId}` : ''}
+            </Text>
+          </View>
+          <Text style={styles.heroTitle}>
+            {routeDisplayName}
+          </Text>
+          <Text style={styles.heroSubtitle}>
+            {busPlateNumber} • {stopDisplayName}
+          </Text>
+        </View>
+      </View>
+
+      {/* ── 1. MINIMAL TRANSIT PASS CARD ── */}
       <View style={styles.passCard}>
-        {/* Pass Header Row */}
         <View style={styles.passHeaderRow}>
           <View style={styles.passBadgeGroup}>
-            <Text style={styles.passTitle}>Transport Pass</Text>
+            {activePass.routeId ? (
+              <View style={styles.routeIdBadge}>
+                <Text style={styles.routeIdText}>{activePass.routeId}</Text>
+              </View>
+            ) : null}
+            <Text style={styles.passTitle} numberOfLines={1}>
+              Transport Pass
+            </Text>
             <View style={styles.activePill}>
               <View style={styles.activePillDot} />
               <Text style={styles.activePillText}>ACTIVE</Text>
             </View>
           </View>
 
-          {/* Live GPS Telemetry Indicator (10-second timer & manual refresh) */}
           <TouchableOpacity
             style={styles.gpsSignalBadge}
             onPress={fetchLiveGps}
             activeOpacity={0.7}
           >
-            <Radio size={12} color="#059669" />
-            <Text style={styles.gpsSignalText}>Live GPS</Text>
-            <Text style={styles.gpsPingDot}>•</Text>
-            <Text style={styles.gpsPingTime}>{lastPingTime}</Text>
-            {isRefreshingGps && <ActivityIndicator size="small" color="#059669" style={{ marginLeft: 3 }} />}
+            <Radio size={11} color="#059669" />
+            <Text style={styles.gpsPingTime} numberOfLines={1}>
+              {lastPingTime}
+            </Text>
+            {isRefreshingGps && <ActivityIndicator size="small" color="#059669" style={{ marginLeft: 2 }} />}
           </TouchableOpacity>
         </View>
 
-        {/* Route Ribbon */}
-        <View style={styles.routeRibbon}>
-          <View style={styles.routeRibbonLeft}>
-            {activePass.routeId ? (
-              <View style={styles.routeIdBadge}>
-                <Text style={styles.routeIdText}>{activePass.routeId}</Text>
-              </View>
-            ) : null}
-            <Text style={styles.routeNameText} numberOfLines={1}>
-              {activePass.routeName ||
-                activePass.routeDetails?.routeName ||
-                (activePass.routeId ? `Route ${activePass.routeId}` : 'Assigned Route')}
+        {/* Minimal 3-Column Pass Metrics */}
+        <View style={styles.passDetailsTopRow}>
+          <View style={styles.passDetailTopItem}>
+            <Text style={styles.passDetailTopLabel} numberOfLines={1}>
+              PASS NO.
+            </Text>
+            <Text style={styles.passDetailTopVal} numberOfLines={1} adjustsFontSizeToFit>
+              {activePass.applicationNumber || activePass.requestId || `#${activePass.passNumber || 'PASS-01'}`}
+            </Text>
+          </View>
+          <View style={styles.passDetailTopDivider} />
+          <View style={styles.passDetailTopItem}>
+            <Text style={styles.passDetailTopLabel} numberOfLines={1} adjustsFontSizeToFit>
+              ACADEMIC YEAR
+            </Text>
+            <Text style={styles.passDetailTopVal} numberOfLines={1} adjustsFontSizeToFit>
+              {activePass.academicYear || '2024-2025'}
+            </Text>
+          </View>
+          <View style={styles.passDetailTopDivider} />
+          <View style={styles.passDetailTopItem}>
+            <Text style={styles.passDetailTopLabel} numberOfLines={1}>
+              ANNUAL FARE
+            </Text>
+            <Text style={styles.passDetailTopVal} numberOfLines={1} adjustsFontSizeToFit>
+              {activePass.fare ? `₹${Number(activePass.fare).toLocaleString()}` : 'Allocated'}
+            </Text>
+          </View>
+        </View>
+
+        {/* Minimal Corridor + Stops Row */}
+        <View style={styles.corridorRow}>
+          <View style={styles.corridorPathWrap}>
+            <View style={styles.corridorOriginDot} />
+            <Text style={styles.corridorPoint} numberOfLines={1}>
+              {originDisplayName}
+            </Text>
+            <ChevronRight size={13} color="#94A3B8" />
+            <Text style={styles.corridorPoint} numberOfLines={1}>
+              {destinationDisplayName}
             </Text>
           </View>
 
@@ -817,75 +884,40 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
             onPress={() => setShowFullRouteModal(true)}
             activeOpacity={0.8}
           >
-            <Navigation size={12} color="#2563EB" />
-            <Text style={styles.schedulePillText}>
-              {allRouteStages.length > 0 ? `${allRouteStages.length} Stops` : 'Schedule'}
+            <Navigation size={11} color="#0047BA" />
+            <Text style={styles.schedulePillText} numberOfLines={1}>
+              {allRouteStages.length > 0 ? `${allRouteStages.length} Stops` : 'Route'}
             </Text>
           </TouchableOpacity>
         </View>
-
-        {/* Pass Details Highlights (Application #, Academic Year, Annual Fare) - AT TOP */}
-        <View style={styles.passDetailsTopRow}>
-          <View style={styles.passDetailTopItem}>
-            <Text style={styles.passDetailTopLabel}>Pass / App #</Text>
-            <Text style={styles.passDetailTopVal} numberOfLines={1} adjustsFontSizeToFit>
-              {activePass.applicationNumber || activePass.requestId || `#${activePass.passNumber || 'PASS-01'}`}
-            </Text>
-          </View>
-          <View style={styles.passDetailTopDivider} />
-          <View style={styles.passDetailTopItem}>
-            <Text style={styles.passDetailTopLabel}>Academic Year</Text>
-            <Text style={styles.passDetailTopVal} numberOfLines={1} adjustsFontSizeToFit>
-              {activePass.academicYear || '2024-2025'}
-            </Text>
-          </View>
-          <View style={styles.passDetailTopDivider} />
-          <View style={styles.passDetailTopItem}>
-            <Text style={styles.passDetailTopLabel}>Annual Fare</Text>
-            <Text style={styles.passDetailTopVal} numberOfLines={1} adjustsFontSizeToFit>
-              {activePass.fare ? `₹${Number(activePass.fare).toLocaleString()}` : 'Allocated'}
-            </Text>
-          </View>
-        </View>
-
-        {/* Start to Destination Subtitle */}
-        <View style={styles.corridorRow}>
-          <Text style={styles.corridorPoint} numberOfLines={1}>
-            🚩 {activePass.routeDetails?.startPoint || allRouteStages[0]?.stageName || 'Route Origin'}
-          </Text>
-          <ChevronRight size={13} color="#94A3B8" />
-          <Text style={styles.corridorPoint} numberOfLines={1}>
-            🏁 {activePass.routeDetails?.destination?.name || 'Pydah College Campus'}
-          </Text>
-        </View>
       </View>
 
-      {/* ── 2. BOARDING POINT & ASSIGNED BUS (Placed right after Transport Pass) ── */}
+      {/* ── 2. MINIMAL TWO-COLUMN INFO ROW (BOARDING STOP & ASSIGNED BUS) ── */}
       <View style={[styles.statGrid, isCompactScreen && styles.statGridCompact]}>
-        {/* Boarding Stop Card */}
-        <View style={styles.statCardGreen}>
+        <View style={styles.statCardMinimal}>
           <View style={styles.statCardHeader}>
-            <Text style={styles.statCardLabelGreen}>BOARDING STOP</Text>
-            <MapPin size={14} color="#059669" />
+            <View style={[styles.statIconCircle, { backgroundColor: '#ECFDF5' }]}>
+              <MapPin size={14} color="#059669" />
+            </View>
+            <Text style={styles.statCardLabel}>BOARDING STOP</Text>
           </View>
-          <Text style={styles.statCardTitleGreen} numberOfLines={1}>
-            {activePass.stopName || studentStage?.stageName || 'Designated Stop'}
+          <Text style={styles.statCardTitle} numberOfLines={1}>
+            {stopDisplayName}
           </Text>
-          <View style={styles.statCardFooter}>
-            <Text style={styles.statCardSubGreen} numberOfLines={1}>
-              {studentStageIndex ? `Stage #${studentStageIndex}` : 'Your Stop'}
-              {distanceBusToStop ? ` • ~${distanceBusToStop} km away` : ''}
-            </Text>
-          </View>
+          <Text style={styles.statCardSub} numberOfLines={1}>
+            {studentStageIndex ? `Stage #${studentStageIndex}` : 'Your Stop'}
+            {distanceBusToStop ? ` • ~${distanceBusToStop} km away` : ''}
+          </Text>
         </View>
 
-        {/* Assigned Bus Card */}
-        <View style={styles.statCardBlue}>
+        <View style={styles.statCardMinimal}>
           <View style={styles.statCardHeader}>
-            <Text style={styles.statCardLabelBlue}>ASSIGNED BUS</Text>
-            <Bus size={14} color="#2563EB" />
+            <View style={[styles.statIconCircle, { backgroundColor: '#EFF6FF' }]}>
+              <Bus size={14} color="#0047BA" />
+            </View>
+            <Text style={styles.statCardLabel}>ASSIGNED BUS</Text>
           </View>
-          <Text style={styles.statCardTitleBlue} numberOfLines={1}>
+          <Text style={styles.statCardTitle} numberOfLines={1}>
             {busPlateNumber}
           </Text>
           <View style={styles.statCardFooter}>
@@ -902,14 +934,14 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
                 ]}
                 numberOfLines={1}
               >
-                {isMoving ? `Moving (${liveSpeed}k)` : 'Parked'}
+                {isMoving ? `Moving (${liveSpeed} km/h)` : 'Parked'}
               </Text>
             </View>
           </View>
         </View>
       </View>
 
-      {/* ── 3. LIVE BUS MOVEMENT & REAL-TIME TIMINGS BAR ── */}
+      {/* ── 3. MINIMAL LIVE TELEMETRY & ETA BAR ── */}
       <View
         style={[
           styles.movementBar,
@@ -917,7 +949,6 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
         ]}
       >
         <View style={styles.movementLeft}>
-          {/* Circular Speedometer */}
           <View
             style={[
               styles.speedCircle,
@@ -930,7 +961,6 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
             <Text style={styles.speedUnit}>KM/H</Text>
           </View>
 
-          {/* Movement Details */}
           <View style={styles.movementCol}>
             <View style={styles.motionStatusRow}>
               <View
@@ -955,18 +985,17 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
             </View>
             <Text style={styles.movementSub} numberOfLines={1}>
               {isMoving
-                ? `Heading to ${activePass.stopName || studentStage?.stageName || 'Stop'}`
+                ? `Heading to ${stopDisplayName}`
                 : `Parked • Engine ${ignitionActive ? 'ON' : 'OFF'}`}
             </Text>
           </View>
         </View>
 
-        {/* Live ETA Countdown */}
         <View style={styles.etaCol}>
           {etaToStop ? (
             <>
               <Text style={[styles.etaClock, isMoving ? styles.etaClockMoving : styles.etaClockIdle]}>
-                ETA: {isMoving ? `~${etaToStop.etaClock}` : '—'}
+                {isMoving ? `ETA ~${etaToStop.etaClock}` : 'ETA —'}
               </Text>
               <Text style={styles.etaDuration} numberOfLines={1}>
                 {isMoving
@@ -1478,32 +1507,100 @@ const styles = StyleSheet.create({
     color: '#059669',
   },
 
-  /* ── 1. Pass Overview Card (With Details at Top) ─────────────────── */
+  /* ── 0. Top Hero Image Card ──────────────────────────────────────── */
+  heroCard: {
+    borderRadius: 20,
+    overflow: 'hidden',
+    backgroundColor: '#071D49',
+    minHeight: 154,
+    position: 'relative',
+    justifyContent: 'center',
+    shadowColor: '#0047BA',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.16,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  heroBgImage: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    width: '100%',
+    height: '100%',
+  },
+  heroContentOverlay: {
+    paddingHorizontal: 18,
+    paddingVertical: 18,
+    maxWidth: '58%',
+    justifyContent: 'center',
+  },
+  heroEyebrowPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 5,
+    backgroundColor: 'rgba(15, 23, 42, 0.48)',
+    borderWidth: 1,
+    borderColor: 'rgba(147, 197, 253, 0.35)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 20,
+    marginBottom: 8,
+  },
+  heroEyebrowText: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: '#DBEAFE',
+    letterSpacing: 0.7,
+  },
+  heroTitle: {
+    fontSize: 18,
+    fontWeight: '900',
+    color: '#FFFFFF',
+    lineHeight: 22,
+    letterSpacing: -0.3,
+    textShadowColor: 'rgba(0, 0, 0, 0.35)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
+  },
+  heroSubtitle: {
+    fontSize: 11.5,
+    fontWeight: '500',
+    color: 'rgba(255, 255, 255, 0.88)',
+    lineHeight: 16,
+    marginTop: 5,
+  },
+
+  /* ── 1. Minimal Pass Overview Card ───────────────────────────────── */
   passCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 12,
+    borderRadius: 18,
+    padding: 15,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    gap: 9,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 2,
+    gap: 12,
   },
   passHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
   },
   passBadgeGroup: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
+    flex: 1,
+  },
+  passHeaderActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   passTitle: {
-    fontSize: 16,
+    fontSize: 15.5,
     fontWeight: '800',
     color: '#0F172A',
     letterSpacing: -0.2,
@@ -1515,8 +1612,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 7,
     paddingVertical: 2.5,
     borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#BBF7D0',
     gap: 4,
   },
   activePillDot: {
@@ -1526,7 +1621,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#16A34A',
   },
   activePillText: {
-    fontSize: 9.5,
+    fontSize: 9,
     fontWeight: '800',
     color: '#15803D',
     letterSpacing: 0.5,
@@ -1535,9 +1630,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#F0FDF4',
-    paddingHorizontal: 7,
-    paddingVertical: 3.5,
-    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 20,
     borderWidth: 1,
     borderColor: '#DCFCE7',
     gap: 4,
@@ -1552,9 +1647,9 @@ const styles = StyleSheet.create({
     color: '#94A3B8',
   },
   gpsPingTime: {
-    fontSize: 9.5,
-    color: '#64748B',
-    fontWeight: '600',
+    fontSize: 10,
+    color: '#059669',
+    fontWeight: '700',
   },
   routeRibbon: {
     flexDirection: 'row',
@@ -1574,15 +1669,15 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   routeIdBadge: {
-    backgroundColor: '#2563EB',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 5,
+    backgroundColor: '#0047BA',
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
+    borderRadius: 6,
   },
   routeIdText: {
     color: '#FFFFFF',
-    fontSize: 10.5,
-    fontWeight: '900',
+    fontSize: 10,
+    fontWeight: '800',
   },
   routeNameText: {
     fontSize: 12.5,
@@ -1594,9 +1689,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#EFF6FF',
-    paddingHorizontal: 8,
-    paddingVertical: 3.5,
-    borderRadius: 6,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 20,
     borderWidth: 1,
     borderColor: '#DBEAFE',
     gap: 4,
@@ -1604,126 +1699,127 @@ const styles = StyleSheet.create({
   schedulePillText: {
     fontSize: 10.5,
     fontWeight: '700',
-    color: '#2563EB',
+    color: '#0047BA',
   },
   passDetailsTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     backgroundColor: '#F8FAFC',
-    borderRadius: 10,
-    paddingVertical: 6,
+    borderRadius: 12,
+    paddingVertical: 10,
     paddingHorizontal: 8,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#F1F5F9',
   },
   passDetailTopItem: {
     flex: 1,
     alignItems: 'center',
+    paddingHorizontal: 4,
   },
   passDetailTopDivider: {
     width: 1,
-    height: 22,
-    backgroundColor: '#CBD5E1',
+    height: 24,
+    backgroundColor: '#E2E8F0',
   },
   passDetailTopLabel: {
     fontSize: 9,
     color: '#64748B',
     fontWeight: '700',
     textTransform: 'uppercase',
-    letterSpacing: 0.3,
+    letterSpacing: 0.4,
   },
   passDetailTopVal: {
-    fontSize: 11.5,
+    fontSize: 12.5,
     fontWeight: '800',
     color: '#0F172A',
-    marginTop: 1,
+    marginTop: 2,
   },
   corridorRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 2,
-    gap: 4,
+    paddingTop: 2,
+    gap: 10,
+  },
+  corridorPathWrap: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    minWidth: 0,
+  },
+  corridorOriginDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#10B981',
+    flexShrink: 0,
   },
   corridorPoint: {
-    fontSize: 10.5,
-    color: '#64748B',
+    fontSize: 11.5,
+    color: '#475569',
     fontWeight: '600',
-    flex: 1,
+    flexShrink: 1,
   },
 
-  /* ── 2. Quick Stat Grid (Boarding Stop & Assigned Bus) ─────────────── */
+  /* ── 2. Minimal Two-Column Info Cards ────────────────────────────── */
   statGrid: {
     flexDirection: 'row',
     gap: 10,
     width: '100%',
   },
   statGridCompact: {
+    gap: 8,
+  },
+  statCardMinimal: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 13,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    justifyContent: 'space-between',
     gap: 6,
   },
-  statCardGreen: {
-    flex: 1,
-    backgroundColor: '#ECFDF5',
-    borderRadius: 14,
-    padding: 11,
-    borderWidth: 1,
-    borderColor: '#A7F3D0',
-    justifyContent: 'space-between',
-    gap: 3,
+  statIconCircle: {
+    width: 26,
+    height: 26,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  statCardLabelGreen: {
-    fontSize: 8.5,
-    fontWeight: '800',
-    color: '#059669',
-    letterSpacing: 0.5,
-  },
-  statCardTitleGreen: {
-    fontSize: 12.5,
-    fontWeight: '800',
-    color: '#047857',
-    marginTop: 1,
-  },
-  statCardSubGreen: {
+  statCardLabel: {
     fontSize: 9.5,
-    color: '#059669',
-    fontWeight: '600',
-  },
-  statCardBlue: {
-    flex: 1,
-    backgroundColor: '#EFF6FF',
-    borderRadius: 14,
-    padding: 11,
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-    justifyContent: 'space-between',
-    gap: 3,
-  },
-  statCardLabelBlue: {
-    fontSize: 8.5,
     fontWeight: '800',
-    color: '#2563EB',
+    color: '#64748B',
     letterSpacing: 0.5,
+    flex: 1,
   },
-  statCardTitleBlue: {
-    fontSize: 12.5,
+  statCardTitle: {
+    fontSize: 14,
     fontWeight: '800',
-    color: '#1D4ED8',
-    marginTop: 1,
+    color: '#0F172A',
+    letterSpacing: -0.2,
+  },
+  statCardSub: {
+    fontSize: 11,
+    color: '#64748B',
+    fontWeight: '600',
   },
   statCardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 8,
   },
   statCardFooter: {
-    marginTop: 2,
+    marginTop: 1,
   },
   busMiniStatusBadge: {
     alignSelf: 'flex-start',
-    paddingHorizontal: 5,
-    paddingVertical: 1.5,
-    borderRadius: 5,
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
+    borderRadius: 6,
   },
   busMiniStatusMoving: {
     backgroundColor: '#DCFCE7',
@@ -1732,8 +1828,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#FEF3C7',
   },
   busMiniStatusText: {
-    fontSize: 8.5,
-    fontWeight: '800',
+    fontSize: 10,
+    fontWeight: '700',
   },
   busMiniTextMoving: {
     color: '#15803D',
@@ -1744,21 +1840,21 @@ const styles = StyleSheet.create({
 
   /* ── 3. Live Bus Movement Bar ────────────────────────────────────── */
   movementBar: {
-    borderRadius: 14,
-    padding: 10,
+    borderRadius: 16,
+    padding: 12,
     borderWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
+    gap: 10,
     width: '100%',
   },
   movementBarMoving: {
-    backgroundColor: '#ECFDF5',
-    borderColor: '#A7F3D0',
+    backgroundColor: '#F0FDF4',
+    borderColor: '#BBF7D0',
   },
   movementBarStationary: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFFFFF',
     borderColor: '#E2E8F0',
   },
   movementLeft: {

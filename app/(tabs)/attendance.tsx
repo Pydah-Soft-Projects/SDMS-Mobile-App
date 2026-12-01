@@ -502,31 +502,33 @@ export default function AttendanceScreen() {
         showBack
       />
 
-      {/* 2. PRIMARY MODE TABS: Day-wise | Period-wise */}
+      {/* 2. PRIMARY MODE TABS: Day-wise | Period-wise (Full-width Toggle Bar) */}
       <View style={styles.modeTabContainer}>
-        <TouchableOpacity
-          style={[styles.modeTabBtn, modeTab === 'daywise' && styles.modeTabBtnActive]}
-          onPress={() => handleModeTabChange('daywise')}
-          activeOpacity={0.8}
-        >
-          <Text
-            style={[styles.modeTabText, modeTab === 'daywise' && styles.modeTabTextActive]}
+        <View style={styles.modeTabTrack}>
+          <TouchableOpacity
+            style={[styles.modeTabBtn, modeTab === 'daywise' && styles.modeTabBtnActive]}
+            onPress={() => handleModeTabChange('daywise')}
+            activeOpacity={0.85}
           >
-            Day-wise
-          </Text>
-        </TouchableOpacity>
+            <Text
+              style={[styles.modeTabText, modeTab === 'daywise' && styles.modeTabTextActive]}
+            >
+              Day-wise
+            </Text>
+          </TouchableOpacity>
 
-        <TouchableOpacity
-          style={[styles.modeTabBtn, modeTab === 'periodwise' && styles.modeTabBtnActive]}
-          onPress={() => handleModeTabChange('periodwise')}
-          activeOpacity={0.8}
-        >
-          <Text
-            style={[styles.modeTabText, modeTab === 'periodwise' && styles.modeTabTextActive]}
+          <TouchableOpacity
+            style={[styles.modeTabBtn, modeTab === 'periodwise' && styles.modeTabBtnActive]}
+            onPress={() => handleModeTabChange('periodwise')}
+            activeOpacity={0.85}
           >
-            Period-wise
-          </Text>
-        </TouchableOpacity>
+            <Text
+              style={[styles.modeTabText, modeTab === 'periodwise' && styles.modeTabTextActive]}
+            >
+              Period-wise
+            </Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* 3. RANGE FILTER PILLS: Semester | This Month | This Week */}
@@ -704,7 +706,7 @@ export default function AttendanceScreen() {
 
                 return (
                   <TouchableOpacity
-                    key={`day_${item.dateKey || idx}`}
+                    key={`${modeTab}_day_${item.dateKey || idx}`}
                     style={styles.dayCellWrapper}
                     onPress={() => handleDayPress(item)}
                     activeOpacity={0.7}
@@ -1310,39 +1312,42 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#F8FAFC',
   },
-  // 0. PRIMARY MODE TABS (Day-wise | Period-wise)
+  // 0. PRIMARY MODE TABS (Day-wise | Period-wise Full Toggle Bar)
   modeTabContainer: {
-    flexDirection: 'row',
     backgroundColor: '#FFFFFF',
     paddingHorizontal: 16,
     paddingTop: 10,
-    paddingBottom: 4,
-    gap: 8,
+    paddingBottom: 2,
     maxWidth: 720,
     alignSelf: 'center',
     width: '100%',
+  },
+  modeTabTrack: {
+    flexDirection: 'row',
+    backgroundColor: '#F1F5F9',
+    borderRadius: 14,
+    padding: 4,
+    gap: 4,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
   },
   modeTabBtn: {
     flex: 1,
     paddingVertical: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
-    backgroundColor: '#F1F5F9',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderRadius: 10,
   },
   modeTabBtnActive: {
-    backgroundColor: '#0F172A',
-    borderColor: '#0F172A',
+    backgroundColor: '#FFFFFF',
   },
   modeTabText: {
     fontSize: 13.5,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#64748B',
   },
   modeTabTextActive: {
-    color: '#FFFFFF',
+    color: '#0047BA',
     fontWeight: '800',
   },
   // 1. FILTER TABS (Semester | This Month | This Week)
@@ -1561,6 +1566,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1705,12 +1711,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 12,
     marginBottom: 16,
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',
     paddingBottom: 12,
   },
   modalHeaderTitleGroup: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
@@ -1737,6 +1745,8 @@ const styles = StyleSheet.create({
     padding: 6,
     borderRadius: 14,
     backgroundColor: '#F1F5F9',
+    flexShrink: 0,
+    marginRight: 4,
   },
   eligibilityBanner: {
     flexDirection: 'row',

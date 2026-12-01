@@ -12,6 +12,7 @@ import {
   Platform,
   Dimensions,
   KeyboardAvoidingView,
+  Image,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
@@ -177,10 +178,13 @@ export const StudentFeedbackView: React.FC<StudentFeedbackViewProps> = ({
   student: initialStudent,
   onRefresh,
 }) => {
-  const [loading, setLoading] = useState(!initialData);
-  const [publications, setPublications] = useState<any[]>([]);
+  const initialPubs = Array.isArray(initialData) ? initialData : [];
+  const [loading, setLoading] = useState(!Array.isArray(initialData));
+  const [publications, setPublications] = useState<any[]>(initialPubs);
   const [studentInfo, setStudentInfo] = useState<any>(initialStudent || null);
-  const [selectedPubId, setSelectedPubId] = useState<number | null>(null);
+  const [selectedPubId, setSelectedPubId] = useState<number | null>(
+    initialPubs.length > 0 ? initialPubs[0].id : null
+  );
   const [activeTab, setActiveTab] = useState<'all' | 'pending' | 'completed'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [submittedMap, setSubmittedMap] = useState<{ [key: string]: boolean }>({});
@@ -431,26 +435,54 @@ export const StudentFeedbackView: React.FC<StudentFeedbackViewProps> = ({
     }
   };
 
+  const heroBannerCard = (
+    <View style={styles.heroCard}>
+      <Image
+        source={require('../../assets/feedback-banner.webp')}
+        style={styles.heroBgImage}
+        resizeMode="cover"
+      />
+      <View style={styles.heroContentOverlay}>
+        <View style={styles.heroEyebrowPill}>
+          <Star size={12} color="#FDE047" />
+          <Text style={styles.heroEyebrowText}>FACULTY EVALUATION</Text>
+        </View>
+        <Text style={styles.heroTitle}>
+          {activePub?.title || 'Faculty Feedback'}
+        </Text>
+        <Text style={styles.heroSubtitle}>
+          
+        </Text>
+      </View>
+    </View>
+  );
+
   if (loading) {
     return <FeedbackSkeleton />;
   }
 
   if (!publications.length) {
     return (
-      <View style={styles.emptyContainer}>
-        <View style={styles.emptyIconCircle}>
-          <CheckCircle2 size={32} color="#10B981" />
+      <View style={styles.container}>
+        {heroBannerCard}
+        <View style={styles.emptyContainer}>
+          <View style={styles.emptyIconCircle}>
+            <CheckCircle2 size={30} color="#10B981" />
+          </View>
+          <Text style={styles.emptyTitle}>No Active Feedback Surveys</Text>
+          <Text style={styles.emptySubtitle}>
+            There are currently no active faculty evaluation surveys published for your class or section.
+          </Text>
         </View>
-        <Text style={styles.emptyTitle}>No Active Feedback Surveys</Text>
-        <Text style={styles.emptySubtitle}>
-          There are currently no active faculty evaluation surveys published for your class or section.
-        </Text>
       </View>
     );
   }
 
   return (
     <View style={styles.container}>
+      {/* 0. TOP HERO IMAGE CARD */}
+      {heroBannerCard}
+
       {/* 1. SESSION PICKER (If multiple publications exist) */}
       {publications.length > 1 && (
         <ScrollView
@@ -476,16 +508,13 @@ export const StudentFeedbackView: React.FC<StudentFeedbackViewProps> = ({
         </ScrollView>
       )}
 
-      {/* 2. ACTIVE SESSION HEADER & PROGRESS CARD */}
+      {/* 2. ACTIVE SESSION PROGRESS CARD */}
       {activePub && (
         <View style={styles.sessionCard}>
-          <View style={styles.sessionHeaderRow}>
-            <View style={{ flex: 1, paddingRight: 8 }}>
-              <Text style={styles.sessionTitle}>{activePub.title || 'Faculty Feedback Evaluation'}</Text>
-              <View style={styles.deadlineRow}>
-                <Clock size={12} color="#64748B" />
-                <Text style={styles.deadlineText}>Closes {formatDate(activePub.endDate)}</Text>
-              </View>
+          <View style={styles.sessionMetaRow}>
+            <View style={styles.deadlineRow}>
+              <Clock size={12} color="#64748B" />
+              <Text style={styles.deadlineText}>Closes {formatDate(activePub.endDate)}</Text>
             </View>
             <View style={styles.activeStatusPill}>
               <Text style={styles.activeStatusText}>ACTIVE</Text>
@@ -921,6 +950,71 @@ const styles = StyleSheet.create({
   container: {
     width: '100%',
   },
+  heroCard: {
+    borderRadius: 20,
+    overflow: 'hidden',
+    backgroundColor: '#071D49',
+    minHeight: 154,
+    marginBottom: 14,
+    position: 'relative',
+    justifyContent: 'center',
+    shadowColor: '#0047BA',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.16,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  heroBgImage: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    width: '100%',
+    height: '100%',
+  },
+  heroContentOverlay: {
+    paddingHorizontal: 18,
+    paddingVertical: 18,
+    maxWidth: '58%',
+    justifyContent: 'center',
+  },
+  heroEyebrowPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 5,
+    backgroundColor: 'rgba(15, 23, 42, 0.48)',
+    borderWidth: 1,
+    borderColor: 'rgba(147, 197, 253, 0.35)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 20,
+    marginBottom: 8,
+  },
+  heroEyebrowText: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: '#DBEAFE',
+    letterSpacing: 0.7,
+  },
+  heroTitle: {
+    fontSize: 18,
+    fontWeight: '900',
+    color: '#FFFFFF',
+    lineHeight: 22,
+    letterSpacing: -0.3,
+    textShadowColor: 'rgba(0, 0, 0, 0.35)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
+  },
+  heroSubtitle: {
+    fontSize: 11.5,
+    fontWeight: '500',
+    color: 'rgba(255, 255, 255, 0.88)',
+    lineHeight: 16,
+    marginTop: 5,
+  },
   centerContainer: {
     padding: 40,
     alignItems: 'center',
@@ -997,6 +1091,12 @@ const styles = StyleSheet.create({
     padding: 16,
     marginBottom: 12,
   },
+  sessionMetaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
   sessionHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -1055,7 +1155,7 @@ const styles = StyleSheet.create({
   progressValue: {
     fontSize: 11.5,
     fontWeight: '800',
-    color: '#1E3A8A',
+    color: '#0047BA',
   },
   progressBarTrack: {
     height: 7,
@@ -1065,37 +1165,43 @@ const styles = StyleSheet.create({
   },
   progressBarFill: {
     height: '100%',
-    backgroundColor: '#1E3A8A',
+    backgroundColor: '#0047BA',
     borderRadius: 4,
   },
   // Segmented Buttons (All | Pending | Completed)
   segmentedContainer: {
     flexDirection: 'row',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
+    backgroundColor: '#F1F5F9',
+    borderRadius: 14,
     padding: 4,
-    marginBottom: 10,
+    marginBottom: 12,
     borderWidth: 1,
     borderColor: '#E2E8F0',
     gap: 4,
   },
   segmentBtn: {
     flex: 1,
-    paddingVertical: 8,
+    paddingVertical: 9,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 8,
+    borderRadius: 10,
   },
   segmentBtnActive: {
-    backgroundColor: '#1E3A8A',
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 2,
+    elevation: 2,
   },
   segmentBtnText: {
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#64748B',
   },
   segmentBtnTextActive: {
-    color: '#FFFFFF',
+    color: '#0047BA',
+    fontWeight: '800',
   },
   // Search Bar
   searchBarContainer: {

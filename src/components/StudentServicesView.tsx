@@ -277,10 +277,10 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
           resizeMode="cover"
         />
         <View style={styles.heroContentOverlay}>
-          <View style={styles.heroEyebrowPill}>
-            <FileText size={12} color="#93C5FD" />
-            <Text style={styles.heroEyebrowText}>{pt('CAMPUS SERVICES')}</Text>
-          </View>
+          {/* <View style={styles.heroEyebrowPill}> */}
+            {/* <FileText size={12} color="#93C5FD" />
+            <Text style={styles.heroEyebrowText}>{pt('CAMPUS SERVICES')}</Text> */}
+          {/* </View> */}
           <Text style={styles.heroTitle}>{pt('Campus Services')}</Text>
           <Text style={styles.heroSubtitle}>
             {pt('Certificates, Bonafides')}{'\n'}&amp; {pt('Request Tracking')}

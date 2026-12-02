@@ -547,7 +547,7 @@ export default function DashboardScreen() {
       },
       {
         key: 'services',
-        label: 'Campus Services',
+        label: 'Services',
         route: '/student-module/services',
         iconName: 'Sparkles',
         iconBg: '#EFF6FF',
@@ -556,7 +556,7 @@ export default function DashboardScreen() {
       },
       {
         key: 'my-tickets',
-        label: 'Maintenance',
+        label: 'Complaints',
         route: '/student-module/my-tickets',
         iconName: 'Ticket',
         iconBg: '#DCFCE7',

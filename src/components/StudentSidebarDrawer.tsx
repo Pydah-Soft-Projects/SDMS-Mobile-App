@@ -158,7 +158,7 @@ export const SDMS_STUDENT_SECTIONS: {
       {
         id: 'services',
         layoutKey: 'services',
-        title: 'Campus Services',
+        title: 'Services',
         subtitle: 'Request official certificates, applications & track status in real-time',
         category: 'finance',
         iconName: 'FileText',
@@ -262,7 +262,7 @@ export const SDMS_STUDENT_SECTIONS: {
       {
         id: 'my-tickets',
         layoutKey: 'my-tickets',
-        title: 'Maintenance',
+        title: 'Complaints',
         subtitle: 'Raise & Track Support Tickets',
         category: 'support',
         iconName: 'Ticket',

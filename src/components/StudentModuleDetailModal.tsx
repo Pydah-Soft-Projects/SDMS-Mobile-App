@@ -14,9 +14,13 @@ import {
   TextInput,
   KeyboardAvoidingView,
   Dimensions,
+  useWindowDimensions,
   Keyboard,
   RefreshControl,
   Text,
+  BackHandler,
+  PermissionsAndroid,
+  Share,
 } from 'react-native';
 import {
   X,
@@ -44,6 +48,7 @@ import {
   FolderOpen,
   Plus,
   RefreshCw,
+  Search,
   Star,
   Eye,
   MapPin,
@@ -58,7 +63,9 @@ import {
   ImagePlus,
 } from 'lucide-react-native';
 import * as ImagePicker from '../utils/imagePickerWrapper';
-import { useRouter } from 'expo-router';
+import * as FileSystem from 'expo-file-system/legacy';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useRouter, useNavigation } from 'expo-router';
 import api, { getStaticFileUrl } from '../config/api';
 import { useAuth } from '../context/AuthContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -206,6 +213,12 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
   };
 
   const handleBack = () => {
+    if (expandedMaterialSubject) {
+      setExpandedMaterialSubject(null);
+      setMaterialFileSearchQuery('');
+      setShowMaterialSearch(false);
+      return;
+    }
     if (selectedClubDetail) {
       setSelectedClubDetail(null);
       return;
@@ -216,6 +229,9 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
       router.back();
     }
   };
+  const navigation = useNavigation();
+  const { width: screenWidth } = useWindowDimensions();
+  const isTabletWide = screenWidth >= 600;
   const { user } = useAuth();
   const student = user as any;
   const admissionNo = student?.admission_number || student?.pin_no || '';
@@ -260,6 +276,110 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
   const [complaintFilter, setComplaintFilter] = useState<'all' | 'pending' | 'in_progress' | 'completed'>('all');
   const [refreshingComplaints, setRefreshingComplaints] = useState(false);
   const [refreshingModule, setRefreshingModule] = useState(false);
+  const [expandedMaterialSubject, setExpandedMaterialSubject] = useState<string | null>(null);
+  const [materialSearchQuery, setMaterialSearchQuery] = useState('');
+  const [materialFileSearchQuery, setMaterialFileSearchQuery] = useState('');
+  const [showMaterialSearch, setShowMaterialSearch] = useState(false);
+  const [downloadingMaterialId, setDownloadingMaterialId] = useState<string | null>(null);
+
+  // Intercept hardware back button & navigation back gesture when inside a subject's files view
+  useEffect(() => {
+    if (!expandedMaterialSubject && !selectedClubDetail) return;
+    const backSub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (expandedMaterialSubject) {
+        setExpandedMaterialSubject(null);
+        setMaterialFileSearchQuery('');
+        setShowMaterialSearch(false);
+        return true;
+      }
+      if (selectedClubDetail) {
+        setSelectedClubDetail(null);
+        return true;
+      }
+      return false;
+    });
+
+    const unsubNav = navigation.addListener('beforeRemove', (e: any) => {
+      if (expandedMaterialSubject) {
+        e.preventDefault();
+        setExpandedMaterialSubject(null);
+        setMaterialFileSearchQuery('');
+        setShowMaterialSearch(false);
+      } else if (selectedClubDetail) {
+        e.preventDefault();
+        setSelectedClubDetail(null);
+      }
+    });
+
+    return () => {
+      backSub.remove();
+      unsubNav();
+    };
+  }, [expandedMaterialSubject, selectedClubDetail, navigation]);
+
+  const handleDirectDownloadMaterial = async (item: any) => {
+    if (!item?.file_url && !item?.id) return;
+    const itemKey = String(item.id || item.file_url);
+    const rawName = String(item.file_name || item.title || 'material.pdf').trim();
+    const safeName = rawName.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const mimeType = item.mime_type || 'application/pdf';
+
+    try {
+      setDownloadingMaterialId(itemKey);
+
+      if (Platform.OS === 'android') {
+        // Request legacy storage permission on Android < 13 if applicable
+        if (Number(Platform.Version) < 33 && PermissionsAndroid?.PERMISSIONS?.WRITE_EXTERNAL_STORAGE) {
+          await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE).catch(() => {});
+        }
+
+        const permissions = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
+        if (!permissions.granted) {
+          SweetAlert.info('Permission Required', 'Please select a folder (such as Downloads) to save the file.');
+          return;
+        }
+
+        const tok = await AsyncStorage.getItem('token');
+        const base = String(api.defaults.baseURL || '').replace(/\/$/, '');
+        const downloadUrl =
+          base && item.id && tok
+            ? `${base}/academic-content/download?id=${encodeURIComponent(String(item.id))}&token=${encodeURIComponent(tok)}`
+            : item.file_url;
+
+        const cacheUri = `${FileSystem.cacheDirectory || FileSystem.documentDirectory}${Date.now()}_${safeName}`;
+        const result = await FileSystem.downloadAsync(downloadUrl, cacheUri);
+        const base64Data = await FileSystem.readAsStringAsync(result.uri, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+        const destUri = await FileSystem.StorageAccessFramework.createFileAsync(
+          permissions.directoryUri,
+          safeName,
+          mimeType
+        );
+        await FileSystem.writeAsStringAsync(destUri, base64Data, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+
+        SweetAlert.success('Downloaded', `${rawName} has been saved to your selected folder.`);
+      } else {
+        const tok = await AsyncStorage.getItem('token');
+        const base = String(api.defaults.baseURL || '').replace(/\/$/, '');
+        const downloadUrl =
+          base && item.id && tok
+            ? `${base}/academic-content/download?id=${encodeURIComponent(String(item.id))}&token=${encodeURIComponent(tok)}`
+            : item.file_url;
+
+        const localUri = `${FileSystem.documentDirectory}${Date.now()}_${safeName}`;
+        const result = await FileSystem.downloadAsync(downloadUrl, localUri);
+        await Share.share({ url: result.uri, title: rawName });
+      }
+    } catch (err: any) {
+      logger.warn('MATERIAL_DOWNLOAD', 'Direct download failed', err?.message || err);
+      SweetAlert.error('Download Failed', 'Unable to download the file. Please try again.');
+    } finally {
+      setDownloadingMaterialId(null);
+    }
+  };
   const [reopeningTicketId, setReopeningTicketId] = useState<number | string | null>(null);
   const [selectedTicketForDetails, setSelectedTicketForDetails] = useState<any | null>(null);
   const [showTicketDetailsModal, setShowTicketDetailsModal] = useState(false);
@@ -757,8 +877,21 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
             ssoUrl: ssoRes?.data?.url || 'https://crt.pydah.edu.in',
           });
         } else if (module.id === 'academic' || module.id === 'academic-content') {
-          const res = await api.get('/academic-content').catch(() => null);
-          setData(res?.data?.data || res?.data || []);
+          const res = await api
+            .get('/academic-content', {
+              params: {
+                branch_id: student?.branch_id || undefined,
+                branch: student?.branch || student?.branch_name || undefined,
+                year: student?.current_year || undefined,
+                semester: student?.current_semester || undefined,
+                section: student?.section || undefined,
+              },
+            })
+            .catch(() => null);
+          setData({
+            items: Array.isArray(res?.data?.data) ? res.data.data : (Array.isArray(res?.data) ? res.data : []),
+            subjects: Array.isArray(res?.data?.subjects) ? res.data.subjects : [],
+          });
         } else if (module.id === 'internal-marks') {
           const res = await api.get('/internal-marks/student/me').catch(() => null);
           setData(res?.data?.data || res?.data || []);
@@ -1769,83 +1902,516 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
               <StudentFeesView admissionNo={admissionNo} user={user} nested />
             )}
 
-            {/* 16. Academic Content (Lecture Notes, Assignments, Class Tests) */}
-            {(module.id === 'academic' || module.id === 'academic-content') && (
-              <View style={styles.section}>
-                {Array.isArray(data) && data.length > 0 ? (
-                  <>
-                    <View style={styles.grid3}>
-                      <View style={styles.metricCard}>
-                        <Text style={styles.metricLabel}>{pt('Notes')}</Text>
-                        <Text style={styles.metricVal}>
-                          {data.filter((i: any) => i.type === 'note' || i.content_type === 'note').length}
-                        </Text>
+            {/* 16. Academic Content (Materials grouped by Subject, Assignments, Class Tests) */}
+            {(module.id === 'academic' || module.id === 'academic-content') && (() => {
+              const items = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []);
+              const enrolledSubjects = Array.isArray(data?.subjects) ? data.subjects : [];
+              const materials = items.filter(
+                (i: any) =>
+                  i.type === 'note' ||
+                  i.content_type === 'note' ||
+                  i.content_type === 'material' ||
+                  i.source === 'academic_portal'
+              );
+              const assignments = items.filter((i: any) => i.type === 'assignment' || i.content_type === 'assignment');
+              const tests = items.filter((i: any) => i.type === 'test' || i.content_type === 'test');
+              const otherTasks = items.filter(
+                (i: any) => i.type === 'assignment' || i.content_type === 'assignment' || i.type === 'test' || i.content_type === 'test'
+              );
+
+              // Seed all subjects the student has first, then attach uploaded materials
+              const subjectMap = new Map<
+                string,
+                { key: string; subjectId?: any; subjectName: string; subjectCode: string; items: any[] }
+              >();
+              enrolledSubjects.forEach((s: any) => {
+                const sName = String(s.subject_name || s.name || '').replace(/^"+|"+$/g, '').trim();
+                const sCode = String(s.subject_code || s.code || '').trim();
+                if (!sName) return;
+                const mapKey = sCode ? `${sCode.toUpperCase()}::${sName.toLowerCase()}` : sName.toLowerCase();
+                if (!subjectMap.has(mapKey)) {
+                  subjectMap.set(mapKey, {
+                    key: mapKey,
+                    subjectId: s.subject_id || s.id,
+                    subjectName: sName,
+                    subjectCode: sCode,
+                    items: [],
+                  });
+                }
+              });
+
+              materials.forEach((m: any) => {
+                const sName = String(m.subject_name || m.subject || pt('General')).replace(/^"+|"+$/g, '').trim() || pt('General');
+                const sCode = String(m.subject_code || '').trim();
+                const exactKey = sCode ? `${sCode.toUpperCase()}::${sName.toLowerCase()}` : sName.toLowerCase();
+
+                let targetGroup = subjectMap.get(exactKey);
+                if (!targetGroup) {
+                  for (const grp of subjectMap.values()) {
+                    if (
+                      (m.subject_id && grp.subjectId && String(m.subject_id) === String(grp.subjectId)) ||
+                      (sCode && grp.subjectCode && sCode.toUpperCase() === grp.subjectCode.toUpperCase()) ||
+                      grp.subjectName.toLowerCase() === sName.toLowerCase()
+                    ) {
+                      targetGroup = grp;
+                      break;
+                    }
+                  }
+                }
+                if (!targetGroup) {
+                  targetGroup = { key: exactKey, subjectId: m.subject_id, subjectName: sName, subjectCode: sCode, items: [] };
+                  subjectMap.set(exactKey, targetGroup);
+                }
+                targetGroup.items.push(m);
+              });
+
+              const subjectGroupsAll = Array.from(subjectMap.values()).sort((a, b) => {
+                if (b.items.length !== a.items.length) return b.items.length - a.items.length;
+                return a.subjectName.localeCompare(b.subjectName);
+              });
+
+              const sq = materialSearchQuery.trim().toLowerCase();
+              const subjectGroups = sq
+                ? subjectGroupsAll.filter((grp) => {
+                    if (grp.subjectName.toLowerCase().includes(sq) || grp.subjectCode.toLowerCase().includes(sq)) {
+                      return true;
+                    }
+                    return grp.items.some(
+                      (i: any) =>
+                        i.title?.toLowerCase().includes(sq) ||
+                        i.file_name?.toLowerCase().includes(sq) ||
+                        i.description?.toLowerCase().includes(sq)
+                    );
+                  })
+                : subjectGroupsAll;
+
+              const activeGroup =
+                subjectGroupsAll.find((g) => g.key === expandedMaterialSubject) || null;
+
+              const fq = materialFileSearchQuery.trim().toLowerCase();
+              const filteredGroupFiles = activeGroup
+                ? fq
+                  ? activeGroup.items.filter(
+                      (i: any) =>
+                        i.title?.toLowerCase().includes(fq) ||
+                        i.file_name?.toLowerCase().includes(fq) ||
+                        i.faculty_name?.toLowerCase().includes(fq) ||
+                        i.description?.toLowerCase().includes(fq)
+                    )
+                  : activeGroup.items
+                : [];
+
+              return (
+                <View style={styles.section}>
+                  {/* Materials Heading + Summary + Collapsible Search */}
+                  <View
+                    style={[
+                      styles.card,
+                      {
+                        marginBottom: 14,
+                        padding: 14,
+                        borderRadius: 16,
+                        borderColor: '#E2E8F0',
+                        backgroundColor: '#FFFFFF',
+                      },
+                    ]}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                        {activeGroup ? (
+                          <TouchableOpacity
+                            onPress={() => {
+                              setExpandedMaterialSubject(null);
+                              setMaterialFileSearchQuery('');
+                              setShowMaterialSearch(false);
+                            }}
+                            style={{
+                              width: 36,
+                              height: 36,
+                              borderRadius: 11,
+                              backgroundColor: '#F1F5F9',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            <ArrowLeft size={17} color="#0F172A" />
+                          </TouchableOpacity>
+                        ) : (
+                          <View
+                            style={{
+                              width: 38,
+                              height: 38,
+                              borderRadius: 11,
+                              backgroundColor: '#EFF6FF',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            <BookOpen size={18} color="#1D4ED8" />
+                          </View>
+                        )}
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.cardTitle, { fontSize: 16 }]} numberOfLines={2}>
+                            {activeGroup ? activeGroup.subjectName : pt('Materials')}
+                          </Text>
+                          <Text style={[styles.cardSub, { marginTop: 2 }]} numberOfLines={1}>
+                            {activeGroup
+                              ? `${activeGroup.subjectCode ? `${activeGroup.subjectCode} • ` : ''}${activeGroup.items.length} ${
+                                  activeGroup.items.length === 1 ? pt('Material') : pt('Materials')
+                                }`
+                              : `${subjectGroupsAll.length} ${
+                                  subjectGroupsAll.length === 1 ? pt('Subject') : pt('Subjects')
+                                } • ${materials.length} ${
+                                  materials.length === 1 ? pt('File') : pt('Files')
+                                }`}
+                          </Text>
+                        </View>
                       </View>
-                      <View style={styles.metricCard}>
-                        <Text style={styles.metricLabel}>{pt('Assignments')}</Text>
-                        <Text style={[styles.metricVal, { color: '#D97706' }]}>
-                          {data.filter((i: any) => i.type === 'assignment' || i.content_type === 'assignment').length}
-                        </Text>
-                      </View>
-                      <View style={styles.metricCard}>
-                        <Text style={styles.metricLabel}>{pt('Class Tests')}</Text>
-                        <Text style={[styles.metricVal, { color: '#7C3AED' }]}>
-                          {data.filter((i: any) => i.type === 'test' || i.content_type === 'test').length}
-                        </Text>
-                      </View>
+
+                      <TouchableOpacity
+                        onPress={() => {
+                          if (showMaterialSearch) {
+                            if (activeGroup) setMaterialFileSearchQuery('');
+                            else setMaterialSearchQuery('');
+                            setShowMaterialSearch(false);
+                          } else {
+                            setShowMaterialSearch(true);
+                          }
+                        }}
+                        style={{
+                          width: 38,
+                          height: 38,
+                          borderRadius: 11,
+                          backgroundColor: showMaterialSearch ? '#EFF6FF' : '#F8FAFC',
+                          borderWidth: 1,
+                          borderColor: showMaterialSearch ? '#BFDBFE' : '#E2E8F0',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        {showMaterialSearch ? (
+                          <X size={17} color="#1D4ED8" />
+                        ) : (
+                          <Search size={17} color="#475569" />
+                        )}
+                      </TouchableOpacity>
                     </View>
 
-                    <View style={{ marginTop: 14 }}>
-                      <Text style={styles.subSectionLabel}>{pt('Course Materials & Tasks')}</Text>
-                      {data.map((item: any, idx: number) => {
-                        const itemType = (item.type || item.content_type || 'note').toLowerCase();
-                        const isNote = itemType === 'note';
-                        const isAssignment = itemType === 'assignment';
-                        const badgeColor = isNote ? '#2563EB' : isAssignment ? '#D97706' : '#7C3AED';
-                        const badgeBg = isNote ? '#EFF6FF' : isAssignment ? '#FEF3C7' : '#FAF5FF';
+                    {showMaterialSearch && (
+                      <View
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          backgroundColor: '#F8FAFC',
+                          borderRadius: 12,
+                          borderWidth: 1,
+                          borderColor: '#CBD5E1',
+                          paddingHorizontal: 12,
+                          marginTop: 12,
+                        }}
+                      >
+                        <Search size={15} color="#64748B" />
+                        <TextInput
+                          style={{
+                            flex: 1,
+                            paddingVertical: 9,
+                            paddingHorizontal: 8,
+                            fontSize: 13.5,
+                            color: '#0F172A',
+                          }}
+                          autoFocus
+                          placeholder={
+                            activeGroup
+                              ? pt('Search files, title, faculty...')
+                              : pt('Search subject, title...')
+                          }
+                          placeholderTextColor="#94A3B8"
+                          value={activeGroup ? materialFileSearchQuery : materialSearchQuery}
+                          onChangeText={(val) =>
+                            activeGroup ? setMaterialFileSearchQuery(val) : setMaterialSearchQuery(val)
+                          }
+                          autoCapitalize="none"
+                          autoCorrect={false}
+                        />
+                        {(activeGroup ? materialFileSearchQuery : materialSearchQuery).length > 0 && (
+                          <TouchableOpacity
+                            onPress={() =>
+                              activeGroup ? setMaterialFileSearchQuery('') : setMaterialSearchQuery('')
+                            }
+                            hitSlop={8}
+                          >
+                            <X size={16} color="#64748B" />
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                    )}
+                  </View>
 
-                        return (
-                          <View key={item.id || idx} style={styles.card}>
-                            <View style={styles.cardHeader}>
-                              <Text style={[styles.cardTitle, { flex: 1 }]}>{item.title || item.topic || pt('Academic Resource')}</Text>
-                              <View style={[styles.statusBadge, { backgroundColor: badgeBg }]}>
-                                <Text style={[styles.statusBadgeText, { color: badgeColor }]}>
-                                  {pt(itemType.toUpperCase())}
+                  {activeGroup ? (
+                    filteredGroupFiles.length > 0 ? (
+                      <View
+                        style={{
+                          flexDirection: isTabletWide ? 'row' : 'column',
+                          flexWrap: isTabletWide ? 'wrap' : 'nowrap',
+                          gap: 12,
+                        }}
+                      >
+                        {filteredGroupFiles.map((item: any, idx: number) => {
+                          const sizeKb = item.file_size
+                            ? Math.max(1, Math.round(Number(item.file_size) / 1024))
+                            : null;
+                          const postedStr = item.created_at
+                            ? new Date(item.created_at).toLocaleDateString('en-IN', {
+                                day: '2-digit',
+                                month: 'short',
+                                year: 'numeric',
+                              })
+                            : '';
+                          return (
+                            <View
+                              key={item.id || idx}
+                              style={[
+                                styles.card,
+                                {
+                                  padding: 14,
+                                  borderRadius: 16,
+                                  borderColor: '#E2E8F0',
+                                  width: isTabletWide ? '48.8%' : '100%',
+                                  justifyContent: 'space-between',
+                                },
+                              ]}
+                            >
+                              <View>
+                                <View
+                                  style={{
+                                    flexDirection: 'row',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                    gap: 8,
+                                    marginBottom: 8,
+                                  }}
+                                >
+                                  <View
+                                    style={[
+                                      styles.statusBadge,
+                                      { backgroundColor: '#EFF6FF', paddingHorizontal: 8, paddingVertical: 3 },
+                                    ]}
+                                  >
+                                    <Text style={[styles.statusBadgeText, { color: '#1D4ED8', fontSize: 10.5 }]}>
+                                      {item.source === 'academic_portal'
+                                        ? pt('Material')
+                                        : pt((item.type || 'NOTE').toUpperCase())}
+                                    </Text>
+                                  </View>
+                                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                    {sizeKb ? (
+                                      <Text style={[styles.cardSub, { fontSize: 11 }]}>
+                                        {sizeKb >= 1024 ? `${(sizeKb / 1024).toFixed(1)} MB` : `${sizeKb} KB`}
+                                      </Text>
+                                    ) : null}
+                                    {postedStr ? (
+                                      <Text style={[styles.cardSub, { fontSize: 11 }]}>
+                                        {sizeKb ? `• ${postedStr}` : postedStr}
+                                      </Text>
+                                    ) : null}
+                                  </View>
+                                </View>
+
+                                <Text style={[styles.cardTitle, { fontSize: 14.5, lineHeight: 20 }]}>
+                                  {item.title || item.file_name || pt('Study Material')}
                                 </Text>
+                                {item.faculty_name ? (
+                                  <Text style={[styles.cardSub, { color: '#1D4ED8', marginTop: 4, fontWeight: '600' }]}>
+                                    {item.faculty_name}
+                                  </Text>
+                                ) : null}
+                                {item.description ? (
+                                  <Text style={[styles.cardSub, { marginTop: 6, color: '#475569', lineHeight: 18 }]} numberOfLines={3}>
+                                    {item.description}
+                                  </Text>
+                                ) : null}
+                              </View>
+
+                              {item.file_url ? (
+                                <View
+                                  style={{
+                                    flexDirection: 'row',
+                                    alignItems: 'center',
+                                    gap: 10,
+                                    marginTop: 14,
+                                    paddingTop: 12,
+                                    borderTopWidth: 1,
+                                    borderTopColor: '#F1F5F9',
+                                  }}
+                                >
+                                  <TouchableOpacity
+                                    style={[
+                                      styles.actionBtn,
+                                      {
+                                        flex: 1,
+                                        justifyContent: 'center',
+                                        paddingVertical: 10,
+                                        borderRadius: 11,
+                                        backgroundColor: '#EFF6FF',
+                                        borderWidth: 1,
+                                        borderColor: '#BFDBFE',
+                                      },
+                                    ]}
+                                    activeOpacity={0.8}
+                                    onPress={() => Linking.openURL(item.file_url)}
+                                  >
+                                    <Eye size={15} color="#1D4ED8" />
+                                    <Text style={[styles.actionBtnText, { color: '#1D4ED8', fontSize: 13 }]}>
+                                      {pt('View')}
+                                    </Text>
+                                  </TouchableOpacity>
+                                  <TouchableOpacity
+                                    style={[
+                                      styles.actionBtn,
+                                      {
+                                        flex: 1,
+                                        justifyContent: 'center',
+                                        paddingVertical: 10,
+                                        borderRadius: 11,
+                                        opacity: downloadingMaterialId === String(item.id || item.file_url) ? 0.7 : 1,
+                                      },
+                                    ]}
+                                    activeOpacity={0.8}
+                                    disabled={downloadingMaterialId === String(item.id || item.file_url)}
+                                    onPress={() => handleDirectDownloadMaterial(item)}
+                                  >
+                                    {downloadingMaterialId === String(item.id || item.file_url) ? (
+                                      <ActivityIndicator size="small" color="#FFFFFF" />
+                                    ) : (
+                                      <Download size={15} color="#FFFFFF" />
+                                    )}
+                                    <Text style={[styles.actionBtnText, { fontSize: 13 }]}>
+                                      {downloadingMaterialId === String(item.id || item.file_url)
+                                        ? pt('Downloading...')
+                                        : pt('Download')}
+                                    </Text>
+                                  </TouchableOpacity>
+                                </View>
+                              ) : null}
+                            </View>
+                          );
+                        })}
+                      </View>
+                    ) : (
+                      <View style={[styles.emptyCard, { borderRadius: 16, paddingVertical: 32 }]}>
+                        <FileText size={30} color="#94A3B8" />
+                        <Text style={styles.emptyTitle}>
+                          {fq ? pt('No matching files found') : pt('No materials uploaded yet')}
+                        </Text>
+                        <Text style={styles.emptySub}>
+                          {fq
+                            ? pt(`No files matched "${materialFileSearchQuery.trim()}".`)
+                            : pt('No lecture notes or materials have been uploaded for this subject yet.')}
+                        </Text>
+                      </View>
+                    )
+                  ) : subjectGroups.length > 0 ? (
+                    <View
+                      style={{
+                        flexDirection: isTabletWide ? 'row' : 'column',
+                        flexWrap: isTabletWide ? 'wrap' : 'nowrap',
+                        gap: 10,
+                      }}
+                    >
+                      {subjectGroups.map((group) => {
+                        const count = group.items.length;
+                        return (
+                          <TouchableOpacity
+                            key={group.key}
+                            style={[
+                              styles.card,
+                              {
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: 10,
+                                padding: 14,
+                                borderRadius: 16,
+                                borderColor: count > 0 ? '#DBEAFE' : '#E2E8F0',
+                                width: isTabletWide ? '48.8%' : '100%',
+                              },
+                            ]}
+                            activeOpacity={0.75}
+                            onPress={() => {
+                              setExpandedMaterialSubject(group.key);
+                              setMaterialFileSearchQuery('');
+                              setShowMaterialSearch(false);
+                            }}
+                          >
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
+                              <View
+                                style={{
+                                  width: 42,
+                                  height: 42,
+                                  borderRadius: 12,
+                                  backgroundColor: count > 0 ? '#EFF6FF' : '#F8FAFC',
+                                  borderWidth: 1,
+                                  borderColor: count > 0 ? '#DBEAFE' : '#E2E8F0',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                }}
+                              >
+                                <BookOpen size={19} color={count > 0 ? '#1D4ED8' : '#64748B'} />
+                              </View>
+                              <View style={{ flex: 1 }}>
+                                <Text style={[styles.cardTitle, { fontSize: 14.5 }]} numberOfLines={2}>
+                                  {group.subjectName}
+                                </Text>
+                                {group.subjectCode ? (
+                                  <Text style={[styles.cardSub, { marginTop: 2, fontSize: 11.5 }]} numberOfLines={1}>
+                                    {group.subjectCode}
+                                  </Text>
+                                ) : null}
                               </View>
                             </View>
-                            <Text style={styles.cardSub}>
-                              {pt('Subject')}: {item.subject_name || item.subject || pt('General')}
-                              {item.topic ? ` • ${pt('Topic')}: ${item.topic}` : ''}
-                            </Text>
-                            {item.description ? (
-                              <Text style={[styles.cardSub, { marginTop: 4, color: '#475569' }]} numberOfLines={3}>
-                                {item.description}
-                              </Text>
-                            ) : null}
-                            {item.file_url ? (
-                              <TouchableOpacity
-                                style={[styles.actionBtn, { marginTop: 10, alignSelf: 'flex-start' }]}
-                                onPress={() => Linking.openURL(item.file_url)}
+
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                              <View
+                                style={[
+                                  styles.statusBadge,
+                                  {
+                                    backgroundColor: count > 0 ? '#EFF6FF' : '#F8FAFC',
+                                    borderWidth: 1,
+                                    borderColor: count > 0 ? '#DBEAFE' : '#E2E8F0',
+                                    paddingHorizontal: 9,
+                                    paddingVertical: 4,
+                                  },
+                                ]}
                               >
-                                <Download size={14} color="#FFFFFF" />
-                                <Text style={styles.actionBtnText}>{pt('Download Resource')}</Text>
-                              </TouchableOpacity>
-                            ) : null}
-                          </View>
+                                <Text
+                                  style={[
+                                    styles.statusBadgeText,
+                                    { color: count > 0 ? '#1D4ED8' : '#64748B', fontSize: 11 },
+                                  ]}
+                                >
+                                  {count} {count === 1 ? pt('Material') : pt('Materials')}
+                                </Text>
+                              </View>
+                              <ChevronRight size={18} color="#94A3B8" />
+                            </View>
+                          </TouchableOpacity>
                         );
                       })}
                     </View>
-                  </>
-                ) : (
-                  <View style={styles.emptyCard}>
-                    <BookOpen size={28} color="#94A3B8" />
-                    <Text style={styles.emptyTitle}>{pt('No Academic Materials')}</Text>
-                    <Text style={styles.emptySub}>{pt('No lecture notes or assignments have been uploaded for your section yet.')}</Text>
-                  </View>
-                )}
-              </View>
-            )}
+                  ) : (
+                    <View style={[styles.emptyCard, { borderRadius: 16, paddingVertical: 32 }]}>
+                      <BookOpen size={30} color="#94A3B8" />
+                      <Text style={styles.emptyTitle}>{pt('No Subjects or Materials')}</Text>
+                      <Text style={styles.emptySub}>
+                        {sq
+                          ? pt('No subjects or materials matched your search.')
+                          : pt('No subjects or study materials found for your section yet.')}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              );
+            })()}
 
             {/* 17. Internal Marks & Examination Results */}
             {module.id === 'internal-marks' && (

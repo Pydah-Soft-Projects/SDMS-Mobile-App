@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   ScrollView,
   RefreshControl,
@@ -9,6 +8,7 @@ import {
   TextInput,
   ActivityIndicator,
   Alert,
+  Text,
 } from 'react-native';
 import { CreditCard, Search, Receipt, CheckCircle, Clock, ChevronRight, User } from 'lucide-react-native';
 import Header from './Header';

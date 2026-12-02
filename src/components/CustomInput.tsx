@@ -2,13 +2,13 @@ import React, { useState, useRef } from 'react';
 import {
   View,
   TextInput,
-  Text,
   StyleSheet,
   TextInputProps,
   TouchableOpacity,
   Pressable,
   ViewStyle,
   StyleProp,
+  Text,
 } from 'react-native';
 
 interface CustomInputProps extends TextInputProps {

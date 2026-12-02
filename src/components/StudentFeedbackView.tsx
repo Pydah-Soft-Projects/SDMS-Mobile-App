@@ -994,13 +994,13 @@ const styles = StyleSheet.create({
   },
   heroEyebrowText: {
     fontSize: 9.5,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#DBEAFE',
     letterSpacing: 0.7,
   },
   heroTitle: {
     fontSize: 18,
-    fontWeight: '900',
+    fontWeight: '700',
     color: '#FFFFFF',
     lineHeight: 22,
     letterSpacing: -0.3,
@@ -1047,7 +1047,7 @@ const styles = StyleSheet.create({
   },
   emptyTitle: {
     fontSize: 16,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
   },
   emptySubtitle: {
@@ -1105,7 +1105,7 @@ const styles = StyleSheet.create({
   },
   sessionTitle: {
     fontSize: 16,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
     lineHeight: 22,
   },
@@ -1131,7 +1131,7 @@ const styles = StyleSheet.create({
   activeStatusText: {
     color: '#059669',
     fontSize: 10,
-    fontWeight: '800',
+    fontWeight: '700',
     letterSpacing: 0.5,
   },
   progressContainer: {
@@ -1154,7 +1154,7 @@ const styles = StyleSheet.create({
   },
   progressValue: {
     fontSize: 11.5,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0047BA',
   },
   progressBarTrack: {
@@ -1201,7 +1201,7 @@ const styles = StyleSheet.create({
   },
   segmentBtnTextActive: {
     color: '#0047BA',
-    fontWeight: '800',
+    fontWeight: '700',
   },
   // Search Bar
   searchBarContainer: {
@@ -1266,7 +1266,7 @@ const styles = StyleSheet.create({
   codeBadgeText: {
     color: '#1D4ED8',
     fontSize: 10.5,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   secBadge: {
     backgroundColor: '#F1F5F9',
@@ -1293,7 +1293,7 @@ const styles = StyleSheet.create({
   submittedBadgeText: {
     color: '#15803D',
     fontSize: 10.5,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   pendingBadge: {
     flexDirection: 'row',
@@ -1315,11 +1315,11 @@ const styles = StyleSheet.create({
   pendingBadgeText: {
     color: '#B45309',
     fontSize: 10.5,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   courseTitle: {
     fontSize: 15,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
     lineHeight: 21,
     marginBottom: 10,
@@ -1346,7 +1346,7 @@ const styles = StyleSheet.create({
   avatarText: {
     color: '#FFFFFF',
     fontSize: 12,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   facultyRoleText: {
     fontSize: 9.5,
@@ -1443,13 +1443,13 @@ const styles = StyleSheet.create({
   },
   modalSubjectCode: {
     fontSize: 11,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#1E3A8A',
     letterSpacing: 0.5,
   },
   modalSubjectTitle: {
     fontSize: 16,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
     marginTop: 2,
   },
@@ -1507,7 +1507,7 @@ const styles = StyleSheet.create({
   },
   requiredPillText: {
     fontSize: 9.5,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#B91C1C',
     letterSpacing: 0.5,
   },
@@ -1539,7 +1539,7 @@ const styles = StyleSheet.create({
   },
   scoreBadgeText: {
     fontSize: 11,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#B45309',
   },
   ratingDescText: {

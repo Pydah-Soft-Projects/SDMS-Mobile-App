@@ -2,12 +2,12 @@ import React, { useEffect, useState } from 'react';
 import {
   Modal,
   View,
-  Text,
   StyleSheet,
   TouchableOpacity,
   ScrollView,
   TextInput,
   Alert,
+  Text,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { X, Trash2, Terminal, Filter, RefreshCw } from 'lucide-react-native';
@@ -231,8 +231,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#38BDF8',
     fontFamily: 'monospace',
-    fontWeight: '700',
-  },
+    },
   editHint: {
     fontSize: 11,
     color: '#FCD34D',
@@ -320,8 +319,7 @@ const styles = StyleSheet.create({
   },
   badgeText: {
     fontSize: 10,
-    fontWeight: '800',
-    fontFamily: 'monospace',
+        fontFamily: 'monospace',
   },
   logTag: {
     fontSize: 11,

@@ -1,12 +1,12 @@
 import React from 'react';
 import {
   TouchableOpacity,
-  Text,
   ActivityIndicator,
   StyleSheet,
   ViewStyle,
   TextStyle,
   TouchableOpacityProps,
+  Text,
 } from 'react-native';
 
 interface CustomButtonProps extends TouchableOpacityProps {

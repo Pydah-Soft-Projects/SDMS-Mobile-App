@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
@@ -13,6 +12,7 @@ import {
   Platform,
   RefreshControl,
   KeyboardAvoidingView,
+  Text,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -1523,7 +1523,7 @@ const styles = StyleSheet.create({
   },
   heroStudentName: {
     fontSize: 20,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#FFFFFF',
     marginBottom: 8,
     letterSpacing: -0.2,
@@ -1547,7 +1547,7 @@ const styles = StyleSheet.create({
   },
   heroPillText: {
     fontSize: 11.5,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0047BA',
     letterSpacing: 0.2,
   },
@@ -1580,7 +1580,7 @@ const styles = StyleSheet.create({
   },
   parentDetailsTitle: {
     fontSize: 17,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
     letterSpacing: -0.2,
   },
@@ -1601,7 +1601,7 @@ const styles = StyleSheet.create({
   },
   parentGridValue: {
     fontSize: 15,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
     letterSpacing: -0.2,
   },
@@ -1673,7 +1673,7 @@ const styles = StyleSheet.create({
   actionBtnText: {
     color: '#FFFFFF',
     fontSize: 11.5,
-    fontWeight: '800',
+    fontWeight: '700',
     letterSpacing: 0.2,
   },
   // Pending Request Banner
@@ -1708,7 +1708,7 @@ const styles = StyleSheet.create({
   },
   pendingTitle: {
     fontSize: 13,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#92400E',
     flex: 1,
   },
@@ -1720,7 +1720,7 @@ const styles = StyleSheet.create({
   },
   pendingBadgeText: {
     fontSize: 9.5,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#92400E',
     textTransform: 'uppercase',
   },
@@ -1755,7 +1755,7 @@ const styles = StyleSheet.create({
   },
   chipVal: {
     fontSize: 10.5,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#1E3A8A',
   },
   pendingViewBtn: {
@@ -1772,7 +1772,7 @@ const styles = StyleSheet.create({
   pendingViewBtnText: {
     color: '#FFFFFF',
     fontSize: 11,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   // Rejection Banner
   rejectedBanner: {
@@ -1799,7 +1799,7 @@ const styles = StyleSheet.create({
   },
   rejectedTitle: {
     fontSize: 13,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#991B1B',
   },
   rejectedSubtitle: {
@@ -1823,7 +1823,7 @@ const styles = StyleSheet.create({
   rejectedEditBtnText: {
     color: '#FFFFFF',
     fontSize: 11,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   // 3. SEGMENTED TABS CONTAINER
   tabBarContainer: {
@@ -1863,7 +1863,7 @@ const styles = StyleSheet.create({
   },
   tabBtnTextActive: {
     color: '#FFFFFF',
-    fontWeight: '800',
+    fontWeight: '700',
   },
   // 4. DETAILS CARD
   detailsCard: {
@@ -1898,7 +1898,7 @@ const styles = StyleSheet.create({
   },
   detailsCardTitle: {
     fontSize: 15.5,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0047BA',
     letterSpacing: -0.2,
   },
@@ -1924,7 +1924,7 @@ const styles = StyleSheet.create({
   },
   detailRowValue: {
     fontSize: 13.5,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
     textAlign: 'right',
     marginLeft: 12,
@@ -1949,7 +1949,7 @@ const styles = StyleSheet.create({
   },
   staffTitle: {
     fontSize: 14,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#1E293B',
   },
   staffRow: {
@@ -1988,7 +1988,7 @@ const styles = StyleSheet.create({
   logoutButtonText: {
     color: '#FFFFFF',
     fontSize: 13,
-    fontWeight: '900',
+    fontWeight: '700',
     letterSpacing: 0.8,
   },
   // Modals
@@ -2034,7 +2034,7 @@ const styles = StyleSheet.create({
   modalTitle: {
     color: '#0F172A',
     fontSize: 17,
-    fontWeight: '800',
+    fontWeight: '700',
     textAlign: 'center',
   },
   modalSubtitle: {
@@ -2105,6 +2105,6 @@ const styles = StyleSheet.create({
   modalBtnSubmitText: {
     color: '#FFFFFF',
     fontSize: 13,
-    fontWeight: '800',
+    fontWeight: '700',
   },
 });

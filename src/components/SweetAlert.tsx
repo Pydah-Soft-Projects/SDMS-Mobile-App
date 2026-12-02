@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   Modal,
   TouchableOpacity,
@@ -9,6 +8,7 @@ import {
   Dimensions,
   Platform,
   BackHandler,
+  Text,
 } from 'react-native';
 import {
   LogOut,
@@ -555,7 +555,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 18,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
     textAlign: 'center',
     letterSpacing: -0.3,
@@ -595,7 +595,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   confirmButtonText: {
-    fontWeight: '800',
+    fontWeight: '700',
   },
   cancelButtonText: {
     fontWeight: '700',

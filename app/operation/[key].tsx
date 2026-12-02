@@ -1,7 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   ScrollView,
   RefreshControl,
@@ -11,6 +10,7 @@ import {
   Modal,
   Alert,
   Switch,
+  Text,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -1865,7 +1865,7 @@ export default function OperationScreen() {
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
                     <View style={[styles.colDot, { backgroundColor: col.is_active !== false ? '#10B981' : '#94A3B8' }]} />
                     <View style={{ flex: 1 }}>
-                      <Text style={[styles.settingsColTitle, isSel && { color: '#1E3A8A', fontWeight: '800' }]}>
+                      <Text style={[styles.settingsColTitle, isSel && { color: '#1E3A8A', fontWeight: '700' }]}>
                         {col.name}
                       </Text>
                       {col.code && <Text style={styles.settingsColCode}>Code: {col.code}</Text>}
@@ -1964,7 +1964,7 @@ export default function OperationScreen() {
                     activeOpacity={0.7}
                   >
                     <View style={{ flex: 1 }}>
-                      <Text style={[styles.settingsCourseTitle, isSel && { color: '#7C3AED', fontWeight: '800' }]}>
+                      <Text style={[styles.settingsCourseTitle, isSel && { color: '#7C3AED', fontWeight: '700' }]}>
                         {crs.name}
                       </Text>
                       <Text style={styles.settingsCourseMeta}>
@@ -2220,7 +2220,7 @@ export default function OperationScreen() {
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                     <Text style={styles.settingsHolidayTitle}>{q.name}</Text>
                     <View style={[styles.settingsBatchChip, { backgroundColor: '#EEF2FF', paddingVertical: 2 }]}>
-                      <Text style={{ fontSize: 10, fontWeight: '800', color: '#1E3A8A' }}>{q.code || 'QUOTA'}</Text>
+                      <Text style={{ fontSize: 10, fontWeight: '700', color: '#1E3A8A' }}>{q.code || 'QUOTA'}</Text>
                     </View>
                   </View>
                   <Text style={styles.settingsHolidaySub}>Status: {isAct ? 'Active' : 'Inactive'}</Text>
@@ -2544,7 +2544,7 @@ export default function OperationScreen() {
                 <View style={{ flex: 1 }}>
                   <Text style={styles.settingsHolidayTitle}>{entry.course || 'Program'} - {entry.batch || 'Batch'}</Text>
                   <Text style={styles.settingsHolidaySub}>College: {entry.college || 'All Institutions'}</Text>
-                  <Text style={[styles.settingsHolidaySub, { color: '#DB2777', fontWeight: '800', marginTop: 2 }]}>
+                  <Text style={[styles.settingsHolidaySub, { color: '#DB2777', fontWeight: '700', marginTop: 2 }]}>
                     Sanctioned RTF: ₹{Number(entry.amount || entry.sanctioned || 0).toLocaleString('en-IN')}
                   </Text>
                 </View>
@@ -2951,7 +2951,7 @@ export default function OperationScreen() {
             <View style={styles.countSummaryBar}>
               <Text style={styles.countSummaryText}>
                 Total Records:{' '}
-                <Text style={{ fontWeight: '800', color: '#1E3A8A' }}>
+                <Text style={{ fontWeight: '700', color: '#1E3A8A' }}>
                   {totalCount.toLocaleString()}
                 </Text>
                 {totalPages > 1 ? ` • Page ${page} of ${totalPages}` : ''}
@@ -5299,7 +5299,7 @@ const styles = StyleSheet.create({
   },
   topBarTitle: {
     fontSize: 16,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
   },
   topBarSub: {
@@ -5449,7 +5449,7 @@ const styles = StyleSheet.create({
   },
   attBadgeText: {
     fontSize: 12,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   attBadgeTextPres: {
     color: '#15803D',
@@ -5469,7 +5469,7 @@ const styles = StyleSheet.create({
   },
   submitAttBtnText: {
     color: '#FFFFFF',
-    fontWeight: '800',
+    fontWeight: '700',
     fontSize: 15,
   },
   actionCard: {
@@ -5676,7 +5676,7 @@ const styles = StyleSheet.create({
   },
   modalName: {
     fontSize: 17,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
   },
   modalPin: {
@@ -5754,7 +5754,7 @@ const styles = StyleSheet.create({
   },
   dialogTitle: {
     fontSize: 17,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
   },
   dialogSub: {
@@ -5902,7 +5902,7 @@ const styles = StyleSheet.create({
   currentPageNumber: {
     color: '#FFFFFF',
     fontSize: 13,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   filterTriggerBtn: {
     flexDirection: 'row',
@@ -6076,7 +6076,7 @@ const styles = StyleSheet.create({
   },
   attSummaryTitle: {
     fontSize: 15,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
     marginTop: 2,
   },
@@ -6088,7 +6088,7 @@ const styles = StyleSheet.create({
   },
   attRateBadgeText: {
     fontSize: 14,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#15803D',
   },
   attSummaryRow: {
@@ -6108,7 +6108,7 @@ const styles = StyleSheet.create({
   },
   attSummaryVal: {
     fontSize: 16,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
   },
   attToolbar: {
@@ -6160,7 +6160,7 @@ const styles = StyleSheet.create({
   },
   smsStatVal: {
     fontSize: 15,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
     marginTop: 2,
   },
@@ -6197,7 +6197,7 @@ const styles = StyleSheet.create({
   },
   smsLogPhone: {
     fontSize: 14,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
   },
   smsLogSub: {
@@ -6281,7 +6281,7 @@ const styles = StyleSheet.create({
   },
   reportTitle: {
     fontSize: 15,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
   },
   reportSub: {
@@ -6317,7 +6317,7 @@ const styles = StyleSheet.create({
   },
   reportMetricVal: {
     fontSize: 14,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
   },
   // SERVICES CONFIG STYLES
@@ -6332,7 +6332,7 @@ const styles = StyleSheet.create({
   servicePriceText: {
     color: '#065F46',
     fontSize: 11,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   serviceDesc: {
     fontSize: 12,
@@ -6402,7 +6402,7 @@ const styles = StyleSheet.create({
   },
   settingsNavCardTitleActive: {
     color: '#1E3A8A',
-    fontWeight: '800',
+    fontWeight: '700',
   },
   settingsNavCardSub: {
     fontSize: 9.5,
@@ -6433,7 +6433,7 @@ const styles = StyleSheet.create({
   },
   settingsSummaryVal: {
     fontSize: 11,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
   },
   settingsSectionBox: {
@@ -6452,7 +6452,7 @@ const styles = StyleSheet.create({
   },
   settingsSectionTitle: {
     fontSize: 13,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
   },
   settingsAddBtn: {
@@ -6664,7 +6664,7 @@ const styles = StyleSheet.create({
   },
   settingsSaveBtnText: {
     fontSize: 13,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#FFFFFF',
   },
 });

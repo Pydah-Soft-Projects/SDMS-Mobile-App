@@ -3,7 +3,6 @@ import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
   View,
-  Text,
   StyleSheet,
   ScrollView,
   RefreshControl,
@@ -16,6 +15,7 @@ import {
   Modal,
   Dimensions,
   Animated,
+  Text,
 } from 'react-native';
 import {
   Bell,
@@ -1560,7 +1560,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 16,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
     marginBottom: 6,
     lineHeight: 22,
@@ -1761,7 +1761,7 @@ const styles = StyleSheet.create({
   },
   modalTitle: {
     fontSize: 18,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
     lineHeight: 25,
     marginBottom: 8,
@@ -1808,7 +1808,7 @@ const styles = StyleSheet.create({
   },
   modalBodyHeading: {
     fontSize: 11.5,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#1E3A8A',
     textTransform: 'uppercase',
     letterSpacing: 0.6,
@@ -1893,7 +1893,7 @@ const styles = StyleSheet.create({
   },
   pollTagText: {
     fontSize: 10,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#1E3A8A',
     letterSpacing: 0.5,
   },
@@ -1924,7 +1924,7 @@ const styles = StyleSheet.create({
   },
   pollStatusTextVoted: {
     fontSize: 10,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#059669',
   },
   pollStatusBadgeUrgent: {
@@ -1940,7 +1940,7 @@ const styles = StyleSheet.create({
   },
   pollStatusTextUrgent: {
     fontSize: 10,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#DC2626',
   },
   pollStatusBadgeEnded: {
@@ -1959,7 +1959,7 @@ const styles = StyleSheet.create({
   },
   pollQuestionText: {
     fontSize: 15,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
     lineHeight: 22,
   },
@@ -2017,7 +2017,7 @@ const styles = StyleSheet.create({
   },
   pollOptionBtnTextSelected: {
     color: '#1E3A8A',
-    fontWeight: '800',
+    fontWeight: '700',
   },
   pollRadioCircle: {
     width: 20,
@@ -2058,7 +2058,7 @@ const styles = StyleSheet.create({
   confirmVoteBtnText: {
     color: '#FFFFFF',
     fontSize: 13,
-    fontWeight: '800',
+    fontWeight: '700',
     letterSpacing: 0.2,
   },
   pollConfidentialHint: {
@@ -2120,7 +2120,7 @@ const styles = StyleSheet.create({
     color: '#334155',
   },
   pollResultOptionTextMyChoice: {
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#1E3A8A',
   },
   myChoicePill: {
@@ -2131,12 +2131,12 @@ const styles = StyleSheet.create({
   },
   myChoicePillText: {
     fontSize: 9,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#FFFFFF',
   },
   pollResultPctText: {
     fontSize: 12.5,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#475569',
   },
   pollResultPctTextMyChoice: {

@@ -1,7 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   Modal,
   TouchableOpacity,
@@ -25,6 +24,8 @@ import {
 } from 'lucide-react-native';
 import { getStaticFileUrl } from '../config/api';
 import { useParentTranslation } from '../utils/parentTranslations';
+import AppText from './AppText';
+import { FontFamily } from '../theme/typography';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const CARD_WIDTH = Math.min(SCREEN_WIDTH - 48, 330);
@@ -182,18 +183,18 @@ export default function DigitalStudentIdCardModal({
             resizeMode="contain"
           />
           <View style={styles.headerTitleCol}>
-            <Text style={styles.collegeNameText} numberOfLines={2}>
+            <AppText style={styles.collegeNameText} numberOfLines={2}>
               {collegeName.toUpperCase()}
-            </Text>
-            <Text style={styles.collegeSubText}>
+            </AppText>
+            <AppText style={styles.collegeSubText}>
               AFFILIATED TO JNTUK • APPROVED BY AICTE
-            </Text>
+            </AppText>
           </View>
         </View>
 
         {/* Identity Card Ribbon */}
         <View style={styles.ribbonBanner}>
-          <Text style={styles.ribbonText}>STUDENT IDENTITY CARD</Text>
+          <AppText style={styles.ribbonText}>STUDENT IDENTITY CARD</AppText>
         </View>
       </View>
 
@@ -213,48 +214,48 @@ export default function DigitalStudentIdCardModal({
         </View>
 
         {/* Student Name */}
-        <Text style={styles.frontStudentName} numberOfLines={2}>
+        <AppText style={styles.frontStudentName} numberOfLines={2}>
           {studentName}
-        </Text>
+        </AppText>
 
         {/* PIN Badge */}
         <View style={styles.pinBadge}>
-          <Text style={styles.pinBadgeLabel}>{pt('PIN / ROLL NO:')}</Text>
-          <Text style={styles.pinBadgeVal}>{pinNo}</Text>
+          <AppText style={styles.pinBadgeLabel}>{pt('PIN / ROLL NO:')}</AppText>
+          <AppText style={styles.pinBadgeVal}>{pinNo}</AppText>
         </View>
 
         {/* Details Table */}
         <View style={styles.detailsGrid}>
           <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>{pt('Course')}</Text>
-            <Text style={styles.detailColon}>:</Text>
-            <Text style={styles.detailVal} numberOfLines={1}>
+            <AppText style={styles.detailLabel}>{pt('Course')}</AppText>
+            <AppText style={styles.detailColon}>:</AppText>
+            <AppText style={styles.detailVal} numberOfLines={1}>
               {program}
-            </Text>
+            </AppText>
           </View>
 
           {branch ? (
             <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>{pt('Branch')}</Text>
-              <Text style={styles.detailColon}>:</Text>
-              <Text style={styles.detailVal} numberOfLines={1}>
+              <AppText style={styles.detailLabel}>{pt('Branch')}</AppText>
+              <AppText style={styles.detailColon}>:</AppText>
+              <AppText style={styles.detailVal} numberOfLines={1}>
                 {branch}
-              </Text>
+              </AppText>
             </View>
           ) : null}
 
           <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>{pt('Batch')}</Text>
-            <Text style={styles.detailColon}>:</Text>
-            <Text style={styles.detailVal}>{batchStr}</Text>
+            <AppText style={styles.detailLabel}>{pt('Batch')}</AppText>
+            <AppText style={styles.detailColon}>:</AppText>
+            <AppText style={styles.detailVal}>{batchStr}</AppText>
           </View>
 
           <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>{pt('Valid Upto')}</Text>
-            <Text style={styles.detailColon}>:</Text>
-            <Text style={[styles.detailVal, { color: '#B91C1C', fontWeight: '800' }]}>
+            <AppText style={styles.detailLabel}>{pt('Valid Upto')}</AppText>
+            <AppText style={styles.detailColon}>:</AppText>
+            <AppText style={[styles.detailVal, { color: '#B91C1C', fontFamily: FontFamily.bold }]}>
               {validityStr}
-            </Text>
+            </AppText>
           </View>
         </View>
       </View>
@@ -274,15 +275,15 @@ export default function DigitalStudentIdCardModal({
               />
             ))}
           </View>
-          <Text style={styles.barcodeText}>{pinNo}</Text>
+          <AppText style={styles.barcodeText}>{pinNo}</AppText>
         </View>
 
         {/* Principal Signature */}
         <View style={styles.signatureCol}>
           <View style={styles.signatureSeal}>
-            <Text style={styles.signatureScript}>P.V. Rao</Text>
+            <AppText style={styles.signatureScript}>P.V. Rao</AppText>
           </View>
-          <Text style={styles.signatureLabel}>PRINCIPAL</Text>
+          <AppText style={styles.signatureLabel}>PRINCIPAL</AppText>
         </View>
       </View>
     </View>
@@ -293,87 +294,87 @@ export default function DigitalStudentIdCardModal({
     <View style={[styles.idCard, { width: CARD_WIDTH, height: CARD_HEIGHT }]}>
       {/* Top Red Header */}
       <View style={styles.backHeader}>
-        <Text style={styles.backCollegeTitle} numberOfLines={2}>
+        <AppText style={styles.backCollegeTitle} numberOfLines={2}>
           {collegeName.toUpperCase()}
-        </Text>
-        <Text style={styles.backCampusText}>
+        </AppText>
+        <AppText style={styles.backCampusText}>
           Yanam Road, Matlapalem, Kakinada - 533003, A.P.
-        </Text>
+        </AppText>
       </View>
 
       {/* Back Body: Personal Particulars */}
       <View style={styles.backBody}>
         <View style={styles.backParticularsCard}>
-          <Text style={styles.backSectionTitle}>{pt('STUDENT PARTICULARS')}</Text>
+          <AppText style={styles.backSectionTitle}>{pt('STUDENT PARTICULARS')}</AppText>
 
           <View style={styles.backDetailRow}>
-            <Text style={styles.backDetailLabel}>{pt("Father's Name")}</Text>
-            <Text style={styles.backDetailColon}>:</Text>
-            <Text style={styles.backDetailVal} numberOfLines={1}>
+            <AppText style={styles.backDetailLabel}>{pt("Father's Name")}</AppText>
+            <AppText style={styles.backDetailColon}>:</AppText>
+            <AppText style={styles.backDetailVal} numberOfLines={1}>
               {fatherName}
-            </Text>
+            </AppText>
           </View>
 
           <View style={styles.backDetailRow}>
-            <Text style={styles.backDetailLabel}>{pt('Date of Birth')}</Text>
-            <Text style={styles.backDetailColon}>:</Text>
-            <Text style={styles.backDetailVal}>{formattedDob}</Text>
+            <AppText style={styles.backDetailLabel}>{pt('Date of Birth')}</AppText>
+            <AppText style={styles.backDetailColon}>:</AppText>
+            <AppText style={styles.backDetailVal}>{formattedDob}</AppText>
           </View>
 
           <View style={styles.backDetailRow}>
-            <Text style={styles.backDetailLabel}>{pt('Blood Group')}</Text>
-            <Text style={styles.backDetailColon}>:</Text>
-            <Text style={[styles.backDetailVal, { color: '#DC2626', fontWeight: '800' }]}>
+            <AppText style={styles.backDetailLabel}>{pt('Blood Group')}</AppText>
+            <AppText style={styles.backDetailColon}>:</AppText>
+            <AppText style={[styles.backDetailVal, { color: '#DC2626', fontFamily: FontFamily.bold }]}>
               {bloodGroup}
-            </Text>
+            </AppText>
           </View>
 
           <View style={styles.backDetailRow}>
-            <Text style={styles.backDetailLabel}>{pt('Student Contact')}</Text>
-            <Text style={styles.backDetailColon}>:</Text>
-            <Text style={styles.backDetailVal}>{mobile}</Text>
+            <AppText style={styles.backDetailLabel}>{pt('Student Contact')}</AppText>
+            <AppText style={styles.backDetailColon}>:</AppText>
+            <AppText style={styles.backDetailVal}>{mobile}</AppText>
           </View>
 
           <View style={styles.backDetailRow}>
-            <Text style={styles.backDetailLabel}>{pt('Emergency No')}</Text>
-            <Text style={styles.backDetailColon}>:</Text>
-            <Text style={styles.backDetailVal}>{emergencyMobile}</Text>
+            <AppText style={styles.backDetailLabel}>{pt('Emergency No')}</AppText>
+            <AppText style={styles.backDetailColon}>:</AppText>
+            <AppText style={styles.backDetailVal}>{emergencyMobile}</AppText>
           </View>
 
           <View style={[styles.backDetailRow, { alignItems: 'flex-start' }]}>
-            <Text style={[styles.backDetailLabel, { marginTop: 1 }]}>{pt('Address')}</Text>
-            <Text style={[styles.backDetailColon, { marginTop: 1 }]}>:</Text>
-            <Text style={styles.backDetailValAddress} numberOfLines={3}>
+            <AppText style={[styles.backDetailLabel, { marginTop: 1 }]}>{pt('Address')}</AppText>
+            <AppText style={[styles.backDetailColon, { marginTop: 1 }]}>:</AppText>
+            <AppText style={styles.backDetailValAddress} numberOfLines={3}>
               {address}
-            </Text>
+            </AppText>
           </View>
         </View>
 
         {/* Institutional Rules */}
         <View style={styles.rulesBox}>
-          <Text style={styles.rulesTitle}>INSTRUCTIONS & POLICIES</Text>
-          <Text style={styles.ruleItem}>
+          <AppText style={styles.rulesTitle}>INSTRUCTIONS & POLICIES</AppText>
+          <AppText style={styles.ruleItem}>
             1. This card is non-transferable and remains the institutional property of the college.
-          </Text>
-          <Text style={styles.ruleItem}>
+          </AppText>
+          <AppText style={styles.ruleItem}>
             2. The cardholder must produce it on demand for campus entry, library, and examinations.
-          </Text>
-          <Text style={styles.ruleItem}>
+          </AppText>
+          <AppText style={styles.ruleItem}>
             3. If found, please return to College Administrative Office, Kakinada.
-          </Text>
+          </AppText>
         </View>
       </View>
 
       {/* Back Footer */}
       <View style={styles.backFooter}>
         <View style={styles.backFooterCol}>
-          <Text style={styles.backFooterLabel}>HELPLINE</Text>
-          <Text style={styles.backFooterVal}>+91 94943 94943</Text>
+          <AppText style={styles.backFooterLabel}>HELPLINE</AppText>
+          <AppText style={styles.backFooterVal}>+91 94943 94943</AppText>
         </View>
         <View style={styles.backFooterDivider} />
         <View style={styles.backFooterCol}>
-          <Text style={styles.backFooterLabel}>OFFICIAL PORTAL</Text>
-          <Text style={styles.backFooterVal}>www.pydah.edu.in</Text>
+          <AppText style={styles.backFooterLabel}>OFFICIAL PORTAL</AppText>
+          <AppText style={styles.backFooterVal}>www.pydah.edu.in</AppText>
         </View>
       </View>
     </View>
@@ -399,15 +400,15 @@ export default function DigitalStudentIdCardModal({
               </View>
               <View>
                 <View style={styles.titleRow}>
-                  <Text style={styles.modalTitle}>{pt('ID Card')}</Text>
+                  <AppText style={styles.modalTitle}>{pt('ID Card')}</AppText>
                   <View style={styles.verifiedBadge}>
                     <ShieldCheck size={11} color="#15803D" style={{ marginRight: 3 }} />
-                    <Text style={styles.verifiedText}>{pt('Verified')}</Text>
+                    <AppText style={styles.verifiedText}>{pt('Verified')}</AppText>
                   </View>
                 </View>
-                <Text style={styles.modalSub}>
+                <AppText style={styles.modalSub}>
                   {pt('Official Student Digital Identity Record')}
-                </Text>
+                </AppText>
               </View>
             </View>
 
@@ -430,14 +431,14 @@ export default function DigitalStudentIdCardModal({
                 ]}
                 onPress={() => setActiveSide('both')}
               >
-                <Text
+                <AppText
                   style={[
                     styles.segmentText,
                     activeSide === 'both' && styles.segmentTextActive,
                   ]}
                 >
                   {pt('Both Sides')}
-                </Text>
+                </AppText>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -447,14 +448,14 @@ export default function DigitalStudentIdCardModal({
                 ]}
                 onPress={() => setActiveSide('front')}
               >
-                <Text
+                <AppText
                   style={[
                     styles.segmentText,
                     activeSide === 'front' && styles.segmentTextActive,
                   ]}
                 >
                   {pt('Front')}
-                </Text>
+                </AppText>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -464,14 +465,14 @@ export default function DigitalStudentIdCardModal({
                 ]}
                 onPress={() => setActiveSide('back')}
               >
-                <Text
+                <AppText
                   style={[
                     styles.segmentText,
                     activeSide === 'back' && styles.segmentTextActive,
                   ]}
                 >
                   {pt('Back')}
-                </Text>
+                </AppText>
               </TouchableOpacity>
             </View>
           </View>
@@ -484,14 +485,14 @@ export default function DigitalStudentIdCardModal({
           >
             {(activeSide === 'both' || activeSide === 'front') && (
               <View style={styles.cardWrapper}>
-                <Text style={styles.cardSideLabel}>{pt('FRONT SIDE')}</Text>
+                <AppText style={styles.cardSideLabel}>{pt('FRONT SIDE')}</AppText>
                 {renderFrontCard()}
               </View>
             )}
 
             {(activeSide === 'both' || activeSide === 'back') && (
               <View style={[styles.cardWrapper, activeSide === 'both' && { marginTop: 20 }]}>
-                <Text style={styles.cardSideLabel}>{pt('BACK SIDE')}</Text>
+                <AppText style={styles.cardSideLabel}>{pt('BACK SIDE')}</AppText>
                 {renderBackCard()}
               </View>
             )}
@@ -562,7 +563,7 @@ const styles = StyleSheet.create({
   },
   modalTitle: {
     fontSize: 16,
-    fontWeight: '900',
+    fontFamily: FontFamily.bold,
     color: '#0F172A',
   },
   verifiedBadge: {
@@ -577,7 +578,7 @@ const styles = StyleSheet.create({
   },
   verifiedText: {
     fontSize: 9.5,
-    fontWeight: '800',
+    fontFamily: FontFamily.bold,
     color: '#15803D',
     textTransform: 'uppercase',
   },
@@ -617,7 +618,7 @@ const styles = StyleSheet.create({
   },
   segmentText: {
     fontSize: 11,
-    fontWeight: '700',
+    fontFamily: FontFamily.bold,
     color: '#64748B',
   },
   segmentTextActive: {
@@ -635,7 +636,7 @@ const styles = StyleSheet.create({
   },
   cardSideLabel: {
     fontSize: 10,
-    fontWeight: '900',
+    fontFamily: FontFamily.bold,
     color: '#94A3B8',
     letterSpacing: 1,
     marginBottom: 8,
@@ -679,14 +680,14 @@ const styles = StyleSheet.create({
   },
   collegeNameText: {
     fontSize: 11.5,
-    fontWeight: '900',
+    fontFamily: FontFamily.bold,
     color: '#FFFFFF',
     letterSpacing: 0.2,
   },
   collegeSubText: {
     fontSize: 7.5,
     color: '#FEE2E2',
-    fontWeight: '600',
+    fontFamily: FontFamily.semiBold,
     marginTop: 1,
   },
   ribbonBanner: {
@@ -698,7 +699,7 @@ const styles = StyleSheet.create({
   },
   ribbonText: {
     fontSize: 8.5,
-    fontWeight: '900',
+    fontFamily: FontFamily.bold,
     color: '#FEF08A',
     letterSpacing: 0.8,
   },
@@ -736,7 +737,7 @@ const styles = StyleSheet.create({
   },
   frontStudentName: {
     fontSize: 14,
-    fontWeight: '900',
+    fontFamily: FontFamily.bold,
     color: '#0F172A',
     textAlign: 'center',
     letterSpacing: 0.2,
@@ -756,12 +757,11 @@ const styles = StyleSheet.create({
   },
   pinBadgeLabel: {
     fontSize: 8.5,
-    fontWeight: '700',
+    fontFamily: FontFamily.bold,
     color: '#991B1B',
   },
   pinBadgeVal: {
     fontSize: 10,
-    fontWeight: '900',
     color: '#B91C1C',
     fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
   },
@@ -782,19 +782,19 @@ const styles = StyleSheet.create({
   detailLabel: {
     width: 60,
     fontSize: 9.5,
-    fontWeight: '700',
+    fontFamily: FontFamily.bold,
     color: '#475569',
   },
   detailColon: {
     width: 10,
     fontSize: 9.5,
-    fontWeight: '700',
+    fontFamily: FontFamily.bold,
     color: '#64748B',
   },
   detailVal: {
     flex: 1,
     fontSize: 10,
-    fontWeight: '700',
+    fontFamily: FontFamily.bold,
     color: '#0F172A',
   },
   frontFooter: {
@@ -835,13 +835,13 @@ const styles = StyleSheet.create({
   },
   signatureScript: {
     fontSize: 13,
-    fontWeight: '600',
+    fontFamily: FontFamily.semiBold,
     color: '#1E3A8A',
     fontStyle: 'italic',
   },
   signatureLabel: {
     fontSize: 7.5,
-    fontWeight: '800',
+    fontFamily: FontFamily.bold,
     color: '#64748B',
     marginTop: 2,
   },
@@ -855,7 +855,7 @@ const styles = StyleSheet.create({
   },
   backCollegeTitle: {
     fontSize: 11,
-    fontWeight: '900',
+    fontFamily: FontFamily.bold,
     color: '#FFFFFF',
     textAlign: 'center',
   },
@@ -881,7 +881,7 @@ const styles = StyleSheet.create({
   },
   backSectionTitle: {
     fontSize: 8.5,
-    fontWeight: '900',
+    fontFamily: FontFamily.bold,
     color: '#B91C1C',
     letterSpacing: 0.5,
     marginBottom: 2,
@@ -893,25 +893,25 @@ const styles = StyleSheet.create({
   backDetailLabel: {
     width: 82,
     fontSize: 9,
-    fontWeight: '700',
+    fontFamily: FontFamily.bold,
     color: '#475569',
   },
   backDetailColon: {
     width: 8,
     fontSize: 9,
-    fontWeight: '700',
+    fontFamily: FontFamily.bold,
     color: '#64748B',
   },
   backDetailVal: {
     flex: 1,
     fontSize: 9.5,
-    fontWeight: '700',
+    fontFamily: FontFamily.bold,
     color: '#0F172A',
   },
   backDetailValAddress: {
     flex: 1,
     fontSize: 9,
-    fontWeight: '600',
+    fontFamily: FontFamily.semiBold,
     color: '#334155',
     lineHeight: 12,
   },
@@ -925,7 +925,7 @@ const styles = StyleSheet.create({
   },
   rulesTitle: {
     fontSize: 8,
-    fontWeight: '900',
+    fontFamily: FontFamily.bold,
     color: '#0F172A',
     letterSpacing: 0.5,
     marginBottom: 2,
@@ -953,12 +953,12 @@ const styles = StyleSheet.create({
   },
   backFooterLabel: {
     fontSize: 7,
-    fontWeight: '800',
+    fontFamily: FontFamily.bold,
     color: '#94A3B8',
   },
   backFooterVal: {
     fontSize: 8.5,
-    fontWeight: '800',
+    fontFamily: FontFamily.bold,
     color: '#FFFFFF',
     marginTop: 1,
   },

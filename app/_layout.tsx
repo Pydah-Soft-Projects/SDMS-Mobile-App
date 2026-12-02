@@ -1,7 +1,12 @@
 import React, { useEffect, useState, useRef } from 'react';
+import { ActivityIndicator, Alert, AppState, AppStateStatus, Image, Platform, View, LogBox } from 'react-native';
+import { initGlobalFont } from '../src/utils/customFont';
+
+// Initialize global bundled font family before importing screen/component modules
+initGlobalFont();
+
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator, Alert, AppState, AppStateStatus, Image, Platform, View, LogBox } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
 
 LogBox.ignoreAllLogs(true);
@@ -16,14 +21,10 @@ import NotificationBanner from '../src/components/NotificationBanner';
 import NotificationPermissionModal from '../src/components/NotificationPermissionModal';
 import { SweetAlertContainer } from '../src/components/SweetAlert';
 import notificationService, { isExpoGo } from '../src/services/notificationService';
-import { initGlobalFont } from '../src/utils/customFont';
 import AnimatedSplashScreen from '../src/components/AnimatedSplashScreen';
 
 // Keep the native splash screen visible while JavaScript engine initializes
 SplashScreen.preventAutoHideAsync().catch(() => {});
-
-// Initialize global bundled font family
-initGlobalFont();
 
 // Suppress known Expo Go push notification warning in local development
 LogBox.ignoreLogs([

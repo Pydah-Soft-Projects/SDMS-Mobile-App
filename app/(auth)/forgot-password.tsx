@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
+import { View, StyleSheet, ScrollView, TouchableOpacity, Alert, Text } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ArrowLeft, KeyRound } from 'lucide-react-native';
 import CustomInput from '../../src/components/CustomInput';

@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   TouchableOpacity,
   Image,
   Platform,
   StatusBar as RNStatusBar,
+  Text,
 } from 'react-native';
 import { BellRing, ArrowLeft } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -259,7 +259,7 @@ const styles = StyleSheet.create({
   title: {
     flexShrink: 1,
     fontSize: 16,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
     letterSpacing: -0.2,
   },
@@ -272,7 +272,7 @@ const styles = StyleSheet.create({
   },
   teluguTagText: {
     fontSize: 15,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#B47B2B',
     marginLeft: 3,
   },
@@ -313,7 +313,7 @@ const styles = StyleSheet.create({
   badgeText: {
     color: '#FFFFFF',
     fontSize: 8.5,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   profileBtn: {
     width: 32,
@@ -334,7 +334,7 @@ const styles = StyleSheet.create({
   profileInitialText: {
     color: '#FFFFFF',
     fontSize: 13,
-    fontWeight: '800',
+    fontWeight: '700',
   },
 });
 

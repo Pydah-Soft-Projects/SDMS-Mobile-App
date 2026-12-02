@@ -1,7 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   TouchableOpacity,
   TextInput,
@@ -10,6 +9,7 @@ import {
   Alert,
   ScrollView,
   Image,
+  Text,
 } from 'react-native';
 import {
   Sparkles,
@@ -277,10 +277,10 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
           resizeMode="cover"
         />
         <View style={styles.heroContentOverlay}>
-          <View style={styles.heroEyebrowPill}>
-            <FileText size={12} color="#93C5FD" />
-            <Text style={styles.heroEyebrowText}>{pt('CAMPUS SERVICES')}</Text>
-          </View>
+          {/* <View style={styles.heroEyebrowPill}> */}
+            {/* <FileText size={12} color="#93C5FD" />
+            <Text style={styles.heroEyebrowText}>{pt('CAMPUS SERVICES')}</Text> */}
+          {/* </View> */}
           <Text style={styles.heroTitle}>{pt('Campus Services')}</Text>
           <Text style={styles.heroSubtitle}>
             {pt('Certificates, Bonafides')}{'\n'}&amp; {pt('Request Tracking')}
@@ -487,14 +487,6 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
             <Text style={styles.requestsHeaderTitle}>
               {pt('My Submitted Requests')} ({allRequests.length})
             </Text>
-            <TouchableOpacity
-              onPress={handleManualRefresh}
-              style={styles.refreshIconButton}
-              activeOpacity={0.7}
-            >
-              <RefreshCw size={14} color="#1E3A8A" />
-              <Text style={styles.refreshText}>{pt('Refresh')}</Text>
-            </TouchableOpacity>
           </View>
 
           {allRequests.length > 0 ? (
@@ -757,13 +749,13 @@ const styles = StyleSheet.create({
   },
   heroEyebrowText: {
     fontSize: 9.5,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#DBEAFE',
     letterSpacing: 0.7,
   },
   heroTitle: {
     fontSize: 20,
-    fontWeight: '900',
+    fontWeight: '700',
     color: '#FFFFFF',
     lineHeight: 24,
     letterSpacing: -0.3,
@@ -813,7 +805,7 @@ const styles = StyleSheet.create({
   },
   tabButtonTextActive: {
     color: '#0047BA',
-    fontWeight: '800',
+    fontWeight: '700',
   },
   tabBadge: {
     paddingHorizontal: 6,
@@ -828,7 +820,7 @@ const styles = StyleSheet.create({
   },
   tabBadgeText: {
     fontSize: 10.5,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   tabBadgeTextActive: {
     color: '#0047BA',
@@ -857,13 +849,13 @@ const styles = StyleSheet.create({
   },
   statLabel: {
     fontSize: 10.5,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#64748B',
     letterSpacing: 0.6,
   },
   statNumber: {
     fontSize: 22,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
     marginTop: 2,
   },
@@ -935,20 +927,20 @@ const styles = StyleSheet.create({
   },
   feeAmount: {
     fontSize: 19,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
     letterSpacing: -0.2,
   },
   feeLabel: {
     fontSize: 10,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#64748B',
     letterSpacing: 0.8,
     marginTop: 2,
   },
   serviceTitle: {
     fontSize: 16,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
     marginBottom: 6,
   },
@@ -1039,7 +1031,7 @@ const styles = StyleSheet.create({
   },
   statusBadgeText: {
     fontSize: 10.5,
-    fontWeight: '800',
+    fontWeight: '700',
     letterSpacing: 0.3,
   },
   statusBadgeTextPurple: {
@@ -1147,7 +1139,7 @@ const styles = StyleSheet.create({
   },
   modalTitle: {
     fontSize: 17,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
   },
   modalSubtitle: {
@@ -1175,12 +1167,12 @@ const styles = StyleSheet.create({
   },
   modalFeeAmount: {
     fontSize: 18,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
   },
   modalFeeLabel: {
     fontSize: 10,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#64748B',
     letterSpacing: 0.6,
   },

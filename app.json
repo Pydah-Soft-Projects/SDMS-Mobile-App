@@ -45,7 +45,9 @@
         "RECEIVE_BOOT_COMPLETED",
         "VIBRATE",
         "POST_NOTIFICATIONS",
-        "WAKE_LOCK"
+        "WAKE_LOCK",
+        "USE_BIOMETRIC",
+        "USE_FINGERPRINT"
       ]
     },
     "web": {
@@ -81,6 +83,13 @@
         {
           "icon": "./assets/notification-icon.png",
           "color": "#0047BA"
+        }
+      ],
+      "expo-secure-store",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Allow Campo Buddy to use Face ID or Fingerprint to sign in."
         }
       ]
     ],

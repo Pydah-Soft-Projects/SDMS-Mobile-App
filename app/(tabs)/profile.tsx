@@ -13,6 +13,7 @@ import {
   RefreshControl,
   KeyboardAvoidingView,
   Text,
+  Switch,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -44,6 +45,7 @@ import {
   Award,
   Heart,
   Landmark,
+  Fingerprint,
 } from 'lucide-react-native';
 import { useAuth } from '../../src/context/AuthContext';
 import SweetAlert from '../../src/components/SweetAlert';
@@ -52,6 +54,8 @@ import { ProfileSkeleton } from '../../src/components/SkeletonLoader';
 import api, { getStaticFileUrl } from '../../src/config/api';
 import authService from '../../src/services/authService';
 import parentService from '../../src/services/parentService';
+import passwordManagerService from '../../src/services/passwordManagerService';
+import biometricAuthService from '../../src/services/biometricAuthService';
 import DigitalStudentIdCardModal from '../../src/components/DigitalStudentIdCardModal';
 import { useParentTranslation } from '../../src/utils/parentTranslations';
 
@@ -85,6 +89,15 @@ export default function ProfileScreen() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
+
+  // Biometric / Fingerprint Login State
+  const [biometricSupported, setBiometricSupported] = useState(false);
+  const [biometricEnrolled, setBiometricEnrolled] = useState(false);
+  const [biometricLabel, setBiometricLabel] = useState('Fingerprint');
+  const [biometricEnabled, setBiometricEnabled] = useState(false);
+  const [togglingBiometric, setTogglingBiometric] = useState(false);
+  const [biometricPasswordModalVisible, setBiometricPasswordModalVisible] = useState(false);
+  const [biometricConfirmPassword, setBiometricConfirmPassword] = useState('');
 
   // Digital ID Card State
   const [showIdCardModal, setShowIdCardModal] = useState(false);
@@ -558,6 +571,35 @@ export default function ProfileScreen() {
     }
   };
 
+  const studentIdentifiers = useMemo(
+    () =>
+      [admissionNo, student?.pin_no, student?.username]
+        .filter(Boolean)
+        .map((v) => String(v).trim()),
+    [admissionNo, student?.pin_no, student?.username]
+  );
+
+  // Load biometric status for the currently logged-in student
+  useEffect(() => {
+    if (!isStudent || isParent) return;
+    let mounted = true;
+    const loadBiometricState = async () => {
+      const [status, enabled] = await Promise.all([
+        biometricAuthService.getBiometricStatus(),
+        biometricAuthService.isBiometricEnabledForUser(studentIdentifiers),
+      ]);
+      if (!mounted) return;
+      setBiometricSupported(status.isSupported);
+      setBiometricEnrolled(status.isEnrolled);
+      setBiometricLabel(status.biometricLabel);
+      setBiometricEnabled(enabled);
+    };
+    loadBiometricState();
+    return () => {
+      mounted = false;
+    };
+  }, [isStudent, isParent, studentIdentifiers]);
+
   const handleChangePassword = async () => {
     if (!newPassword.trim()) {
       SweetAlert.warning(pt('Password Required'), pt('Please enter your new password.'));
@@ -579,6 +621,15 @@ export default function ProfileScreen() {
           newPassword: newPassword.trim(),
         });
         if (response.data?.success !== false) {
+          await biometricAuthService.updateStoredPasswordIfEnabled(
+            studentIdentifiers,
+            newPassword.trim()
+          );
+          if (admissionNo || student?.username) {
+            passwordManagerService
+              .saveCredential(admissionNo || student?.username, newPassword.trim())
+              .catch(() => {});
+          }
           SweetAlert.success(pt('Password Updated'), pt('Your password has been updated successfully.'));
           setPasswordModalVisible(false);
           setNewPassword('');
@@ -601,6 +652,108 @@ export default function ProfileScreen() {
       );
     } finally {
       setChangingPassword(false);
+    }
+  };
+
+  const enableBiometricWithCredentials = async (username: string, passwordValue: string) => {
+    const authRes = await biometricAuthService.authenticate(
+      `Verify your ${biometricLabel.toLowerCase()} to enable quick sign-in`
+    );
+    if (!authRes.success) {
+      if (authRes.error && authRes.error !== 'cancelled') {
+        SweetAlert.error('Verification Failed', authRes.error);
+      }
+      return;
+    }
+
+    const saved = await biometricAuthService.enableBiometricLogin(
+      username,
+      passwordValue,
+      student?.name || student?.student_name,
+      studentIdentifiers
+    );
+    if (saved) {
+      setBiometricEnabled(true);
+      SweetAlert.success(
+        `${biometricLabel} Enabled`,
+        `You can now use ${biometricLabel.toLowerCase()} to sign in on the login screen.`
+      );
+    } else {
+      SweetAlert.error('Setup Failed', 'Could not save biometric login securely on this device.');
+    }
+  };
+
+  const handleToggleBiometric = async (nextValue: boolean) => {
+    if (togglingBiometric) return;
+
+    if (!nextValue) {
+      setTogglingBiometric(true);
+      try {
+        await biometricAuthService.disableBiometricLogin(studentIdentifiers);
+        setBiometricEnabled(false);
+        SweetAlert.success(
+          `${biometricLabel} Disabled`,
+          `${biometricLabel} login has been turned off for this device.`
+        );
+      } finally {
+        setTogglingBiometric(false);
+      }
+      return;
+    }
+
+    if (!biometricEnrolled) {
+      SweetAlert.warning(
+        `No ${biometricLabel} Enrolled`,
+        `Please enroll a ${biometricLabel.toLowerCase()} in your device settings first.`
+      );
+      return;
+    }
+
+    setTogglingBiometric(true);
+    try {
+      const savedList = await passwordManagerService.getSavedCredentials();
+      const candidates = [admissionNo, student?.pin_no, student?.username]
+        .filter(Boolean)
+        .map((v) => String(v).trim().toLowerCase());
+
+      const match = savedList.find((c) => candidates.includes(c.username.toLowerCase()));
+      if (match) {
+        await enableBiometricWithCredentials(match.username, match.password);
+      } else {
+        setBiometricConfirmPassword('');
+        setBiometricPasswordModalVisible(true);
+      }
+    } finally {
+      setTogglingBiometric(false);
+    }
+  };
+
+  const handleConfirmPasswordForBiometric = async () => {
+    const cleanPass = biometricConfirmPassword;
+    const loginId = (admissionNo || student?.pin_no || student?.username || '').trim();
+    if (!cleanPass || !loginId) {
+      SweetAlert.warning('Password Required', 'Please enter your current password.');
+      return;
+    }
+
+    setTogglingBiometric(true);
+    try {
+      await authService.studentLogin({
+        rollNumber: loginId,
+        username: loginId,
+        password: cleanPass,
+      });
+      await passwordManagerService.saveCredential(loginId, cleanPass);
+      setBiometricPasswordModalVisible(false);
+      setBiometricConfirmPassword('');
+      await enableBiometricWithCredentials(loginId, cleanPass);
+    } catch (err: any) {
+      SweetAlert.error(
+        'Invalid Password',
+        err?.response?.data?.message || 'The password you entered is incorrect.'
+      );
+    } finally {
+      setTogglingBiometric(false);
     }
   };
 
@@ -1147,6 +1300,30 @@ export default function ProfileScreen() {
             </View>
           )}
 
+          {/* Fingerprint / Biometric Login Toggle (Student only) */}
+          {isStudent && !isParent && biometricSupported && (
+            <View style={styles.biometricCard}>
+              <View style={styles.biometricIconBox}>
+                <Fingerprint size={20} color="#1E3A8A" />
+              </View>
+              <View style={styles.biometricTextBox}>
+                <Text style={styles.biometricCardTitle}>{biometricLabel} Login</Text>
+                <Text style={styles.biometricCardSub}>
+                  {biometricEnrolled
+                    ? `Use ${biometricLabel.toLowerCase()} for quick sign-in on this device`
+                    : `Enroll ${biometricLabel.toLowerCase()} in device settings to enable`}
+                </Text>
+              </View>
+              <Switch
+                value={biometricEnabled}
+                onValueChange={handleToggleBiometric}
+                disabled={togglingBiometric}
+                trackColor={{ false: '#CBD5E1', true: '#93C5FD' }}
+                thumbColor={biometricEnabled ? '#1E3A8A' : '#F8FAFC'}
+              />
+            </View>
+          )}
+
           {/* Bottom Logout Button */}
           <View style={styles.logoutContainer}>
             <TouchableOpacity
@@ -1160,6 +1337,75 @@ export default function ProfileScreen() {
           </View>
         </ScrollView>
       )}
+
+      {/* Confirm Password Modal to Enable Biometric Login */}
+      <Modal
+        visible={biometricPasswordModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setBiometricPasswordModalVisible(false)}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.modalBackdrop}
+        >
+          <View style={styles.modalCard}>
+            <TouchableOpacity
+              style={styles.modalCloseBtn}
+              onPress={() => setBiometricPasswordModalVisible(false)}
+              hitSlop={8}
+            >
+              <X size={18} color="#64748B" />
+            </TouchableOpacity>
+
+            <View style={styles.modalHeaderCenter}>
+              <View style={styles.modalIconBox}>
+                <Fingerprint size={22} color="#1E3A8A" />
+              </View>
+              <Text style={styles.modalTitle}>Enable {biometricLabel} Login</Text>
+              <Text style={styles.modalSubtitle}>
+                Enter your current password once to link {biometricLabel.toLowerCase()} sign-in.
+              </Text>
+            </View>
+
+            <View style={styles.inputGroup}>
+              <Text style={styles.inputLabel}>Current Password</Text>
+              <View style={styles.inputWrapper}>
+                <TextInput
+                  style={styles.modalTextInput}
+                  placeholder="Enter your password"
+                  placeholderTextColor="#94A3B8"
+                  secureTextEntry
+                  value={biometricConfirmPassword}
+                  onChangeText={setBiometricConfirmPassword}
+                  autoCapitalize="none"
+                />
+              </View>
+            </View>
+
+            <View style={styles.modalButtonsRow}>
+              <TouchableOpacity
+                style={[styles.modalBtn, styles.modalBtnCancel]}
+                onPress={() => setBiometricPasswordModalVisible(false)}
+                disabled={togglingBiometric}
+              >
+                <Text style={styles.modalBtnCancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modalBtn, styles.modalBtnSubmit, togglingBiometric && { opacity: 0.7 }]}
+                onPress={handleConfirmPasswordForBiometric}
+                disabled={togglingBiometric}
+              >
+                {togglingBiometric ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.modalBtnSubmitText}>Verify & Enable</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
 
       {/* Change Password Modal */}
       <Modal
@@ -1964,6 +2210,45 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: '#0F172A',
+  },
+  // Biometric Security Card
+  biometricCard: {
+    marginTop: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 2,
+    gap: 12,
+  },
+  biometricIconBox: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: '#EFF6FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  biometricTextBox: {
+    flex: 1,
+  },
+  biometricCardTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  biometricCardSub: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 2,
   },
   // Bottom Logout Button
   logoutContainer: {

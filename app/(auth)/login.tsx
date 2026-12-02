@@ -53,7 +53,12 @@ export default function LoginScreen() {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<
+    | string
+    | { key: keyof typeof AUTH_TRANSLATIONS.en; rawMessage?: never }
+    | { rawMessage: string; key?: never }
+    | null
+  >(null);
   const [fieldError, setFieldError] = useState<'identifier' | 'password' | 'both' | null>(null);
   const [loading, setLoading] = useState(false);
   const [isPasswordFocused, setIsPasswordFocused] = useState(false);
@@ -244,7 +249,14 @@ export default function LoginScreen() {
     }
   };
 
-  const displayError = error ? (error.key ? t[error.key] : error.rawMessage || null) : null;
+  const displayError =
+    typeof error === 'string'
+      ? error
+      : error
+      ? error.key
+        ? t[error.key]
+        : error.rawMessage || null
+      : null;
 
   return (
     <View style={styles.container}>
@@ -422,10 +434,10 @@ export default function LoginScreen() {
                 </View>
 
                 {/* Inline Alert Line */}
-                {error && (
+                {displayError && (
                   <View style={styles.errorBanner} accessibilityLiveRegion="polite">
                     <AlertCircle size={18} color="#B91C1C" style={styles.errorIcon} />
-                    <Text style={styles.errorBannerText}>{error}</Text>
+                    <Text style={styles.errorBannerText}>{displayError}</Text>
                   </View>
                 )}
 

@@ -15,6 +15,7 @@ import { useAuth } from '../context/AuthContext';
 import notificationService from '../services/notificationService';
 import { getStaticFileUrl } from '../config/api';
 import NotificationPopupModal from './NotificationPopupModal';
+import { useParentTranslation } from '../utils/parentTranslations';
 
 export interface HeaderProps {
   title: string;
@@ -47,6 +48,7 @@ export const Header: React.FC<HeaderProps> = ({
   );
   const router = useRouter();
   const { user, userType } = useAuth();
+  const { isParentTelugu, pt } = useParentTranslation();
   const student = user as any;
   const isParent = userType === 'parent';
   const isStudent =
@@ -141,17 +143,22 @@ export const Header: React.FC<HeaderProps> = ({
       <View style={styles.titleContainer}>
         <View style={styles.titleRow}>
           <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-            {title}
+            {isParent ? pt(title) : title}
           </Text>
           {resolvedTagText ? (
-            <Text style={[styles.cursiveText, { color: resolvedTagColor }]}>
-              {resolvedTagText}
+            <Text
+              style={[
+                isParentTelugu ? styles.teluguTagText : styles.cursiveText,
+                { color: resolvedTagColor },
+              ]}
+            >
+              {isParent ? pt(resolvedTagText) : resolvedTagText}
             </Text>
           ) : null}
         </View>
         {subtitle && (
           <Text style={styles.subtitle} numberOfLines={1} ellipsizeMode="tail">
-            {subtitle}
+            {isParent ? pt(subtitle) : subtitle}
           </Text>
         )}
       </View>
@@ -262,6 +269,12 @@ const styles = StyleSheet.create({
     color: '#1E3A8A',
     marginLeft: 3,
     transform: [{ translateY: -1 }],
+  },
+  teluguTagText: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#B47B2B',
+    marginLeft: 3,
   },
   subtitle: {
     fontSize: 11,

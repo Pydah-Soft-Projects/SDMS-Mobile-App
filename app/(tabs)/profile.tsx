@@ -53,10 +53,12 @@ import api, { getStaticFileUrl } from '../../src/config/api';
 import authService from '../../src/services/authService';
 import parentService from '../../src/services/parentService';
 import DigitalStudentIdCardModal from '../../src/components/DigitalStudentIdCardModal';
+import { useParentTranslation } from '../../src/utils/parentTranslations';
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const { user, userType, logout } = useAuth();
+  const { pt } = useParentTranslation();
   const student = user as any;
 
   const isParent = userType === 'parent';
@@ -509,7 +511,7 @@ export default function ProfileScreen() {
     }
     if (editEmail.trim() && editEmail.trim() !== curEmail.trim()) {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editEmail.trim())) {
-        SweetAlert.warning('Invalid Email', 'Please enter a valid email address.');
+        SweetAlert.warning(pt('Invalid Email'), pt('Please enter a valid email address.'));
         return;
       }
       changes.email = editEmail.trim();
@@ -529,8 +531,8 @@ export default function ProfileScreen() {
 
     if (Object.keys(changes).length === 0) {
       SweetAlert.info(
-        'No Changes Detected',
-        'You have not changed any details to submit for review.'
+        pt('No Changes Detected'),
+        pt('You have not changed any details to submit for review.')
       );
       return;
     }
@@ -542,14 +544,14 @@ export default function ProfileScreen() {
       });
       setProfileModalVisible(false);
       SweetAlert.success(
-        'Request Submitted',
-        'Your profile update request has been submitted for principal and admin review.'
+        pt('Request Submitted'),
+        pt('Your profile update request has been submitted for principal and admin review.')
       );
       await fetchStudentRequests();
     } catch (err: any) {
       SweetAlert.error(
-        'Submission Failed',
-        err.response?.data?.message || 'Unable to submit change request. Please try again.'
+        pt('Submission Failed'),
+        err.response?.data?.message || pt('Unable to submit change request. Please try again.')
       );
     } finally {
       setSubmittingProfileRequest(false);
@@ -558,15 +560,15 @@ export default function ProfileScreen() {
 
   const handleChangePassword = async () => {
     if (!newPassword.trim()) {
-      SweetAlert.warning('Password Required', 'Please enter your new password.');
+      SweetAlert.warning(pt('Password Required'), pt('Please enter your new password.'));
       return;
     }
     if (newPassword.trim().length < 6) {
-      SweetAlert.warning('Password Too Short', 'Password must be at least 6 characters long.');
+      SweetAlert.warning(pt('Password Too Short'), pt('Password must be at least 6 characters long.'));
       return;
     }
     if (confirmPassword && newPassword !== confirmPassword) {
-      SweetAlert.error('Passwords Mismatch', 'The passwords entered do not match.');
+      SweetAlert.error(pt('Passwords Mismatch'), pt('The passwords entered do not match.'));
       return;
     }
 
@@ -577,7 +579,7 @@ export default function ProfileScreen() {
           newPassword: newPassword.trim(),
         });
         if (response.data?.success !== false) {
-          SweetAlert.success('Password Updated', 'Your password has been updated successfully.');
+          SweetAlert.success(pt('Password Updated'), pt('Your password has been updated successfully.'));
           setPasswordModalVisible(false);
           setNewPassword('');
           setConfirmPassword('');
@@ -587,15 +589,15 @@ export default function ProfileScreen() {
       }
       // Fallback for staff or alternative auth endpoint
       await authService.changePassword(currentPassword, newPassword.trim());
-      SweetAlert.success('Password Updated', 'Your password has been updated successfully.');
+      SweetAlert.success(pt('Password Updated'), pt('Your password has been updated successfully.'));
       setPasswordModalVisible(false);
       setNewPassword('');
       setConfirmPassword('');
       setCurrentPassword('');
     } catch (err: any) {
       SweetAlert.error(
-        'Password Change Failed',
-        err.response?.data?.message || 'Unable to update password. Please check your credentials.'
+        pt('Password Change Failed'),
+        err.response?.data?.message || pt('Unable to update password. Please check your credentials.')
       );
     } finally {
       setChangingPassword(false);
@@ -604,11 +606,11 @@ export default function ProfileScreen() {
 
   const handleLogout = () => {
     SweetAlert.confirm({
-      title: 'Sign Out',
-      message: 'Are you sure you want to log out of your SDMS account?',
+      title: pt('Sign Out'),
+      message: pt('Are you sure you want to log out of your SDMS account?'),
       icon: 'logout',
-      confirmText: 'Sign Out',
-      cancelText: 'Cancel',
+      confirmText: pt('Sign Out'),
+      cancelText: pt('Cancel'),
       isDestructive: true,
       onConfirm: logout,
     });
@@ -691,7 +693,7 @@ export default function ProfileScreen() {
                 <View style={styles.heroPillsRow}>
                   <View style={styles.heroPillBadge}>
                     <Text style={styles.heroPillText}>
-                      Adm: {displayData.admission_number || student?.admission_number || '—'}
+                      {pt('Adm')}: {displayData.admission_number || student?.admission_number || '—'}
                     </Text>
                   </View>
                   <View style={styles.heroPillBadge}>
@@ -703,7 +705,7 @@ export default function ProfileScreen() {
                         getStudentData('PIN') ||
                         getStudentData('Pin Number') ||
                         getStudentData('Pin No') ||
-                        'Not Assigned'}
+                        pt('Not Assigned')}
                     </Text>
                   </View>
                 </View>
@@ -716,18 +718,18 @@ export default function ProfileScreen() {
             <View style={styles.parentDetailsCard}>
               <View style={styles.parentDetailsHeader}>
                 <Users size={20} color="#0047BA" />
-                <Text style={styles.parentDetailsTitle}>Parent Details</Text>
+                <Text style={styles.parentDetailsTitle}>{pt('Parent Details')}</Text>
               </View>
 
               <View style={styles.parentGridRow}>
                 <View style={styles.parentGridCol}>
-                  <Text style={styles.parentGridLabel}>Father Name</Text>
+                  <Text style={styles.parentGridLabel}>{pt('Father Name')}</Text>
                   <Text style={styles.parentGridValue} numberOfLines={1}>
                     {fatherName}
                   </Text>
                 </View>
                 <View style={styles.parentGridCol}>
-                  <Text style={styles.parentGridLabel}>Father Mobile</Text>
+                  <Text style={styles.parentGridLabel}>{pt('Father Mobile')}</Text>
                   <Text style={styles.parentGridValue} numberOfLines={1}>
                     {fatherMobile}
                   </Text>
@@ -736,13 +738,13 @@ export default function ProfileScreen() {
 
               <View style={styles.parentGridRow}>
                 <View style={styles.parentGridCol}>
-                  <Text style={styles.parentGridLabel}>Mother Name</Text>
+                  <Text style={styles.parentGridLabel}>{pt('Mother Name')}</Text>
                   <Text style={styles.parentGridValue} numberOfLines={1}>
                     {motherName}
                   </Text>
                 </View>
                 <View style={styles.parentGridCol}>
-                  <Text style={styles.parentGridLabel}>Mother Mobile</Text>
+                  <Text style={styles.parentGridLabel}>{pt('Mother Mobile')}</Text>
                   <Text style={styles.parentGridValue} numberOfLines={1}>
                     {motherMobile}
                   </Text>
@@ -751,13 +753,13 @@ export default function ProfileScreen() {
 
               <View style={[styles.parentGridRow, { marginBottom: 4 }]}>
                 <View style={styles.parentGridCol}>
-                  <Text style={styles.parentGridLabel}>Preferred Mobile</Text>
+                  <Text style={styles.parentGridLabel}>{pt('Preferred Mobile')}</Text>
                   <Text style={styles.parentGridValue} numberOfLines={1}>
                     {preferredType}
                   </Text>
                 </View>
                 <View style={styles.parentGridCol}>
-                  <Text style={styles.parentGridLabel}>{preferredLabel}</Text>
+                  <Text style={styles.parentGridLabel}>{pt(preferredLabel)}</Text>
                   <Text style={styles.parentGridValue} numberOfLines={1}>
                     {preferredValue}
                   </Text>
@@ -806,7 +808,7 @@ export default function ProfileScreen() {
                 <Edit3 size={14} color="#FFFFFF" />
               )}
               <Text style={styles.actionBtnText} numberOfLines={1}>
-                {pendingRequest ? 'Pending' : 'Edit Profile'}
+                {pendingRequest ? pt('Pending') : pt('Edit Profile')}
               </Text>
             </TouchableOpacity>
 
@@ -817,7 +819,7 @@ export default function ProfileScreen() {
             >
               <Lock size={14} color="#FFFFFF" />
               <Text style={styles.actionBtnText} numberOfLines={1}>
-                Password
+                {pt('Password')}
               </Text>
             </TouchableOpacity>
 
@@ -829,7 +831,7 @@ export default function ProfileScreen() {
               >
                 <CreditCard size={14} color="#FFFFFF" />
                 <Text style={styles.actionBtnText} numberOfLines={1}>
-                  ID Card
+                  {pt('ID Card')}
                 </Text>
               </TouchableOpacity>
             )}
@@ -845,15 +847,14 @@ export default function ProfileScreen() {
                 <View style={{ flex: 1 }}>
                   <View style={styles.pendingTitleRow}>
                     <Text style={styles.pendingTitle}>
-                      Profile Change Request Under Review
+                      {pt('Profile Change Request Under Review')}
                     </Text>
                     <View style={styles.pendingBadge}>
-                      <Text style={styles.pendingBadgeText}>Pending Approval</Text>
+                      <Text style={styles.pendingBadgeText}>{pt('Pending Approval')}</Text>
                     </View>
                   </View>
                   <Text style={styles.pendingSubtitle}>
-                    Your requested changes are awaiting approval from the College Principal and
-                    Super Admin.
+                    {pt('Your requested changes are awaiting approval from the College Principal and Super Admin.')}
                   </Text>
                 </View>
               </View>
@@ -878,7 +879,7 @@ export default function ProfileScreen() {
                 activeOpacity={0.8}
               >
                 <Clock size={13} color="#FFFFFF" />
-                <Text style={styles.pendingViewBtnText}>View Request</Text>
+                <Text style={styles.pendingViewBtnText}>{pt('View Request')}</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -892,13 +893,13 @@ export default function ProfileScreen() {
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.rejectedTitle}>
-                    Previous Profile Update Request Not Approved
+                    {pt('Previous Profile Update Request Not Approved')}
                   </Text>
                   <Text style={styles.rejectedSubtitle}>
                     {latestRequest.comments
-                      ? `Remarks: "${latestRequest.comments}"`
-                      : 'Your previous change request was not approved.'}{' '}
-                    You can review and submit an updated request.
+                      ? `${pt('Remarks')}: "${latestRequest.comments}"`
+                      : pt('Your previous change request was not approved.')}{' '}
+                    {pt('You can review and submit an updated request.')}
                   </Text>
                 </View>
               </View>
@@ -908,7 +909,7 @@ export default function ProfileScreen() {
                 activeOpacity={0.8}
               >
                 <Edit3 size={13} color="#FFFFFF" />
-                <Text style={styles.rejectedEditBtnText}>Edit Profile</Text>
+                <Text style={styles.rejectedEditBtnText}>{pt('Edit Profile')}</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -927,7 +928,7 @@ export default function ProfileScreen() {
                     activeTab === 'personal' && styles.tabBtnTextActive,
                   ]}
                 >
-                  Personal
+                  {pt('Personal')}
                 </Text>
               </TouchableOpacity>
 
@@ -942,7 +943,7 @@ export default function ProfileScreen() {
                     activeTab === 'contact' && styles.tabBtnTextActive,
                   ]}
                 >
-                  Contact
+                  {pt('Contact')}
                 </Text>
               </TouchableOpacity>
 
@@ -957,7 +958,7 @@ export default function ProfileScreen() {
                     activeTab === 'academic' && styles.tabBtnTextActive,
                   ]}
                 >
-                  Academic
+                  {pt('Academic')}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -974,9 +975,9 @@ export default function ProfileScreen() {
                   {activeTab === 'academic' && <GraduationCap size={16} color="#FFFFFF" />}
                 </View>
                 <Text style={styles.detailsCardTitle}>
-                  {activeTab === 'personal' && 'Personal Details'}
-                  {activeTab === 'contact' && 'Contact Details'}
-                  {activeTab === 'academic' && 'Academic Details'}
+                  {activeTab === 'personal' && pt('Personal Details')}
+                  {activeTab === 'contact' && pt('Contact Details')}
+                  {activeTab === 'academic' && pt('Academic Details')}
                 </Text>
               </View>
 
@@ -1154,7 +1155,7 @@ export default function ProfileScreen() {
               activeOpacity={0.85}
             >
               <LogOut size={18} color="#FFFFFF" />
-              <Text style={styles.logoutButtonText}>LOGOUT</Text>
+              <Text style={styles.logoutButtonText}>{pt('LOGOUT')}</Text>
             </TouchableOpacity>
           </View>
         </ScrollView>
@@ -1184,18 +1185,18 @@ export default function ProfileScreen() {
               <View style={styles.modalIconBox}>
                 <Lock size={22} color="#1E3A8A" />
               </View>
-              <Text style={styles.modalTitle}>Change Password</Text>
+              <Text style={styles.modalTitle}>{pt('Change Password')}</Text>
               <Text style={styles.modalSubtitle}>
-                Protect your account with a secure password
+                {pt('Protect your account with a secure password')}
               </Text>
             </View>
 
             <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>New Password</Text>
+              <Text style={styles.inputLabel}>{pt('New Password')}</Text>
               <View style={styles.inputWrapper}>
                 <TextInput
                   style={styles.modalTextInput}
-                  placeholder="Min. 6 characters"
+                  placeholder={pt('Min. 6 characters')}
                   placeholderTextColor="#94A3B8"
                   value={newPassword}
                   onChangeText={setNewPassword}
@@ -1217,11 +1218,11 @@ export default function ProfileScreen() {
             </View>
 
             <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>Confirm New Password</Text>
+              <Text style={styles.inputLabel}>{pt('Confirm New Password')}</Text>
               <View style={styles.inputWrapper}>
                 <TextInput
                   style={styles.modalTextInput}
-                  placeholder="Re-enter new password"
+                  placeholder={pt('Re-enter new password')}
                   placeholderTextColor="#94A3B8"
                   value={confirmPassword}
                   onChangeText={setConfirmPassword}
@@ -1237,7 +1238,7 @@ export default function ProfileScreen() {
                 onPress={() => setPasswordModalVisible(false)}
                 disabled={changingPassword}
               >
-                <Text style={styles.modalBtnCancelText}>Cancel</Text>
+                <Text style={styles.modalBtnCancelText}>{pt('Cancel')}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.modalBtn, styles.modalBtnSubmit]}
@@ -1247,7 +1248,7 @@ export default function ProfileScreen() {
                 {changingPassword ? (
                   <ActivityIndicator size="small" color="#FFFFFF" />
                 ) : (
-                  <Text style={styles.modalBtnSubmitText}>Update Password</Text>
+                  <Text style={styles.modalBtnSubmitText}>{pt('Update Password')}</Text>
                 )}
               </TouchableOpacity>
             </View>
@@ -1279,9 +1280,9 @@ export default function ProfileScreen() {
               <View style={[styles.modalIconBox, { backgroundColor: '#EFF6FF' }]}>
                 <Edit3 size={22} color="#1E3A8A" />
               </View>
-              <Text style={styles.modalTitle}>Request Profile Update</Text>
+              <Text style={styles.modalTitle}>{pt('Request Profile Update')}</Text>
               <Text style={styles.modalSubtitle}>
-                Submitted changes are reviewed and approved by college authorities.
+                {pt('Submitted changes are reviewed and approved by college authorities.')}
               </Text>
             </View>
 
@@ -1291,10 +1292,10 @@ export default function ProfileScreen() {
               contentContainerStyle={{ paddingVertical: 4 }}
             >
               <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>Student Mobile Number</Text>
+                <Text style={styles.inputLabel}>{pt('Student Mobile Number')}</Text>
                 <TextInput
                   style={styles.modalTextInput}
-                  placeholder="10-digit mobile number"
+                  placeholder={pt('10-digit mobile number')}
                   placeholderTextColor="#94A3B8"
                   value={editMobile}
                   onChangeText={setEditMobile}
@@ -1303,7 +1304,7 @@ export default function ProfileScreen() {
               </View>
 
               <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>Email Address</Text>
+                <Text style={styles.inputLabel}>{pt('Email Address')}</Text>
                 <TextInput
                   style={styles.modalTextInput}
                   placeholder="name@example.com"
@@ -1316,10 +1317,10 @@ export default function ProfileScreen() {
               </View>
 
               <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>Full Residential Address</Text>
+                <Text style={styles.inputLabel}>{pt('Full Residential Address')}</Text>
                 <TextInput
                   style={[styles.modalTextInput, { height: 64, textAlignVertical: 'top' }]}
-                  placeholder="House/Door No, Street name"
+                  placeholder={pt('House/Door No, Street name')}
                   placeholderTextColor="#94A3B8"
                   value={editAddress}
                   onChangeText={setEditAddress}
@@ -1329,20 +1330,20 @@ export default function ProfileScreen() {
 
               <View style={styles.inputRow}>
                 <View style={{ flex: 1, marginRight: 6 }}>
-                  <Text style={styles.inputLabel}>City / Village</Text>
+                  <Text style={styles.inputLabel}>{pt('City / Village')}</Text>
                   <TextInput
                     style={styles.modalTextInput}
-                    placeholder="City or Village"
+                    placeholder={pt('City or Village')}
                     placeholderTextColor="#94A3B8"
                     value={editCity}
                     onChangeText={setEditCity}
                   />
                 </View>
                 <View style={{ flex: 1, marginLeft: 6 }}>
-                  <Text style={styles.inputLabel}>Mandal</Text>
+                  <Text style={styles.inputLabel}>{pt('Mandal')}</Text>
                   <TextInput
                     style={styles.modalTextInput}
-                    placeholder="Mandal name"
+                    placeholder={pt('Mandal name')}
                     placeholderTextColor="#94A3B8"
                     value={editMandal}
                     onChangeText={setEditMandal}
@@ -1351,10 +1352,10 @@ export default function ProfileScreen() {
               </View>
 
               <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>District</Text>
+                <Text style={styles.inputLabel}>{pt('District')}</Text>
                 <TextInput
                   style={styles.modalTextInput}
-                  placeholder="District"
+                  placeholder={pt('District')}
                   placeholderTextColor="#94A3B8"
                   value={editDistrict}
                   onChangeText={setEditDistrict}
@@ -1368,7 +1369,7 @@ export default function ProfileScreen() {
                 onPress={() => setProfileModalVisible(false)}
                 disabled={submittingProfileRequest}
               >
-                <Text style={styles.modalBtnCancelText}>Cancel</Text>
+                <Text style={styles.modalBtnCancelText}>{pt('Cancel')}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.modalBtn, styles.modalBtnSubmit]}
@@ -1378,7 +1379,7 @@ export default function ProfileScreen() {
                 {submittingProfileRequest ? (
                   <ActivityIndicator size="small" color="#FFFFFF" />
                 ) : (
-                  <Text style={styles.modalBtnSubmitText}>Submit Request</Text>
+                  <Text style={styles.modalBtnSubmitText}>{pt('Submit Request')}</Text>
                 )}
               </TouchableOpacity>
             </View>
@@ -1417,6 +1418,7 @@ function DetailRow({
   value?: string | number | null;
   isLast?: boolean;
 }) {
+  const { pt } = useParentTranslation();
   const displayVal =
     value !== undefined &&
     value !== null &&
@@ -1430,7 +1432,7 @@ function DetailRow({
     <View style={[styles.detailRow, isLast && { borderBottomWidth: 0 }]}>
       <View style={styles.detailRowLabelGroup}>
         <Icon size={16} color="#0052CC" />
-        <Text style={styles.detailRowLabel}>{label}</Text>
+        <Text style={styles.detailRowLabel}>{pt(label)}</Text>
       </View>
       <Text style={styles.detailRowValue} numberOfLines={2}>
         {displayVal}

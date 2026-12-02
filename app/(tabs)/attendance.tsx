@@ -30,12 +30,14 @@ import studentService from '../../src/services/studentService';
 import parentService from '../../src/services/parentService';
 import { StudentAttendanceData, AttendanceTotals } from '../../src/types';
 import logger from '../../src/utils/logger';
+import { useParentTranslation } from '../../src/utils/parentTranslations';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export default function AttendanceScreen() {
   const insets = useSafeAreaInsets();
   const { user, userType } = useAuth();
+  const { isParentTelugu, pt } = useParentTranslation();
 
   // If staff or admin user, render Staff Attendance Monitoring view
   if (userType === 'staff' || userType === 'admin') {
@@ -356,10 +358,12 @@ export default function AttendanceScreen() {
     if (record) {
       Alert.alert(
         `${dateFormatted}`,
-        `Status: ${record.status}${record.reason ? `\nReason: ${record.reason}` : ''}`
+        isParentTelugu
+          ? `స్థితి: ${pt(record.status)}${record.reason ? `\nకారణం: ${record.reason}` : ''}`
+          : `Status: ${record.status}${record.reason ? `\nReason: ${record.reason}` : ''}`
       );
     } else if (dayItem.isSunday) {
-      Alert.alert(`${dateFormatted}`, 'Status: Sunday Holiday');
+      Alert.alert(`${dateFormatted}`, pt('Status: Sunday Holiday'));
     }
   };
 
@@ -387,7 +391,7 @@ export default function AttendanceScreen() {
           <Text
             style={[styles.tabText, activeTab === 'semester' && styles.tabTextActive]}
           >
-            Semester
+            {pt('Semester')}
           </Text>
         </TouchableOpacity>
 
@@ -399,7 +403,7 @@ export default function AttendanceScreen() {
           <Text
             style={[styles.tabText, activeTab === 'monthly' && styles.tabTextActive]}
           >
-            This Month
+            {pt('This Month')}
           </Text>
         </TouchableOpacity>
 
@@ -411,7 +415,7 @@ export default function AttendanceScreen() {
           <Text
             style={[styles.tabText, activeTab === 'weekly' && styles.tabTextActive]}
           >
-            This Week
+            {pt('This Week')}
           </Text>
         </TouchableOpacity>
       </View>
@@ -447,10 +451,10 @@ export default function AttendanceScreen() {
               <View style={styles.metricSubRow}>
                 <Text style={styles.metricSubLabelBlue}>
                   {activeTab === 'semester'
-                    ? 'Semester'
+                    ? pt('Semester')
                     : activeTab === 'monthly'
-                    ? 'Month'
-                    : 'Week'}
+                    ? pt('Month')
+                    : pt('Week')}
                 </Text>
                 <ChartColumnIncreasing size={13} color="#0052CC" />
               </View>
@@ -459,19 +463,19 @@ export default function AttendanceScreen() {
             {/* Card 2: Working Days */}
             <View style={[styles.metricCard, styles.metricCardSlate]}>
               <Text style={styles.metricCardNumberDark}>{totals.workingDays}</Text>
-              <Text style={styles.metricCardLabel}>Working</Text>
+              <Text style={styles.metricCardLabel}>{pt('Working')}</Text>
             </View>
 
             {/* Card 3: Present Days */}
             <View style={[styles.metricCard, styles.metricCardGreen]}>
               <Text style={styles.metricCardNumberGreen}>{totals.present}</Text>
-              <Text style={styles.metricCardLabelGreen}>Present</Text>
+              <Text style={styles.metricCardLabelGreen}>{pt('Present')}</Text>
             </View>
 
             {/* Card 4: Absent Days */}
             <View style={[styles.metricCard, styles.metricCardRed]}>
               <Text style={styles.metricCardNumberRed}>{totals.absent}</Text>
-              <Text style={styles.metricCardLabelRed}>Absent</Text>
+              <Text style={styles.metricCardLabelRed}>{pt('Absent')}</Text>
             </View>
           </View>
 
@@ -504,7 +508,7 @@ export default function AttendanceScreen() {
             <View style={styles.daysHeaderRow}>
               {WEEKDAYS.map((day) => (
                 <View key={day} style={styles.dayHeaderCell}>
-                  <Text style={styles.dayHeaderText}>{day}</Text>
+                  <Text style={styles.dayHeaderText}>{pt(day)}</Text>
                 </View>
               ))}
             </View>
@@ -563,8 +567,8 @@ export default function AttendanceScreen() {
                 <ChartColumn size={20} color="#0047BA" />
               </View>
               <View>
-                <Text style={styles.insightsTitle}>Attendance Insights</Text>
-                <Text style={styles.insightsLink}>View detailed report &gt;</Text>
+                <Text style={styles.insightsTitle}>{pt('Attendance Insights')}</Text>
+                <Text style={styles.insightsLink}>{pt('View detailed report >')}</Text>
               </View>
             </View>
             <View style={styles.insightsArrowCircle}>
@@ -576,17 +580,17 @@ export default function AttendanceScreen() {
           <View style={styles.legendRow}>
             <View style={styles.legendItem}>
               <View style={[styles.legendDot, styles.legendDotGreen]} />
-              <Text style={styles.legendText}>Present</Text>
+              <Text style={styles.legendText}>{pt('Present')}</Text>
             </View>
 
             <View style={styles.legendItem}>
               <View style={[styles.legendDot, styles.legendDotRed]} />
-              <Text style={styles.legendText}>Absent</Text>
+              <Text style={styles.legendText}>{pt('Absent')}</Text>
             </View>
 
             <View style={styles.legendItem}>
               <View style={[styles.legendDot, styles.legendDotYellow]} />
-              <Text style={styles.legendText}>Holiday</Text>
+              <Text style={styles.legendText}>{pt('Holiday')}</Text>
             </View>
           </View>
         </ScrollView>
@@ -608,8 +612,8 @@ export default function AttendanceScreen() {
                   <ChartColumnIncreasing size={20} color="#0047BA" />
                 </View>
                 <View>
-                  <Text style={styles.modalTitle}>Attendance Analysis</Text>
-                  <Text style={styles.modalSubtitle}>Academic Eligibility & Logs</Text>
+                  <Text style={styles.modalTitle}>{pt('Attendance Analysis')}</Text>
+                  <Text style={styles.modalSubtitle}>{pt('Academic Eligibility & Logs')}</Text>
                 </View>
               </View>
               <TouchableOpacity
@@ -642,17 +646,21 @@ export default function AttendanceScreen() {
                     ]}
                   >
                     {isEligible
-                      ? 'Examination Eligible (≥ 75%)'
-                      : 'Shortage of Attendance (< 75%)'}
+                      ? pt('Examination Eligible (≥ 75%)')
+                      : pt('Shortage of Attendance (< 75%)')}
                   </Text>
                   <Text style={styles.eligibilitySubtitle}>
                     {isEligible
-                      ? `Your overall attendance of ${(totals.percentage || 0).toFixed(
-                          1
-                        )}% satisfies college examination guidelines.`
-                      : `Your attendance is ${(totals.percentage || 0).toFixed(
-                          1
-                        )}%. Regular attendance in upcoming sessions is advised.`}
+                      ? isParentTelugu
+                        ? `మొత్తం హాజరు ${(totals.percentage || 0).toFixed(1)}% ఉంది. పరీక్షలకు హాజరు కావడానికి అర్హత ఉంది.`
+                        : `Your overall attendance of ${(totals.percentage || 0).toFixed(
+                            1
+                          )}% satisfies college examination guidelines.`
+                      : isParentTelugu
+                        ? `ప్రస్తుత హాజరు ${(totals.percentage || 0).toFixed(1)}% మాత్రమే ఉంది. రాబోయే క్లాసులకు తప్పకుండా హాజరు కావాలి.`
+                        : `Your attendance is ${(totals.percentage || 0).toFixed(
+                            1
+                          )}%. Regular attendance in upcoming sessions is advised.`}
                   </Text>
                 </View>
               </View>
@@ -660,23 +668,23 @@ export default function AttendanceScreen() {
               {/* Summary Stats Grid */}
               <View style={styles.modalStatsGrid}>
                 <View style={styles.modalStatItem}>
-                  <Text style={styles.modalStatLabel}>Total Sessions</Text>
+                  <Text style={styles.modalStatLabel}>{pt('Total Sessions')}</Text>
                   <Text style={styles.modalStatVal}>{totals.workingDays}</Text>
                 </View>
                 <View style={styles.modalStatItem}>
-                  <Text style={styles.modalStatLabel}>Present Days</Text>
+                  <Text style={styles.modalStatLabel}>{pt('Present Days')}</Text>
                   <Text style={[styles.modalStatVal, { color: '#16A34A' }]}>
                     {totals.present}
                   </Text>
                 </View>
                 <View style={styles.modalStatItem}>
-                  <Text style={styles.modalStatLabel}>Absent Days</Text>
+                  <Text style={styles.modalStatLabel}>{pt('Absent Days')}</Text>
                   <Text style={[styles.modalStatVal, { color: '#DC2626' }]}>
                     {totals.absent}
                   </Text>
                 </View>
                 <View style={styles.modalStatItem}>
-                  <Text style={styles.modalStatLabel}>Percentage</Text>
+                  <Text style={styles.modalStatLabel}>{pt('Percentage')}</Text>
                   <Text style={[styles.modalStatVal, { color: '#0047BA' }]}>
                     {(totals.percentage || 0).toFixed(1)}%
                   </Text>
@@ -686,7 +694,9 @@ export default function AttendanceScreen() {
               {/* Daily Records Log Header */}
               <View style={styles.modalLogHeaderRow}>
                 <Text style={styles.modalSectionTitle}>
-                  Daily Activity Log ({filteredActivityLog.length} Days)
+                  {isParentTelugu
+                    ? `రోజువారీ హాజరు రికార్డులు (${filteredActivityLog.length} రోజులు)`
+                    : `Daily Activity Log (${filteredActivityLog.length} Days)`}
                 </Text>
               </View>
 
@@ -706,7 +716,7 @@ export default function AttendanceScreen() {
                       logFilter === 'all' && styles.modalFilterChipTextActive,
                     ]}
                   >
-                    All ({fullActivityLog.length})
+                    {pt('All')} ({fullActivityLog.length})
                   </Text>
                 </TouchableOpacity>
 
@@ -724,7 +734,7 @@ export default function AttendanceScreen() {
                       logFilter === 'present' && styles.modalFilterChipTextGreen,
                     ]}
                   >
-                    Present ({totals.present})
+                    {pt('Present')} ({totals.present})
                   </Text>
                 </TouchableOpacity>
 
@@ -742,7 +752,7 @@ export default function AttendanceScreen() {
                       logFilter === 'absent' && styles.modalFilterChipTextRed,
                     ]}
                   >
-                    Absent ({totals.absent})
+                    {pt('Absent')} ({totals.absent})
                   </Text>
                 </TouchableOpacity>
 
@@ -760,7 +770,7 @@ export default function AttendanceScreen() {
                       logFilter === 'holiday' && styles.modalFilterChipTextYellow,
                     ]}
                   >
-                    Holiday
+                    {pt('Holiday')}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -809,14 +819,14 @@ export default function AttendanceScreen() {
                             isHol && styles.textHoliday,
                           ]}
                         >
-                          {item.status}
+                          {pt(item.status)}
                         </Text>
                       </View>
                     </View>
                   );
                 })
               ) : (
-                <Text style={styles.emptyLogText}>No records found for this filter.</Text>
+                <Text style={styles.emptyLogText}>{pt('No records found for this filter.')}</Text>
               )}
             </ScrollView>
           </View>

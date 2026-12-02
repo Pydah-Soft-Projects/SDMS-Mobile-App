@@ -25,6 +25,7 @@ import api from '../config/api';
 import announcementService from '../services/announcementService';
 import notificationService from '../services/notificationService';
 import { isExamRelated } from '../utils/filterUtils';
+import { useParentTranslation } from '../utils/parentTranslations';
 
 export interface NotificationItem {
   id: string | number;
@@ -87,6 +88,7 @@ export const NotificationPopupModal: React.FC<NotificationPopupModalProps> = ({
   onMarkAllAsRead,
   topOffset,
 }) => {
+  const { pt } = useParentTranslation();
   const insets = useSafeAreaInsets();
   const calculatedTop =
     topOffset ??
@@ -275,14 +277,14 @@ export const NotificationPopupModal: React.FC<NotificationPopupModalProps> = ({
               </View>
               <View>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Text style={styles.title}>Notifications</Text>
+                  <Text style={styles.title}>{pt('Notifications')}</Text>
                   {notifications.length > 0 && (
                     <View style={styles.countBadge}>
                       <Text style={styles.countBadgeText}>{notifications.length}</Text>
                     </View>
                   )}
                 </View>
-                <Text style={styles.subtitle}>Recent circulars & updates</Text>
+                <Text style={styles.subtitle}>{pt('Recent circulars & updates')}</Text>
               </View>
             </View>
 
@@ -294,7 +296,7 @@ export const NotificationPopupModal: React.FC<NotificationPopupModalProps> = ({
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 >
                   <CheckCheck size={13} color="#0047BA" />
-                  <Text style={styles.markReadText}>Mark Read</Text>
+                  <Text style={styles.markReadText}>{pt('Mark Read')}</Text>
                 </TouchableOpacity>
               )}
               <TouchableOpacity
@@ -311,16 +313,16 @@ export const NotificationPopupModal: React.FC<NotificationPopupModalProps> = ({
           {loading ? (
             <View style={styles.loadingContainer}>
               <ActivityIndicator size="small" color="#0047BA" />
-              <Text style={styles.loadingText}>Loading latest notifications...</Text>
+              <Text style={styles.loadingText}>{pt('Loading latest notifications...')}</Text>
             </View>
           ) : notifications.length === 0 ? (
             <View style={styles.emptyContainer}>
               <View style={styles.emptyIconCircle}>
                 <Inbox size={28} color="#94A3B8" />
               </View>
-              <Text style={styles.emptyTitle}>All Caught Up!</Text>
+              <Text style={styles.emptyTitle}>{pt('All Caught Up!')}</Text>
               <Text style={styles.emptySubtitle}>
-                You have no unread notifications or new circulars right now.
+                {pt('You have no unread notifications or new circulars right now.')}
               </Text>
             </View>
           ) : (

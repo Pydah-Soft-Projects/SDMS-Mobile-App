@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   User,
   Users,
@@ -33,18 +34,20 @@ import passwordManagerService from '../../src/services/passwordManagerService';
 import CustomInput from '../../src/components/CustomInput';
 import CustomButton from '../../src/components/CustomButton';
 import AuthLanguageSelector from '../../src/components/AuthLanguageSelector';
-import { useLoginLanguage, AuthTextKey } from '../../src/utils/loginLanguage';
+import { useLoginLanguage, AUTH_TRANSLATIONS, AuthTextKey } from '../../src/utils/loginLanguage';
 
 type LoginErrorState = { key?: AuthTextKey; rawMessage?: string } | null;
 
 export default function LoginScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { studentLogin, parentLogin } = useAuth();
-  const { language, setLanguage, t } = useLoginLanguage();
+  const { language, setLanguage } = useLoginLanguage();
   const scrollRef = useRef<ScrollView>(null);
 
   // Active Role Tab: 'student' | 'parent'
   const [activeRoleTab, setActiveRoleTab] = useState<'student' | 'parent'>('student');
+  const t = AUTH_TRANSLATIONS[activeRoleTab === 'parent' ? language : 'en'];
 
   // Student Login State
   const [identifier, setIdentifier] = useState('');
@@ -234,6 +237,13 @@ export default function LoginScreen() {
         resizeMode="stretch"
       />
 
+      {/* Parent-Only Language Dropdown placed in front of the top-right cloud */}
+      {activeRoleTab === 'parent' && (
+        <View style={[styles.languageOverlay, { top: Math.max(insets.top, 20) + 10 }]}>
+          <AuthLanguageSelector language={language} onSelectLanguage={setLanguage} />
+        </View>
+      )}
+
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         keyboardVerticalOffset={Platform.OS === 'ios' ? 20 : 0}
@@ -245,11 +255,6 @@ export default function LoginScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* Language Selection Toggle (Login Page Only) */}
-          <View style={styles.languageRow}>
-            <AuthLanguageSelector language={language} onSelectLanguage={setLanguage} />
-          </View>
-
           {/* Branding & Welcome Header */}
           <View style={styles.header}>
             <Image
@@ -566,10 +571,10 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
     justifyContent: 'center',
   },
-  languageRow: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    marginBottom: 14,
+  languageOverlay: {
+    position: 'absolute',
+    right: 20,
+    zIndex: 50,
   },
   header: {
     alignItems: 'center',

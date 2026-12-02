@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   TouchableOpacity,
   ScrollView,
@@ -33,6 +32,8 @@ import { FeesSkeleton } from './SkeletonLoader';
 import logger from '../utils/logger';
 import SweetAlert from './SweetAlert';
 import { useParentTranslation } from '../utils/parentTranslations';
+import AppText from './AppText';
+import { FontFamily } from '../theme/typography';
 
 interface StudentFeesViewProps {
   admissionNo?: string;
@@ -627,18 +628,21 @@ export default function StudentFeesView({
     return <FeesSkeleton />;
   }
 
-  // Error state
+  // Error state (pull down to refresh)
   if (error && !feeData) {
     return (
-      <View style={styles.errorBox}>
-        <AlertCircle size={28} color="#DC2626" />
-        <Text style={styles.errorTitle}>{pt('Fee Data Notice')}</Text>
-        <Text style={styles.errorSub}>{error}</Text>
-        <TouchableOpacity style={styles.retryBtn} onPress={fetchFeeDetails}>
-          <RotateCw size={14} color="#FFFFFF" style={{ marginRight: 6 }} />
-          <Text style={styles.retryBtnText}>{pt('Retry Fetch')}</Text>
-        </TouchableOpacity>
-      </View>
+      <ScrollView
+        contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#0047BA']} tintColor="#0047BA" />
+        }
+      >
+        <View style={styles.errorBox}>
+          <AlertCircle size={28} color="#DC2626" />
+          <AppText style={styles.errorTitle}>{pt('Fee Data Notice')}</AppText>
+          <AppText style={styles.errorSub}>{error}</AppText>
+        </View>
+      </ScrollView>
     );
   }
 
@@ -648,15 +652,15 @@ export default function StudentFeesView({
       <View style={styles.topSummaryCard}>
         <View style={styles.topSummaryRow}>
           <View>
-            <Text style={styles.topSummaryLabel}>{pt('Current Outstanding Dues')}</Text>
-            <Text
+            <AppText style={styles.topSummaryLabel}>{pt('Current Outstanding Dues')}</AppText>
+            <AppText
               style={[
                 styles.topSummaryAmount,
                 { color: overallStats.balance > 0 ? '#DC2626' : '#059669' },
               ]}
             >
               ₹{formatNumber(overallStats.balance)}
-            </Text>
+            </AppText>
           </View>
           <View
             style={[
@@ -667,38 +671,38 @@ export default function StudentFeesView({
               },
             ]}
           >
-            <Text
+            <AppText
               style={[
                 styles.overallBadgeText,
                 { color: overallStats.balance > 0 ? '#DC2626' : '#15803D' },
               ]}
             >
               {overallStats.balance > 0 ? pt('PAYMENT DUE') : pt('ALL CLEARED')}
-            </Text>
+            </AppText>
           </View>
         </View>
 
         <View style={styles.summarySplit}>
           <View style={styles.summarySplitCol}>
-            <Text style={styles.summarySplitLabel}>{pt('Total Fee Demand')}</Text>
-            <Text style={styles.summarySplitVal}>
+            <AppText style={styles.summarySplitLabel}>{pt('Total Fee Demand')}</AppText>
+            <AppText style={styles.summarySplitVal}>
               ₹{formatNumber(overallStats.total)}
-            </Text>
+            </AppText>
           </View>
           <View style={styles.summarySplitDivider} />
           <View style={styles.summarySplitCol}>
-            <Text style={styles.summarySplitLabel}>{pt('Total Fee Paid')}</Text>
-            <Text style={[styles.summarySplitVal, { color: '#059669' }]}>
+            <AppText style={styles.summarySplitLabel}>{pt('Total Fee Paid')}</AppText>
+            <AppText style={[styles.summarySplitVal, { color: '#059669' }]}>
               ₹{formatNumber(overallStats.paid)}
-            </Text>
+            </AppText>
           </View>
         </View>
 
         {/* <View style={styles.cpgTag}>
           <ShieldCheck size={13} color="#059669" />
-          <Text style={styles.cpgTagText}>
+          <AppText style={styles.cpgTagText}>
             Official Pydah Payment Gateway (PPG) Integrated Checkout
-          </Text>
+          </AppText>
         </View> */}
       </View>
 
@@ -706,7 +710,7 @@ export default function StudentFeesView({
       <View style={styles.sectionHeaderRow}>
         <View style={styles.sectionTitleWithIcon}>
           <FileText size={17} color="#1E3A8A" />
-          <Text style={styles.sectionTitle}>{pt('Fee Dues Breakdown')}</Text>
+          <AppText style={styles.sectionTitle}>{pt('Fee Dues Breakdown')}</AppText>
         </View>
 
         {/* Status Filter Segmented Control */}
@@ -720,14 +724,14 @@ export default function StudentFeesView({
               ]}
               onPress={() => setFeeStatusFilter(filter)}
             >
-              <Text
+              <AppText
                 style={[
                   styles.filterPillText,
                   feeStatusFilter === filter && styles.filterPillTextActive,
                 ]}
               >
                 {filter === 'Active Fees' ? pt('Active') : filter === 'All Fees' ? pt('All') : pt('Cancelled')}
-              </Text>
+              </AppText>
             </TouchableOpacity>
           ))}
         </View>
@@ -766,22 +770,22 @@ export default function StudentFeesView({
                 >
                   <View style={styles.accordionHeaderLeft}>
                     <View style={styles.yearBadge}>
-                      <Text style={styles.yearBadgeText}>Y{yr}</Text>
+                      <AppText style={styles.yearBadgeText}>Y{yr}</AppText>
                     </View>
 
                     {isPaid ? (
                       <View style={styles.paidTag}>
-                        <Text style={styles.paidTagText}>{pt('PAID')}</Text>
+                        <AppText style={styles.paidTagText}>{pt('PAID')}</AppText>
                       </View>
                     ) : (
                       <View style={styles.dueTag}>
-                        <Text style={styles.dueTagText}>{pt('DUE')}</Text>
+                        <AppText style={styles.dueTagText}>{pt('DUE')}</AppText>
                       </View>
                     )}
 
-                    <Text style={styles.accordionSummaryText}>
+                    <AppText style={styles.accordionSummaryText}>
                       {pt('Total')}: ₹{formatNumber(yrStats.total)} • {pt('Paid')}: ₹{formatNumber(yrStats.paid)}
-                    </Text>
+                    </AppText>
                   </View>
 
                   <View style={styles.accordionHeaderRight}>
@@ -802,28 +806,28 @@ export default function StudentFeesView({
                           {/* Invoice Card Top Row */}
                           <View style={styles.invoiceTopRow}>
                             <View style={{ flex: 1, paddingRight: 8 }}>
-                              <Text style={styles.invoiceHeadTitle}>
+                              <AppText style={styles.invoiceHeadTitle}>
                                 {row.headTitle}
-                              </Text>
-                              <Text style={styles.invoiceYearSem}>
+                              </AppText>
+                              <AppText style={styles.invoiceYearSem}>
                                 {row.yearSemLabel}
-                              </Text>
+                              </AppText>
                             </View>
 
                             <View>
                               {row.status === 'Paid' && (
                                 <View style={styles.statusPaidBadge}>
-                                  <Text style={styles.statusPaidText}>{pt('Paid')}</Text>
+                                  <AppText style={styles.statusPaidText}>{pt('Paid')}</AppText>
                                 </View>
                               )}
                               {row.status === 'Unpaid' && (
                                 <View style={styles.statusUnpaidBadge}>
-                                  <Text style={styles.statusUnpaidText}>{pt('Unpaid')}</Text>
+                                  <AppText style={styles.statusUnpaidText}>{pt('Unpaid')}</AppText>
                                 </View>
                               )}
                               {row.status === 'Partial' && (
                                 <View style={styles.statusPartialBadge}>
-                                  <Text style={styles.statusPartialText}>{pt('Partial')}</Text>
+                                  <AppText style={styles.statusPartialText}>{pt('Partial')}</AppText>
                                 </View>
                               )}
                             </View>
@@ -832,26 +836,26 @@ export default function StudentFeesView({
                           {/* 6-Grid Breakdown Box */}
                           <View style={styles.metricGrid}>
                             <View style={styles.gridCell}>
-                              <Text style={styles.gridCellLabel}>{pt('Total Fee')}</Text>
-                              <Text style={styles.gridCellVal}>
+                              <AppText style={styles.gridCellLabel}>{pt('Total Fee')}</AppText>
+                              <AppText style={styles.gridCellVal}>
                                 ₹{formatNumber(row.totalFee)}
-                              </Text>
+                              </AppText>
                             </View>
                             <View style={styles.gridCell}>
-                              <Text style={styles.gridCellLabel}>{pt('Paid')}</Text>
-                              <Text style={[styles.gridCellVal, { color: '#059669' }]}>
+                              <AppText style={styles.gridCellLabel}>{pt('Paid')}</AppText>
+                              <AppText style={[styles.gridCellVal, { color: '#059669' }]}>
                                 ₹{formatNumber(row.paid)}
-                              </Text>
+                              </AppText>
                             </View>
                             <View style={styles.gridCell}>
-                              <Text style={styles.gridCellLabel}>{pt('Concession')}</Text>
-                              <Text style={[styles.gridCellVal, { color: '#7C3AED' }]}>
+                              <AppText style={styles.gridCellLabel}>{pt('Concession')}</AppText>
+                              <AppText style={[styles.gridCellVal, { color: '#7C3AED' }]}>
                                 ₹{formatNumber(row.concession)}
-                              </Text>
+                              </AppText>
                             </View>
                             <View style={[styles.gridCell, styles.gridCellSecondRow]}>
-                              <Text style={styles.gridCellLabel}>{pt('T1 Due')}</Text>
-                              <Text
+                              <AppText style={styles.gridCellLabel}>{pt('T1 Due')}</AppText>
+                              <AppText
                                 style={[
                                   styles.gridCellVal,
                                   row.t1Due !== '—' && row.t1Due !== '- - -'
@@ -860,11 +864,11 @@ export default function StudentFeesView({
                                 ]}
                               >
                                 {row.t1Due}
-                              </Text>
+                              </AppText>
                             </View>
                             <View style={[styles.gridCell, styles.gridCellSecondRow]}>
-                              <Text style={styles.gridCellLabel}>{pt('T2 Due')}</Text>
-                              <Text
+                              <AppText style={styles.gridCellLabel}>{pt('T2 Due')}</AppText>
+                              <AppText
                                 style={[
                                   styles.gridCellVal,
                                   row.t2Due !== '—' && row.t2Due !== '- - -'
@@ -873,18 +877,18 @@ export default function StudentFeesView({
                                 ]}
                               >
                                 {row.t2Due}
-                              </Text>
+                              </AppText>
                             </View>
                             <View style={[styles.gridCell, styles.gridCellSecondRow]}>
-                              <Text style={styles.gridCellLabel}>{pt('Balance')}</Text>
-                              <Text
+                              <AppText style={styles.gridCellLabel}>{pt('Balance')}</AppText>
+                              <AppText
                                 style={[
                                   styles.gridCellVal,
-                                  { color: '#DC2626', fontWeight: '800' },
+                                  { color: '#DC2626', fontFamily: FontFamily.bold },
                                 ]}
                               >
                                 ₹{formatNumber(row.balance)}
-                              </Text>
+                              </AppText>
                             </View>
                           </View>
 
@@ -896,25 +900,25 @@ export default function StudentFeesView({
                               activeOpacity={0.8}
                             >
                               <CreditCard size={14} color="#FFFFFF" />
-                              <Text style={styles.payNowBtnText}>
+                              <AppText style={styles.payNowBtnText}>
                                 {pt('Pay Now')} (₹{formatNumber(row.balance)})
-                              </Text>
+                              </AppText>
                             </TouchableOpacity>
                           ) : (
                             <View style={styles.clearedRow}>
                               <CheckCircle2 size={13} color="#059669" />
-                              <Text style={styles.clearedText}>{pt('Cleared in Full')}</Text>
+                              <AppText style={styles.clearedText}>{pt('Cleared in Full')}</AppText>
                             </View>
                           )}
                         </View>
                       ))
                     ) : (
                       <View style={styles.emptyAccordion}>
-                        <Text style={styles.emptyAccordionText}>
+                        <AppText style={styles.emptyAccordionText}>
                           {isParentTelugu
                             ? `${yr}వ సంవత్సరానికి ఫీజు వివరాలు లేవు.`
                             : `No fee records found for Year ${yr}.`}
-                        </Text>
+                        </AppText>
                       </View>
                     )}
 
@@ -922,15 +926,15 @@ export default function StudentFeesView({
                     {yrInvoices.length > 0 && (
                       <View style={styles.yearTotalsBar}>
                         <View style={styles.yearTotalsInfo}>
-                          <Text style={styles.yearTotalsTitle}>
+                          <AppText style={styles.yearTotalsTitle}>
                             {isParentTelugu ? `మొత్తం (Y${yr})` : `TOTAL (Y${yr})`}
-                          </Text>
-                          <Text style={styles.yearTotalsSub}>
+                          </AppText>
+                          <AppText style={styles.yearTotalsSub}>
                             {pt('Fee')}: ₹{formatNumber(yrTotals.totalFee)} • {pt('Paid')}: ₹{formatNumber(yrTotals.paid)}
-                          </Text>
-                          <Text style={styles.yearTotalsBal}>
+                          </AppText>
+                          <AppText style={styles.yearTotalsBal}>
                             {pt('Due')}: ₹{formatNumber(yrTotals.balance)}
-                          </Text>
+                          </AppText>
                         </View>
 
                         {yrTotals.balance > 0 && (
@@ -942,7 +946,7 @@ export default function StudentFeesView({
                             activeOpacity={0.85}
                           >
                             <CreditCard size={13} color="#FFFFFF" />
-                            <Text style={styles.payAllDueBtnText}>{pt('Pay All Due')}</Text>
+                            <AppText style={styles.payAllDueBtnText}>{pt('Pay All Due')}</AppText>
                           </TouchableOpacity>
                         )}
                       </View>
@@ -958,13 +962,13 @@ export default function StudentFeesView({
       <View style={[styles.sectionHeaderRow, { marginTop: 24 }]}>
         <View style={styles.sectionTitleWithIcon}>
           <Clock size={17} color="#059669" />
-          <Text style={styles.sectionTitle}>{pt('Transaction History')}</Text>
+          <AppText style={styles.sectionTitle}>{pt('Transaction History')}</AppText>
         </View>
 
         <View style={styles.txYearBadge}>
-          <Text style={styles.txYearBadgeText}>
+          <AppText style={styles.txYearBadgeText}>
             {selectedYear === 'All' ? pt('All Years') : pt(`Year ${selectedYear}`)}
-          </Text>
+          </AppText>
         </View>
       </View>
 
@@ -983,14 +987,14 @@ export default function StudentFeesView({
             ]}
             onPress={() => setSelectedYear('All')}
           >
-            <Text
+            <AppText
               style={[
                 styles.txTabText,
                 selectedYear === 'All' && styles.txTabTextActive,
               ]}
             >
               {pt('All Years')}
-            </Text>
+            </AppText>
           </TouchableOpacity>
           {[...availableYears]
             .sort((a, b) => b - a)
@@ -1003,14 +1007,14 @@ export default function StudentFeesView({
                 ]}
                 onPress={() => setSelectedYear(yr)}
               >
-                <Text
+                <AppText
                   style={[
                     styles.txTabText,
                     selectedYear === yr && styles.txTabTextActive,
                   ]}
                 >
                   {pt(`Year ${yr}`)}
-                </Text>
+                </AppText>
               </TouchableOpacity>
             ))}
         </ScrollView>
@@ -1031,14 +1035,14 @@ export default function StudentFeesView({
                 ]}
                 onPress={() => setTxModeFilter(mode)}
               >
-                <Text
+                <AppText
                   style={[
                     styles.modeFilterPillText,
                     txModeFilter === mode && styles.modeFilterPillTextActive,
                   ]}
                 >
                   {mode === 'All' ? pt('All Modes') : mode}
-                </Text>
+                </AppText>
               </TouchableOpacity>
             )
           )}
@@ -1076,62 +1080,62 @@ export default function StudentFeesView({
                   {/* Top line: Fee Head title & Amount */}
                   <View style={styles.txItemTop}>
                     <View style={{ flex: 1, paddingRight: 8 }}>
-                      <Text style={styles.txHeadName}>
+                      <AppText style={styles.txHeadName}>
                         {tx.feeHead?.name ||
                           (isCon
                             ? 'Scholarship / Concession'
                             : 'Fee Payment')}
-                      </Text>
-                      <Text style={styles.txDateTime}>
+                      </AppText>
+                      <AppText style={styles.txDateTime}>
                         {dateStr} {timeStr ? `• ${timeStr}` : ''}
-                      </Text>
+                      </AppText>
                     </View>
 
-                    <Text
+                    <AppText
                       style={[
                         styles.txAmountText,
                         { color: isCon ? '#7C3AED' : '#059669' },
                       ]}
                     >
                       ₹{formatNumber(tx.amount)}
-                    </Text>
+                    </AppText>
                   </View>
 
                   {/* Pills row */}
                   <View style={styles.txBadgeRow}>
                     <View style={styles.txModePill}>
-                      <Text style={styles.txModePillText}>
+                      <AppText style={styles.txModePillText}>
                         {tx.paymentMode || 'Cash'}
-                      </Text>
+                      </AppText>
                     </View>
 
                     {tx.receiptNumber && (
                       <View style={styles.txReceiptPill}>
                         <Receipt size={11} color="#1E3A8A" style={{ marginRight: 3 }} />
-                        <Text style={styles.txReceiptPillText}>
+                        <AppText style={styles.txReceiptPillText}>
                           {tx.receiptNumber}
-                        </Text>
+                        </AppText>
                       </View>
                     )}
 
                     <View style={styles.txYearSemPill}>
-                      <Text style={styles.txYearSemPillText}>
+                      <AppText style={styles.txYearSemPillText}>
                         Y{tx.studentYear || selectedYear} • S{tx.semester || '1'}
-                      </Text>
+                      </AppText>
                     </View>
                   </View>
 
                   {/* Reference number if present */}
                   {(tx.referenceNo || tx.gatewayPaymentId) && (
-                    <Text style={styles.txRefText}>
+                    <AppText style={styles.txRefText}>
                       Ref: {tx.referenceNo || tx.gatewayPaymentId}
-                    </Text>
+                    </AppText>
                   )}
 
                   {/* Remarks note if present */}
                   {tx.remarks && (
                     <View style={styles.txRemarksBox}>
-                      <Text style={styles.txRemarksText}>"{tx.remarks}"</Text>
+                      <AppText style={styles.txRemarksText}>"{tx.remarks}"</AppText>
                     </View>
                   )}
                 </View>
@@ -1139,9 +1143,9 @@ export default function StudentFeesView({
             })
           ) : (
             <View style={styles.emptyTxBox}>
-              <Text style={styles.emptyTxText}>
+              <AppText style={styles.emptyTxText}>
                 {pt('No transaction records found for the selected filter.')}
-              </Text>
+              </AppText>
             </View>
           )}
         </View>
@@ -1184,10 +1188,10 @@ export default function StudentFeesView({
                   <CreditCard size={18} color="#FFFFFF" />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.modalTitle}>{pt('Pay Fees Online')}</Text>
-                  <Text style={styles.modalSub}>
+                  <AppText style={styles.modalTitle}>{pt('Pay Fees Online')}</AppText>
+                  <AppText style={styles.modalSub}>
                     {pt('Pydah Payment Gateway • Hosted Checkout')}
-                  </Text>
+                  </AppText>
                 </View>
                 <TouchableOpacity
                   onPress={() => setPaymentModalOpen(false)}
@@ -1204,50 +1208,50 @@ export default function StudentFeesView({
                 <View style={styles.targetSummaryBox}>
                   <View style={styles.targetSummaryTop}>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.targetSummaryLabel}>{pt('Fee Description')}</Text>
-                      <Text style={styles.targetSummaryTitle}>
+                      <AppText style={styles.targetSummaryLabel}>{pt('Fee Description')}</AppText>
+                      <AppText style={styles.targetSummaryTitle}>
                         {paymentTarget.title}
-                      </Text>
+                      </AppText>
                     </View>
                     <View style={styles.targetYearBadge}>
-                      <Text style={styles.targetYearBadgeText}>
+                      <AppText style={styles.targetYearBadgeText}>
                         {pt(`Year ${paymentTarget.studentYear}`)}
-                      </Text>
+                      </AppText>
                     </View>
                   </View>
 
                   <View style={styles.targetSummarySplit}>
                     <View style={styles.targetSplitCol}>
-                      <Text style={styles.targetSplitLabel}>{pt('Total')}</Text>
-                      <Text style={styles.targetSplitVal}>
+                      <AppText style={styles.targetSplitLabel}>{pt('Total')}</AppText>
+                      <AppText style={styles.targetSplitVal}>
                         ₹{formatNumber(paymentTarget.totalFee)}
-                      </Text>
+                      </AppText>
                     </View>
                     <View style={styles.targetSplitCol}>
-                      <Text style={styles.targetSplitLabel}>{pt('Paid')}</Text>
-                      <Text style={[styles.targetSplitVal, { color: '#059669' }]}>
+                      <AppText style={styles.targetSplitLabel}>{pt('Paid')}</AppText>
+                      <AppText style={[styles.targetSplitVal, { color: '#059669' }]}>
                         ₹{formatNumber(paymentTarget.paid)}
-                      </Text>
+                      </AppText>
                     </View>
                     <View style={styles.targetSplitCol}>
-                      <Text style={styles.targetSplitLabel}>{pt('Balance Due')}</Text>
-                      <Text
+                      <AppText style={styles.targetSplitLabel}>{pt('Balance Due')}</AppText>
+                      <AppText
                         style={[
                           styles.targetSplitVal,
-                          { color: '#DC2626', fontWeight: '800' },
+                          { color: '#DC2626', fontFamily: FontFamily.bold },
                         ]}
                       >
                         ₹{formatNumber(paymentTarget.balance)}
-                      </Text>
+                      </AppText>
                     </View>
                   </View>
                 </View>
 
                 {/* Amount Input */}
                 <View style={styles.inputGroup}>
-                  <Text style={styles.inputLabel}>{pt('Amount to Pay (INR ₹)')}</Text>
+                  <AppText style={styles.inputLabel}>{pt('Amount to Pay (INR ₹)')}</AppText>
                   <View style={styles.inputWrapper}>
-                    <Text style={styles.rupeePrefix}>₹</Text>
+                    <AppText style={styles.rupeePrefix}>₹</AppText>
                     <TextInput
                       style={styles.amountInput}
                       keyboardType="numeric"
@@ -1267,9 +1271,9 @@ export default function StudentFeesView({
                         setPayAmountInput(String(paymentTarget.balance))
                       }
                     >
-                      <Text style={styles.quickPillText}>
+                      <AppText style={styles.quickPillText}>
                         {pt('Full')} (₹{formatNumber(paymentTarget.balance)})
-                      </Text>
+                      </AppText>
                     </TouchableOpacity>
 
                     {paymentTarget.t1DueNum > 0 &&
@@ -1280,9 +1284,9 @@ export default function StudentFeesView({
                             setPayAmountInput(String(paymentTarget.t1DueNum))
                           }
                         >
-                          <Text style={styles.quickPillSecondaryText}>
+                          <AppText style={styles.quickPillSecondaryText}>
                             {pt('Term 1')} (₹{formatNumber(paymentTarget.t1DueNum)})
-                          </Text>
+                          </AppText>
                         </TouchableOpacity>
                       )}
 
@@ -1294,9 +1298,9 @@ export default function StudentFeesView({
                             setPayAmountInput(String(paymentTarget.t2DueNum))
                           }
                         >
-                          <Text style={styles.quickPillSecondaryText}>
+                          <AppText style={styles.quickPillSecondaryText}>
                             {pt('Term 2')} (₹{formatNumber(paymentTarget.t2DueNum)})
-                          </Text>
+                          </AppText>
                         </TouchableOpacity>
                       )}
                   </View>
@@ -1310,7 +1314,7 @@ export default function StudentFeesView({
                   onPress={() => setPaymentModalOpen(false)}
                   disabled={isProcessingPayment}
                 >
-                  <Text style={styles.cancelModalBtnText}>{pt('Cancel')}</Text>
+                  <AppText style={styles.cancelModalBtnText}>{pt('Cancel')}</AppText>
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -1333,9 +1337,9 @@ export default function StudentFeesView({
                   ) : (
                     <>
                       <CreditCard size={15} color="#FFFFFF" />
-                      <Text style={styles.confirmPayBtnText}>
+                      <AppText style={styles.confirmPayBtnText}>
                         {pt('Checkout')} (₹{formatNumber(payAmountInput || 0)})
-                      </Text>
+                      </AppText>
                     </>
                   )}
                 </TouchableOpacity>
@@ -1369,7 +1373,7 @@ const styles = StyleSheet.create({
   loaderText: {
     fontSize: 13,
     color: '#64748B',
-    fontWeight: '500',
+    fontFamily: FontFamily.medium,
   },
   errorBox: {
     backgroundColor: '#FEF2F2',
@@ -1382,7 +1386,7 @@ const styles = StyleSheet.create({
   },
   errorTitle: {
     fontSize: 14,
-    fontWeight: '700',
+    fontFamily: FontFamily.bold,
     color: '#991B1B',
     marginTop: 6,
   },
@@ -1403,7 +1407,7 @@ const styles = StyleSheet.create({
   },
   retryBtnText: {
     fontSize: 12,
-    fontWeight: '700',
+    fontFamily: FontFamily.bold,
     color: '#FFFFFF',
   },
 
@@ -1428,14 +1432,14 @@ const styles = StyleSheet.create({
   },
   topSummaryLabel: {
     fontSize: 11,
-    fontWeight: '600',
+    fontFamily: FontFamily.semiBold,
     color: '#64748B',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
   topSummaryAmount: {
     fontSize: 26,
-    fontWeight: '900',
+    fontFamily: FontFamily.bold,
     marginTop: 2,
   },
   overallBadge: {
@@ -1445,7 +1449,7 @@ const styles = StyleSheet.create({
   },
   overallBadgeText: {
     fontSize: 10,
-    fontWeight: '800',
+    fontFamily: FontFamily.bold,
     letterSpacing: 0.5,
   },
   summarySplit: {
@@ -1470,11 +1474,11 @@ const styles = StyleSheet.create({
   summarySplitLabel: {
     fontSize: 10,
     color: '#64748B',
-    fontWeight: '600',
+    fontFamily: FontFamily.semiBold,
   },
   summarySplitVal: {
     fontSize: 14,
-    fontWeight: '700',
+    fontFamily: FontFamily.bold,
     color: '#0F172A',
     marginTop: 2,
   },
@@ -1490,7 +1494,7 @@ const styles = StyleSheet.create({
   cpgTagText: {
     fontSize: 10,
     color: '#059669',
-    fontWeight: '600',
+    fontFamily: FontFamily.semiBold,
   },
 
   // Section Header
@@ -1507,7 +1511,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 14,
-    fontWeight: '800',
+    fontFamily: FontFamily.bold,
     color: '#1E3A8A',
     letterSpacing: -0.2,
   },
@@ -1532,12 +1536,12 @@ const styles = StyleSheet.create({
   },
   filterPillText: {
     fontSize: 10,
-    fontWeight: '600',
+    fontFamily: FontFamily.semiBold,
     color: '#64748B',
   },
   filterPillTextActive: {
     color: '#1E3A8A',
-    fontWeight: '700',
+    fontFamily: FontFamily.bold,
   },
 
   // Accordion Card
@@ -1582,7 +1586,7 @@ const styles = StyleSheet.create({
   },
   yearBadgeText: {
     fontSize: 11,
-    fontWeight: '800',
+    fontFamily: FontFamily.bold,
     color: '#FFFFFF',
   },
   paidTag: {
@@ -1595,7 +1599,7 @@ const styles = StyleSheet.create({
   },
   paidTagText: {
     fontSize: 9,
-    fontWeight: '900',
+    fontFamily: FontFamily.bold,
     color: '#15803D',
   },
   dueTag: {
@@ -1608,12 +1612,12 @@ const styles = StyleSheet.create({
   },
   dueTagText: {
     fontSize: 9,
-    fontWeight: '900',
+    fontFamily: FontFamily.bold,
     color: '#DC2626',
   },
   accordionSummaryText: {
     fontSize: 10,
-    fontWeight: '600',
+    fontFamily: FontFamily.semiBold,
     color: '#64748B',
   },
   accordionHeaderRight: {
@@ -1654,7 +1658,7 @@ const styles = StyleSheet.create({
   },
   invoiceHeadTitle: {
     fontSize: 13,
-    fontWeight: '700',
+    fontFamily: FontFamily.bold,
     color: '#0F172A',
   },
   invoiceYearSem: {
@@ -1672,7 +1676,7 @@ const styles = StyleSheet.create({
   },
   statusPaidText: {
     fontSize: 9,
-    fontWeight: '800',
+    fontFamily: FontFamily.bold,
     color: '#15803D',
     textTransform: 'uppercase',
   },
@@ -1686,7 +1690,7 @@ const styles = StyleSheet.create({
   },
   statusUnpaidText: {
     fontSize: 9,
-    fontWeight: '800',
+    fontFamily: FontFamily.bold,
     color: '#DC2626',
     textTransform: 'uppercase',
   },
@@ -1700,7 +1704,7 @@ const styles = StyleSheet.create({
   },
   statusPartialText: {
     fontSize: 9,
-    fontWeight: '800',
+    fontFamily: FontFamily.bold,
     color: '#D97706',
     textTransform: 'uppercase',
   },
@@ -1728,13 +1732,13 @@ const styles = StyleSheet.create({
   },
   gridCellLabel: {
     fontSize: 8.5,
-    fontWeight: '700',
+    fontFamily: FontFamily.bold,
     color: '#64748B',
     textTransform: 'uppercase',
   },
   gridCellVal: {
     fontSize: 12,
-    fontWeight: '700',
+    fontFamily: FontFamily.bold,
     color: '#0F172A',
     marginTop: 1,
   },
@@ -1752,7 +1756,7 @@ const styles = StyleSheet.create({
   },
   payNowBtnText: {
     fontSize: 11,
-    fontWeight: '700',
+    fontFamily: FontFamily.bold,
     color: '#FFFFFF',
   },
   clearedRow: {
@@ -1764,7 +1768,7 @@ const styles = StyleSheet.create({
   },
   clearedText: {
     fontSize: 10,
-    fontWeight: '700',
+    fontFamily: FontFamily.bold,
     color: '#059669',
   },
 
@@ -1785,7 +1789,7 @@ const styles = StyleSheet.create({
   },
   yearTotalsTitle: {
     fontSize: 11,
-    fontWeight: '900',
+    fontFamily: FontFamily.bold,
     color: '#0F172A',
     letterSpacing: 0.5,
   },
@@ -1796,7 +1800,7 @@ const styles = StyleSheet.create({
   },
   yearTotalsBal: {
     fontSize: 11,
-    fontWeight: '800',
+    fontFamily: FontFamily.bold,
     color: '#DC2626',
     marginTop: 1,
   },
@@ -1811,7 +1815,7 @@ const styles = StyleSheet.create({
   },
   payAllDueBtnText: {
     fontSize: 11,
-    fontWeight: '700',
+    fontFamily: FontFamily.bold,
     color: '#FFFFFF',
   },
 
@@ -1824,7 +1828,7 @@ const styles = StyleSheet.create({
   },
   txYearBadgeText: {
     fontSize: 10,
-    fontWeight: '700',
+    fontFamily: FontFamily.bold,
     color: '#1E3A8A',
   },
   txCardContainer: {
@@ -1857,12 +1861,12 @@ const styles = StyleSheet.create({
   },
   txTabText: {
     fontSize: 11,
-    fontWeight: '600',
+    fontFamily: FontFamily.semiBold,
     color: '#475569',
   },
   txTabTextActive: {
     color: '#FFFFFF',
-    fontWeight: '700',
+    fontFamily: FontFamily.bold,
   },
   modeFilterPill: {
     paddingHorizontal: 10,
@@ -1878,12 +1882,12 @@ const styles = StyleSheet.create({
   },
   modeFilterPillText: {
     fontSize: 10,
-    fontWeight: '600',
+    fontFamily: FontFamily.semiBold,
     color: '#64748B',
   },
   modeFilterPillTextActive: {
     color: '#FFFFFF',
-    fontWeight: '700',
+    fontFamily: FontFamily.bold,
   },
   txList: {
     borderTopWidth: 1,
@@ -1905,7 +1909,7 @@ const styles = StyleSheet.create({
   },
   txHeadName: {
     fontSize: 12,
-    fontWeight: '700',
+    fontFamily: FontFamily.bold,
     color: '#0F172A',
   },
   txDateTime: {
@@ -1915,7 +1919,7 @@ const styles = StyleSheet.create({
   },
   txAmountText: {
     fontSize: 13,
-    fontWeight: '800',
+    fontFamily: FontFamily.bold,
   },
   txBadgeRow: {
     flexDirection: 'row',
@@ -1934,7 +1938,7 @@ const styles = StyleSheet.create({
   },
   txModePillText: {
     fontSize: 9.5,
-    fontWeight: '600',
+    fontFamily: FontFamily.semiBold,
     color: '#475569',
   },
   txReceiptPill: {
@@ -1949,7 +1953,6 @@ const styles = StyleSheet.create({
   },
   txReceiptPillText: {
     fontSize: 9.5,
-    fontWeight: '700',
     color: '#1E3A8A',
     fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
   },
@@ -1959,7 +1962,7 @@ const styles = StyleSheet.create({
   },
   txYearSemPillText: {
     fontSize: 9.5,
-    fontWeight: '600',
+    fontFamily: FontFamily.semiBold,
     color: '#64748B',
   },
   txRefText: {
@@ -2025,7 +2028,7 @@ const styles = StyleSheet.create({
   },
   modalTitle: {
     fontSize: 14,
-    fontWeight: '800',
+    fontFamily: FontFamily.bold,
     color: '#FFFFFF',
   },
   modalSub: {
@@ -2055,13 +2058,13 @@ const styles = StyleSheet.create({
   },
   targetSummaryLabel: {
     fontSize: 9,
-    fontWeight: '700',
+    fontFamily: FontFamily.bold,
     color: '#64748B',
     textTransform: 'uppercase',
   },
   targetSummaryTitle: {
     fontSize: 13,
-    fontWeight: '700',
+    fontFamily: FontFamily.bold,
     color: '#0F172A',
     marginTop: 2,
   },
@@ -2073,7 +2076,7 @@ const styles = StyleSheet.create({
   },
   targetYearBadgeText: {
     fontSize: 10,
-    fontWeight: '700',
+    fontFamily: FontFamily.bold,
     color: '#1E3A8A',
   },
   targetSummarySplit: {
@@ -2087,13 +2090,13 @@ const styles = StyleSheet.create({
   },
   targetSplitLabel: {
     fontSize: 9,
-    fontWeight: '600',
+    fontFamily: FontFamily.semiBold,
     color: '#64748B',
     textTransform: 'uppercase',
   },
   targetSplitVal: {
     fontSize: 12,
-    fontWeight: '700',
+    fontFamily: FontFamily.bold,
     color: '#0F172A',
     marginTop: 2,
   },
@@ -2102,7 +2105,7 @@ const styles = StyleSheet.create({
   },
   inputLabel: {
     fontSize: 11,
-    fontWeight: '700',
+    fontFamily: FontFamily.bold,
     color: '#475569',
   },
   inputWrapper: {
@@ -2116,14 +2119,14 @@ const styles = StyleSheet.create({
   },
   rupeePrefix: {
     fontSize: 16,
-    fontWeight: '800',
+    fontFamily: FontFamily.bold,
     color: '#64748B',
     marginRight: 6,
   },
   amountInput: {
     flex: 1,
     fontSize: 16,
-    fontWeight: '800',
+    fontFamily: FontFamily.bold,
     color: '#0F172A',
     paddingVertical: 10,
   },
@@ -2143,7 +2146,7 @@ const styles = StyleSheet.create({
   },
   quickPillText: {
     fontSize: 10,
-    fontWeight: '700',
+    fontFamily: FontFamily.bold,
     color: '#1E3A8A',
   },
   quickPillSecondary: {
@@ -2156,7 +2159,7 @@ const styles = StyleSheet.create({
   },
   quickPillSecondaryText: {
     fontSize: 10,
-    fontWeight: '600',
+    fontFamily: FontFamily.semiBold,
     color: '#475569',
   },
   modalFooter: {
@@ -2177,7 +2180,7 @@ const styles = StyleSheet.create({
   },
   cancelModalBtnText: {
     fontSize: 12,
-    fontWeight: '600',
+    fontFamily: FontFamily.semiBold,
     color: '#64748B',
   },
   confirmPayBtn: {
@@ -2194,7 +2197,7 @@ const styles = StyleSheet.create({
   },
   confirmPayBtnText: {
     fontSize: 12,
-    fontWeight: '700',
+    fontFamily: FontFamily.bold,
     color: '#FFFFFF',
   },
 });

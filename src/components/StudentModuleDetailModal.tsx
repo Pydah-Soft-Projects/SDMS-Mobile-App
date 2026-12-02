@@ -1,7 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   Modal,
   ScrollView,
@@ -17,6 +16,7 @@ import {
   Dimensions,
   Keyboard,
   RefreshControl,
+  Text,
 } from 'react-native';
 import {
   X,
@@ -259,6 +259,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
   const [submittingComplaint, setSubmittingComplaint] = useState(false);
   const [complaintFilter, setComplaintFilter] = useState<'all' | 'pending' | 'in_progress' | 'completed'>('all');
   const [refreshingComplaints, setRefreshingComplaints] = useState(false);
+  const [refreshingModule, setRefreshingModule] = useState(false);
   const [reopeningTicketId, setReopeningTicketId] = useState<number | string | null>(null);
   const [selectedTicketForDetails, setSelectedTicketForDetails] = useState<any | null>(null);
   const [showTicketDetailsModal, setShowTicketDetailsModal] = useState(false);
@@ -601,12 +602,16 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
     }
   };
 
-  const fetchModuleData = useCallback(async () => {
+  const fetchModuleData = useCallback(async (silent = false) => {
     if (!module) {
       setData(null);
       return;
     }
-    setLoading(true);
+    if (silent) {
+      setRefreshingModule(true);
+    } else {
+      setLoading(true);
+    }
       try {
         if (module.id === 'timetable') {
           const branchCode = student?.branch || student?.branch_name;
@@ -777,6 +782,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
         setData(null);
       } finally {
         setLoading(false);
+        setRefreshingModule(false);
       }
   }, [module?.id, admissionNo, student]);
 
@@ -813,14 +819,16 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
             contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 24) + 24 }]}
             showsVerticalScrollIndicator={false}
             refreshControl={
-              module.id === 'my-tickets' ? (
-                <RefreshControl
-                  refreshing={refreshingComplaints}
-                  onRefresh={handleRefreshComplaints}
-                  colors={['#0047BA']}
-                  tintColor="#0047BA"
-                />
-              ) : undefined
+              <RefreshControl
+                refreshing={module.id === 'my-tickets' ? refreshingComplaints : refreshingModule}
+                onRefresh={
+                  module.id === 'my-tickets'
+                    ? handleRefreshComplaints
+                    : () => fetchModuleData(true)
+                }
+                colors={['#0047BA']}
+                tintColor="#0047BA"
+              />
             }
           >
             {/* 1. Timetable View (Matches Image 1 design & live period highlighting) */}
@@ -2357,7 +2365,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                           <Text style={{ fontSize: 11, fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace', color: '#64748B' }}>
                             #{t.complaint_number || t.ticket_number || t.id}
                           </Text>
-                          <Text style={{ fontSize: 16, fontWeight: '800', color: '#0F172A', marginTop: 2 }}>
+                          <Text style={{ fontSize: 16, fontWeight: '700', color: '#0F172A', marginTop: 2 }}>
                             {t.title || t.subject}
                           </Text>
                         </View>
@@ -2375,7 +2383,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                       {/* Status and Category Badges */}
                       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 14 }}>
                         <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, backgroundColor: isCompletedOrClosed ? '#DCFCE7' : '#FEF3C7' }}>
-                          <Text style={{ fontSize: 11, fontWeight: '800', color: isCompletedOrClosed ? '#15803D' : '#B45309', textTransform: 'uppercase' }}>
+                          <Text style={{ fontSize: 11, fontWeight: '700', color: isCompletedOrClosed ? '#15803D' : '#B45309', textTransform: 'uppercase' }}>
                             {t.status || 'PENDING'}
                           </Text>
                         </View>
@@ -2498,7 +2506,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                                     <Text
                                       style={[
                                         styles.complaintStepLabel,
-                                        isCurrent && (isAllDone ? { color: '#15803D', fontWeight: '800' } : styles.complaintStepLabelCurrent),
+                                        isCurrent && (isAllDone ? { color: '#15803D', fontWeight: '700' } : styles.complaintStepLabelCurrent),
                                         isCompleted && !isCurrent && styles.complaintStepLabelCompleted,
                                       ]}
                                       numberOfLines={2}
@@ -2919,7 +2927,7 @@ const styles = StyleSheet.create({
   headerProfileInitialText: {
     color: '#FFFFFF',
     fontSize: 14,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   enrolledScopeCard: {
     backgroundColor: '#EFF6FF',
@@ -3209,7 +3217,7 @@ const styles = StyleSheet.create({
   actionModalTitle: {
     color: '#0F172A',
     fontSize: 18,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   actionModalSubtitle: {
     color: '#64748B',
@@ -3358,12 +3366,12 @@ const styles = StyleSheet.create({
   },
   clubAvatarText: {
     fontSize: 20,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#1E3A8A',
   },
   clubHeroTitle: {
     fontSize: 17,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#FFFFFF',
     letterSpacing: -0.2,
   },
@@ -3417,7 +3425,7 @@ const styles = StyleSheet.create({
   },
   clubTabItemTextActive: {
     color: '#1E3A8A',
-    fontWeight: '800',
+    fontWeight: '700',
   },
   clubTabContent: {
     gap: 12,
@@ -3457,7 +3465,7 @@ const styles = StyleSheet.create({
   },
   clubStatNumber: {
     fontSize: 17,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#1E3A8A',
   },
   clubStatLabel: {
@@ -3577,7 +3585,7 @@ const styles = StyleSheet.create({
   },
   ticketSectionTitle: {
     fontSize: 16,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
     letterSpacing: -0.2,
   },
@@ -3632,7 +3640,7 @@ const styles = StyleSheet.create({
   },
   ticketStatNum: {
     fontSize: 17,
-    fontWeight: '800',
+    fontWeight: '700',
     lineHeight: 21,
   },
   ticketStatLabel: {
@@ -3890,7 +3898,7 @@ const styles = StyleSheet.create({
   },
   complaintStatusTagText: {
     fontSize: 10,
-    fontWeight: '800',
+    fontWeight: '700',
     textTransform: 'uppercase',
     letterSpacing: 0.3,
   },
@@ -3962,7 +3970,7 @@ const styles = StyleSheet.create({
   },
   complaintStepperTitle: {
     fontSize: 12,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
     letterSpacing: -0.2,
   },
@@ -4031,7 +4039,7 @@ const styles = StyleSheet.create({
   },
   complaintStepLabelCurrent: {
     color: '#0047BA',
-    fontWeight: '800',
+    fontWeight: '700',
   },
   maintenanceBannerCard: {
     backgroundColor: '#FFFFFF',
@@ -4070,7 +4078,7 @@ const styles = StyleSheet.create({
   },
   maintenanceBannerImageTitle: {
     fontSize: 22,
-    fontWeight: '900',
+    fontWeight: '700',
     color: '#FFFFFF',
     textAlign: 'left',
     lineHeight: 28,

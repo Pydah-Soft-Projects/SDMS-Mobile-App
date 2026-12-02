@@ -1,12 +1,12 @@
 import React, { useState, useRef } from 'react';
 import {
   View,
-  Text,
   TouchableOpacity,
   StyleSheet,
   Modal,
   Pressable,
   Dimensions,
+  Text,
 } from 'react-native';
 import { Languages, ChevronDown, Check } from 'lucide-react-native';
 import { AuthLanguage } from '../utils/loginLanguage';

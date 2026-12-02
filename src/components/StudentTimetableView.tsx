@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   TouchableOpacity,
   ScrollView,
   Platform,
+  Text,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
@@ -223,7 +223,7 @@ export const StudentTimetableView: React.FC<StudentTimetableViewProps> = ({
 
     // Collect from actual timetable entries
     entries.forEach((item) => {
-      const name = (item.subject_name || '').trim();
+      const name = (item.subject_name || (item as any).custom_label || '').trim();
       if (!name || name.toLowerCase().includes('break') || name.toLowerCase().includes('lunch')) {
         return;
       }
@@ -549,7 +549,7 @@ export const StudentTimetableView: React.FC<StudentTimetableViewProps> = ({
               const activeNow = isPeriodNow(item.start_time, item.end_time);
               const timeRange = formatTimeRange(item.start_time, item.end_time);
               const itemType = (item.type || item.entry_type || 'THEORY').toUpperCase();
-              const itemName = item.subject_name || 'Academic Class';
+              const itemName = item.subject_name || (item as any).custom_label || 'Academic Class';
 
               const visual = getSubjectVisual(itemType, itemName, idx);
               const IconComp = visual.icon;
@@ -820,7 +820,7 @@ const styles = StyleSheet.create({
   },
   segmentBtnTextActive: {
     color: '#FFFFFF',
-    fontWeight: '800',
+    fontWeight: '700',
   },
   // 2. Day Selector Row
   daySelectorRow: {
@@ -851,7 +851,7 @@ const styles = StyleSheet.create({
   },
   dayButtonTextActive: {
     color: '#FFFFFF',
-    fontWeight: '800',
+    fontWeight: '700',
   },
   // 3. Hero Banner Card
   heroBannerCard: {
@@ -886,7 +886,7 @@ const styles = StyleSheet.create({
   },
   heroDateTitle: {
     fontSize: 17.5,
-    fontWeight: '900',
+    fontWeight: '700',
     color: '#FFFFFF',
     letterSpacing: -0.2,
   },
@@ -1020,7 +1020,7 @@ const styles = StyleSheet.create({
   },
   typePillText: {
     fontSize: 11,
-    fontWeight: '800',
+    fontWeight: '700',
     letterSpacing: 0.3,
   },
   nowBadge: {
@@ -1033,7 +1033,7 @@ const styles = StyleSheet.create({
   nowBadgeText: {
     color: '#FFFFFF',
     fontSize: 9.5,
-    fontWeight: '900',
+    fontWeight: '700',
     letterSpacing: 0.5,
   },
   // 5. Your Subjects Tab
@@ -1045,7 +1045,7 @@ const styles = StyleSheet.create({
   },
   subjectsHeading: {
     fontSize: 16,
-    fontWeight: '900',
+    fontWeight: '700',
     color: '#0F172A',
   },
   subjectsSubheading: {
@@ -1085,15 +1085,15 @@ const styles = StyleSheet.create({
   },
   subjectFilterTextActive: {
     color: '#FFFFFF',
-    fontWeight: '800',
+    fontWeight: '700',
   },
   subjectFilterTextBlue: {
     color: '#0052CC',
-    fontWeight: '800',
+    fontWeight: '700',
   },
   subjectFilterTextPurple: {
     color: '#9333EA',
-    fontWeight: '800',
+    fontWeight: '700',
   },
   subjectsList: {
     gap: 10,
@@ -1182,7 +1182,7 @@ const styles = StyleSheet.create({
   },
   subjectTypeBadgeText: {
     fontSize: 10,
-    fontWeight: '800',
+    fontWeight: '700',
     letterSpacing: 0.3,
   },
   typeBadgeTextTheory: {

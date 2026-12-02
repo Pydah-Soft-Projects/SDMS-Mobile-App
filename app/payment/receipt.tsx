@@ -1,11 +1,11 @@
 import React, { useEffect } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   TouchableOpacity,
   ScrollView,
   BackHandler,
+  Text,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -202,7 +202,7 @@ const styles = StyleSheet.create({
   },
   heroTitle: {
     fontSize: 20,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
     marginBottom: 6,
     textAlign: 'center',
@@ -227,7 +227,7 @@ const styles = StyleSheet.create({
   },
   amountValue: {
     fontSize: 34,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
   },
   verifiedBadge: {

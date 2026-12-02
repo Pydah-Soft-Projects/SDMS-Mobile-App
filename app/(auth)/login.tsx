@@ -1,7 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   ScrollView,
   KeyboardAvoidingView,
@@ -10,6 +9,7 @@ import {
   Image,
   Keyboard,
   ActivityIndicator,
+  Text,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -647,7 +647,7 @@ const styles = StyleSheet.create({
   },
   welcomeTitle: {
     fontSize: 24,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
     textAlign: 'center',
     letterSpacing: -0.3,
@@ -687,7 +687,7 @@ const styles = StyleSheet.create({
   },
   roleTabTextActive: {
     color: '#FFFFFF',
-    fontWeight: '800',
+    fontWeight: '700',
   },
 
   // Error Banner
@@ -766,7 +766,7 @@ const styles = StyleSheet.create({
   },
   changeMobileText: {
     fontSize: 12.5,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#1E3A8A',
     textDecorationLine: 'underline',
   },
@@ -778,7 +778,7 @@ const styles = StyleSheet.create({
   },
   selectWardHeading: {
     fontSize: 16,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
   },
   selectWardSub: {
@@ -815,7 +815,7 @@ const styles = StyleSheet.create({
   },
   studentCardName: {
     fontSize: 14,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
   },
   studentCardAdm: {

@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   Dimensions,
   Animated,
@@ -9,6 +8,8 @@ import {
   Platform,
   Image,
 } from 'react-native';
+import AppText from './AppText';
+import { FontFamily } from '../theme/typography';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const ICON_SIZE = 180;
@@ -501,13 +502,13 @@ export default function AnimatedSplashScreen({ isAppReady, onFinish }: Props) {
           },
         ]}
       >
-        <Text style={styles.brandTitle}>Campo</Text>
+        <AppText style={styles.brandTitle}>Campo</AppText>
 
         {/* Tagline */}
         <Animated.View style={[styles.taglineWrapper, { opacity: subtitleOpacity }]}>
           <View style={styles.taglineRow}>
             <View style={styles.taglineDot} />
-            <Text style={styles.taglineText}>SMART CAMPUS COMPANION</Text>
+            <AppText style={styles.taglineText}>SMART CAMPUS COMPANION</AppText>
             <View style={styles.taglineDot} />
           </View>
         </Animated.View>
@@ -652,10 +653,9 @@ const styles = StyleSheet.create({
   },
   brandTitle: {
     fontSize: 34,
-    fontWeight: '900',
+    fontFamily: FontFamily.bold,
     color: '#061B45',
     letterSpacing: -0.8,
-    fontFamily: Platform.select({ ios: 'System', android: 'Roboto' }),
   },
   taglineWrapper: {
     marginTop: 8,
@@ -673,7 +673,7 @@ const styles = StyleSheet.create({
   },
   taglineText: {
     fontSize: 10.5,
-    fontWeight: '700',
+    fontFamily: FontFamily.bold,
     letterSpacing: 2.8,
     color: '#64748B',
     textTransform: 'uppercase',

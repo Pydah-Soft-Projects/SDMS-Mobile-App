@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   TouchableOpacity,
   ActivityIndicator,
@@ -14,6 +13,7 @@ import {
   useWindowDimensions,
   ScrollView,
   Image,
+  Text,
 } from 'react-native';
 import { WebView } from 'react-native-webview';
 import {
@@ -747,11 +747,6 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
             </View>
           )}
 
-          {/* Refresh Action */}
-          <TouchableOpacity style={styles.reloadBtn} onPress={fetchTransportDetails}>
-            <RotateCw size={15} color="#059669" />
-            <Text style={styles.reloadBtnText}>{pt('Check Pass Status')}</Text>
-          </TouchableOpacity>
         </View>
       </View>
     );
@@ -1359,7 +1354,7 @@ const styles = StyleSheet.create({
   },
   emptyTitle: {
     fontSize: 17,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
     textAlign: 'center',
   },
@@ -1482,7 +1477,7 @@ const styles = StyleSheet.create({
   },
   statusPillText: {
     fontSize: 10,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   statusTextApproved: {
     color: '#15803D',
@@ -1555,13 +1550,13 @@ const styles = StyleSheet.create({
   },
   heroEyebrowText: {
     fontSize: 9.5,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#DBEAFE',
     letterSpacing: 0.7,
   },
   heroTitle: {
     fontSize: 18,
-    fontWeight: '900',
+    fontWeight: '700',
     color: '#FFFFFF',
     lineHeight: 22,
     letterSpacing: -0.3,
@@ -1605,7 +1600,7 @@ const styles = StyleSheet.create({
   },
   passTitle: {
     fontSize: 15.5,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
     letterSpacing: -0.2,
   },
@@ -1626,7 +1621,7 @@ const styles = StyleSheet.create({
   },
   activePillText: {
     fontSize: 9,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#15803D',
     letterSpacing: 0.5,
   },
@@ -1681,7 +1676,7 @@ const styles = StyleSheet.create({
   routeIdText: {
     color: '#FFFFFF',
     fontSize: 10,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   routeNameText: {
     fontSize: 12.5,
@@ -1735,7 +1730,7 @@ const styles = StyleSheet.create({
   },
   passDetailTopVal: {
     fontSize: 12.5,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
     marginTop: 2,
   },
@@ -1795,14 +1790,14 @@ const styles = StyleSheet.create({
   },
   statCardLabel: {
     fontSize: 9.5,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#64748B',
     letterSpacing: 0.5,
     flex: 1,
   },
   statCardTitle: {
     fontSize: 14,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
     letterSpacing: -0.2,
   },
@@ -1885,7 +1880,7 @@ const styles = StyleSheet.create({
   },
   speedVal: {
     fontSize: 14,
-    fontWeight: '900',
+    fontWeight: '700',
     color: '#64748B',
     lineHeight: 15,
   },
@@ -1894,7 +1889,7 @@ const styles = StyleSheet.create({
   },
   speedUnit: {
     fontSize: 6.5,
-    fontWeight: '900',
+    fontWeight: '700',
     color: '#94A3B8',
     marginTop: -1,
   },
@@ -1920,7 +1915,7 @@ const styles = StyleSheet.create({
   },
   motionStatusText: {
     fontSize: 10,
-    fontWeight: '900',
+    fontWeight: '700',
     letterSpacing: 0.5,
   },
   motionTextMoving: {
@@ -1950,7 +1945,7 @@ const styles = StyleSheet.create({
   },
   etaClock: {
     fontSize: 12.5,
-    fontWeight: '900',
+    fontWeight: '700',
   },
   etaClockMoving: {
     color: '#15803D',
@@ -1998,7 +1993,7 @@ const styles = StyleSheet.create({
   },
   mapSectionTitle: {
     fontSize: 12.5,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
   },
   mapLiveBadge: {
@@ -2018,7 +2013,7 @@ const styles = StyleSheet.create({
   },
   mapLiveText: {
     fontSize: 8,
-    fontWeight: '900',
+    fontWeight: '700',
     color: '#059669',
     letterSpacing: 0.4,
   },
@@ -2097,7 +2092,7 @@ const styles = StyleSheet.create({
   },
   driverName: {
     fontSize: 12.5,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
     marginTop: 1,
   },
@@ -2123,7 +2118,7 @@ const styles = StyleSheet.create({
   callBtnText: {
     color: '#FFFFFF',
     fontSize: 11.5,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   noPhonePill: {
     paddingHorizontal: 8,
@@ -2175,11 +2170,11 @@ const styles = StyleSheet.create({
   modalRouteBadgeText: {
     color: '#FFFFFF',
     fontSize: 10.5,
-    fontWeight: '900',
+    fontWeight: '700',
   },
   modalTitle: {
     fontSize: 14.5,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
   },
   modalSubtitle: {
@@ -2204,7 +2199,7 @@ const styles = StyleSheet.create({
     color: '#64748B',
   },
   bold: {
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
   },
   searchBox: {
@@ -2279,7 +2274,7 @@ const styles = StyleSheet.create({
   },
   modalStageNumText: {
     fontSize: 10,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#475569',
   },
   textWhite: {
@@ -2287,11 +2282,11 @@ const styles = StyleSheet.create({
   },
   textGreenBold: {
     color: '#15803D',
-    fontWeight: '900',
+    fontWeight: '700',
   },
   textBlueBold: {
     color: '#7C3AED',
-    fontWeight: '900',
+    fontWeight: '700',
   },
   modalStageDetails: {
     flex: 1,
@@ -2316,7 +2311,7 @@ const styles = StyleSheet.create({
   modalMiniBadgeText: {
     color: '#FFFFFF',
     fontSize: 8,
-    fontWeight: '900',
+    fontWeight: '700',
   },
   modalTimingsGrid: {
     flexDirection: 'row',

@@ -157,6 +157,7 @@ const DEFAULT_RECENT_BOOKS: BookItem[] = [
 
 export default function StudentLibraryView({ data }: StudentLibraryViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
+  const [showSuggestions, setShowSuggestions] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [selectedBook, setSelectedBook] = useState<BookItem | null>(null);
   const [showAllCategoriesModal, setShowAllCategoriesModal] = useState(false);
@@ -261,8 +262,44 @@ export default function StudentLibraryView({ data }: StudentLibraryViewProps) {
     });
   }, [books, searchQuery, selectedCategory]);
 
+  const searchSuggestions = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return [];
+
+    const scored: Array<{ book: BookItem; score: number }> = [];
+    for (const book of books) {
+      const title = (book.title || '').toLowerCase();
+      const author = (book.author || '').toLowerCase();
+      const category = (book.category || '').toLowerCase();
+      const barcode = (book.barcode || '').toLowerCase();
+      const accession = (book.accession || '').toLowerCase();
+      const isbn = (book.isbn || '').toLowerCase();
+
+      let score = 0;
+      if (title.startsWith(query)) score = 4;
+      else if (title.includes(query)) score = 3;
+      else if (author.startsWith(query) || author.includes(query)) score = 2;
+      else if (
+        category.includes(query) ||
+        barcode.includes(query) ||
+        accession.includes(query) ||
+        isbn.includes(query)
+      ) {
+        score = 1;
+      }
+
+      if (score > 0) {
+        scored.push({ book, score });
+      }
+    }
+
+    scored.sort((a, b) => b.score - a.score);
+    return scored.slice(0, 6).map((item) => item.book);
+  }, [books, searchQuery]);
+
   const resetFilters = () => {
     setSearchQuery('');
+    setShowSuggestions(false);
     setSelectedCategory('all');
   };
 
@@ -318,12 +355,27 @@ export default function StudentLibraryView({ data }: StudentLibraryViewProps) {
               placeholder="Search by title, author, barcode..."
               placeholderTextColor="#94A3B8"
               value={searchQuery}
-              onChangeText={setSearchQuery}
+              onChangeText={(val) => {
+                setSearchQuery(val);
+                setShowSuggestions(val.trim().length > 0);
+              }}
+              onFocus={() => {
+                if (searchQuery.trim().length > 0) {
+                  setShowSuggestions(true);
+                }
+              }}
               autoCapitalize="none"
               autoCorrect={false}
             />
             {searchQuery.length > 0 ? (
-              <TouchableOpacity onPress={() => setSearchQuery('')} hitSlop={8} style={styles.clearBtn}>
+              <TouchableOpacity
+                onPress={() => {
+                  setSearchQuery('');
+                  setShowSuggestions(false);
+                }}
+                hitSlop={8}
+                style={styles.clearBtn}
+              >
                 <X size={16} color="#64748B" />
               </TouchableOpacity>
             ) : (
@@ -332,6 +384,62 @@ export default function StudentLibraryView({ data }: StudentLibraryViewProps) {
               </TouchableOpacity>
             )}
           </View>
+
+          {showSuggestions && searchQuery.trim().length > 0 && (
+            <View style={styles.suggestionsBox}>
+              {searchSuggestions.length > 0 ? (
+                searchSuggestions.map((book, sIdx) => {
+                  const isAvail = (book.available ?? 0) > 0;
+                  return (
+                    <TouchableOpacity
+                      key={book._id || book.id || `${book.title}_${sIdx}`}
+                      style={[
+                        styles.suggestionRow,
+                        sIdx === searchSuggestions.length - 1 && styles.suggestionRowLast,
+                      ]}
+                      activeOpacity={0.75}
+                      onPress={() => {
+                        setSearchQuery(book.title);
+                        setShowSuggestions(false);
+                      }}
+                    >
+                      <BookOpen size={15} color="#0047BA" style={{ marginRight: 10 }} />
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.suggestionTitle} numberOfLines={1}>
+                          {book.title}
+                        </Text>
+                        <Text style={styles.suggestionSub} numberOfLines={1}>
+                          {book.author || 'Central Library'}
+                          {book.category ? ` • ${book.category}` : ''}
+                        </Text>
+                      </View>
+                      <View
+                        style={[
+                          styles.suggestionBadge,
+                          { backgroundColor: isAvail ? '#DCFCE7' : '#FEE2E2' },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.suggestionBadgeText,
+                            { color: isAvail ? '#15803D' : '#B91C1C' },
+                          ]}
+                        >
+                          {isAvail ? `${book.available} avail` : 'Issued'}
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })
+              ) : (
+                <View style={styles.suggestionEmptyRow}>
+                  <Text style={styles.suggestionEmptyText}>
+                    No matching books for &ldquo;{searchQuery.trim()}&rdquo;
+                  </Text>
+                </View>
+              )}
+            </View>
+          )}
         </View>
       </View>
 
@@ -733,7 +841,7 @@ const styles = StyleSheet.create({
   },
   noticeTitle: {
     fontSize: 12.5,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#92400E',
   },
   noticeSub: {
@@ -781,7 +889,7 @@ const styles = StyleSheet.create({
   },
   heroTitle: {
     fontSize: 22,
-    fontWeight: '900',
+    fontWeight: '700',
     color: '#FFFFFF',
     letterSpacing: -0.3,
   },
@@ -824,6 +932,58 @@ const styles = StyleSheet.create({
   scanBtn: {
     padding: 4,
   },
+  suggestionsBox: {
+    marginTop: 8,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 4,
+    overflow: 'hidden',
+  },
+  suggestionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  suggestionRowLast: {
+    borderBottomWidth: 0,
+  },
+  suggestionTitle: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#0F172A',
+  },
+  suggestionSub: {
+    fontSize: 11,
+    color: '#64748B',
+    marginTop: 1,
+  },
+  suggestionBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    marginLeft: 8,
+  },
+  suggestionBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  suggestionEmptyRow: {
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  suggestionEmptyText: {
+    fontSize: 12,
+    color: '#64748B',
+  },
 
   // 2. METRICS ROW
   metricsRow: {
@@ -852,7 +1012,7 @@ const styles = StyleSheet.create({
   },
   metricNumber: {
     fontSize: 20,
-    fontWeight: '900',
+    fontWeight: '700',
     color: '#0F172A',
     letterSpacing: -0.3,
   },
@@ -875,7 +1035,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 18,
-    fontWeight: '900',
+    fontWeight: '700',
     color: '#0F172A',
     letterSpacing: -0.2,
   },
@@ -885,7 +1045,7 @@ const styles = StyleSheet.create({
   },
   viewAllText: {
     fontSize: 13,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0052CC',
   },
   categoryTilesRow: {
@@ -911,7 +1071,7 @@ const styles = StyleSheet.create({
   },
   categoryTileLabel: {
     fontSize: 12.5,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
   },
   categoryTileLabelSelected: {
@@ -979,7 +1139,7 @@ const styles = StyleSheet.create({
   },
   bookTitle: {
     fontSize: 14,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
     lineHeight: 18,
   },
@@ -1006,7 +1166,7 @@ const styles = StyleSheet.create({
   },
   copiesPillText: {
     fontSize: 11.5,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   copiesPillTextGreen: {
     color: '#16A34A',
@@ -1028,7 +1188,7 @@ const styles = StyleSheet.create({
   },
   emptyTitle: {
     fontSize: 14,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#1E293B',
     textAlign: 'center',
   },
@@ -1073,7 +1233,7 @@ const styles = StyleSheet.create({
   },
   modalHeading: {
     fontSize: 16,
-    fontWeight: '900',
+    fontWeight: '700',
     color: '#0F172A',
   },
   modalCloseIconBtn: {
@@ -1107,7 +1267,7 @@ const styles = StyleSheet.create({
   },
   categoryModalItemTextActive: {
     color: '#FFFFFF',
-    fontWeight: '800',
+    fontWeight: '700',
   },
 
   modalBookHeader: {
@@ -1126,12 +1286,12 @@ const styles = StyleSheet.create({
   },
   modalCategoryBadgeText: {
     fontSize: 10,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0052CC',
   },
   modalBookTitle: {
     fontSize: 16,
-    fontWeight: '900',
+    fontWeight: '700',
     color: '#0F172A',
     lineHeight: 22,
   },
@@ -1141,7 +1301,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   modalAuthorBold: {
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#1E293B',
   },
   modalStockCallout: {
@@ -1155,7 +1315,7 @@ const styles = StyleSheet.create({
   },
   modalStockTitle: {
     fontSize: 12,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   modalStockSub: {
     fontSize: 10.5,
@@ -1189,7 +1349,7 @@ const styles = StyleSheet.create({
   },
   detailItemVal: {
     fontSize: 12,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
   },
   modalDoneBtn: {
@@ -1201,6 +1361,6 @@ const styles = StyleSheet.create({
   modalDoneBtnText: {
     color: '#FFFFFF',
     fontSize: 13,
-    fontWeight: '800',
+    fontWeight: '700',
   },
 });

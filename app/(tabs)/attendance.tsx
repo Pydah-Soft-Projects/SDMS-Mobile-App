@@ -1,7 +1,6 @@
 import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   ScrollView,
   RefreshControl,
@@ -9,6 +8,7 @@ import {
   Platform,
   Modal,
   Alert,
+  Text,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -1358,7 +1358,7 @@ const styles = StyleSheet.create({
   },
   modeTabTextActive: {
     color: '#0047BA',
-    fontWeight: '800',
+    fontWeight: '700',
   },
   // 1. FILTER TABS (Semester | This Month | This Week)
   tabBar: {
@@ -1396,7 +1396,7 @@ const styles = StyleSheet.create({
   },
   tabTextActive: {
     color: '#FFFFFF',
-    fontWeight: '800',
+    fontWeight: '700',
   },
   content: {
     padding: 14,
@@ -1447,7 +1447,7 @@ const styles = StyleSheet.create({
   },
   metricCardPercentage: {
     fontSize: 18,
-    fontWeight: '900',
+    fontWeight: '700',
     color: '#0A2540',
     letterSpacing: -0.3,
   },
@@ -1459,12 +1459,12 @@ const styles = StyleSheet.create({
   },
   metricSubLabelBlue: {
     fontSize: 11,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0052CC',
   },
   metricCardNumberDark: {
     fontSize: 20,
-    fontWeight: '900',
+    fontWeight: '700',
     color: '#0F172A',
   },
   metricCardLabel: {
@@ -1475,7 +1475,7 @@ const styles = StyleSheet.create({
   },
   metricCardNumberGreen: {
     fontSize: 20,
-    fontWeight: '900',
+    fontWeight: '700',
     color: '#16A34A',
   },
   metricCardLabelGreen: {
@@ -1486,7 +1486,7 @@ const styles = StyleSheet.create({
   },
   metricCardNumberRed: {
     fontSize: 20,
-    fontWeight: '900',
+    fontWeight: '700',
     color: '#DC2626',
   },
   metricCardLabelRed: {
@@ -1497,7 +1497,7 @@ const styles = StyleSheet.create({
   },
   metricCardNumberOrange: {
     fontSize: 20,
-    fontWeight: '900',
+    fontWeight: '700',
     color: '#EA580C',
   },
   metricCardLabelOrange: {
@@ -1530,7 +1530,7 @@ const styles = StyleSheet.create({
   },
   calendarMonthTitle: {
     fontSize: 18,
-    fontWeight: '900',
+    fontWeight: '700',
     color: '#0F172A',
     letterSpacing: -0.2,
   },
@@ -1599,19 +1599,19 @@ const styles = StyleSheet.create({
   },
   dayTextPresent: {
     color: '#15803D',
-    fontWeight: '800',
+    fontWeight: '700',
   },
   dayTextAbsent: {
     color: '#B91C1C',
-    fontWeight: '800',
+    fontWeight: '700',
   },
   dayTextPending: {
     color: '#C2410C',
-    fontWeight: '800',
+    fontWeight: '700',
   },
   dayTextHoliday: {
     color: '#B45309',
-    fontWeight: '800',
+    fontWeight: '700',
   },
   // 4. ATTENDANCE INSIGHTS CARD
   insightsCard: {
@@ -1647,7 +1647,7 @@ const styles = StyleSheet.create({
   },
   insightsTitle: {
     fontSize: 15,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0A2540',
   },
   insightsLink: {
@@ -1743,7 +1743,7 @@ const styles = StyleSheet.create({
   },
   modalTitle: {
     fontSize: 16,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
   },
   modalSubtitle: {
@@ -1777,7 +1777,7 @@ const styles = StyleSheet.create({
   },
   eligibilityTitle: {
     fontSize: 13,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   eligibilitySubtitle: {
     fontSize: 11,
@@ -1815,12 +1815,12 @@ const styles = StyleSheet.create({
   },
   modalStatVal: {
     fontSize: 15,
-    fontWeight: '900',
+    fontWeight: '700',
     color: '#0F172A',
   },
   modalSectionTitle: {
     fontSize: 14,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
   },
   modalLogHeaderRow: {
@@ -1926,7 +1926,7 @@ const styles = StyleSheet.create({
   },
   logPillText: {
     fontSize: 11,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   textPresent: {
     color: '#15803D',
@@ -1996,7 +1996,7 @@ const styles = StyleSheet.create({
   },
   periodVerdictTitle: {
     fontSize: 13.5,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   periodVerdictFraction: {
     fontSize: 11.5,
@@ -2022,7 +2022,7 @@ const styles = StyleSheet.create({
   },
   periodCountVal: {
     fontSize: 17,
-    fontWeight: '900',
+    fontWeight: '700',
   },
   periodCountLbl: {
     fontSize: 10.5,
@@ -2067,7 +2067,7 @@ const styles = StyleSheet.create({
   },
   hourNumberText: {
     fontSize: 13,
-    fontWeight: '900',
+    fontWeight: '700',
   },
   hourSlotTag: {
     fontSize: 9.5,
@@ -2086,7 +2086,7 @@ const styles = StyleSheet.create({
   },
   hourSubjectName: {
     fontSize: 13,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
     flex: 1,
     lineHeight: 17,
@@ -2098,7 +2098,7 @@ const styles = StyleSheet.create({
   },
   hourStatusPillText: {
     fontSize: 10.5,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   hourMetaRow: {
     flexDirection: 'row',
@@ -2124,7 +2124,7 @@ const styles = StyleSheet.create({
   },
   periodEmptyTitle: {
     fontSize: 15,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
     marginTop: 10,
     textAlign: 'center',

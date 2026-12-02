@@ -1,7 +1,6 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   ScrollView,
   RefreshControl,
@@ -13,6 +12,7 @@ import {
   Modal,
   Alert,
   Platform,
+  Text,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -1259,7 +1259,7 @@ const styles = StyleSheet.create({
   bannerStudentName: {
     color: '#FFFFFF',
     fontSize: 17,
-    fontWeight: '800',
+    fontWeight: '700',
     letterSpacing: -0.2,
   },
   bannerCourseText: {
@@ -1343,7 +1343,7 @@ const styles = StyleSheet.create({
   exploreBannerTitle: {
     color: '#FFFFFF',
     fontSize: 17,
-    fontWeight: '900',
+    fontWeight: '700',
     lineHeight: 22,
     letterSpacing: -0.2,
     textShadowColor: 'rgba(0, 0, 0, 0.45)',
@@ -1377,7 +1377,7 @@ const styles = StyleSheet.create({
   },
   metricCardTitle: {
     fontSize: 11,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   metricCardBody: {
     flexDirection: 'row',
@@ -1389,7 +1389,7 @@ const styles = StyleSheet.create({
   },
   metricMainValue: {
     fontSize: 18,
-    fontWeight: '900',
+    fontWeight: '700',
     letterSpacing: -0.3,
   },
   metricDateRow: {
@@ -1622,7 +1622,7 @@ const styles = StyleSheet.create({
   },
   eventCategoryTagText: {
     fontSize: 8.5,
-    fontWeight: '800',
+    fontWeight: '700',
     letterSpacing: 0.3,
   },
   eventCardBody: {
@@ -1674,7 +1674,7 @@ const styles = StyleSheet.create({
   availableCountBadgeText: {
     color: '#1D4ED8',
     fontSize: 10,
-    fontWeight: '800',
+    fontWeight: '700',
   },
 
   clubCard: {
@@ -1732,7 +1732,7 @@ const styles = StyleSheet.create({
   clubStatusBadgeText: {
     color: '#FFFFFF',
     fontSize: 9,
-    fontWeight: '800',
+    fontWeight: '700',
     letterSpacing: 0.3,
   },
   clubCardContent: {
@@ -2040,7 +2040,7 @@ const styles = StyleSheet.create({
   },
   reportProblemImageTitle: {
     fontSize: 23,
-    fontWeight: '900',
+    fontWeight: '700',
     color: '#FFFFFF',
     textAlign: 'left',
     lineHeight: 29,

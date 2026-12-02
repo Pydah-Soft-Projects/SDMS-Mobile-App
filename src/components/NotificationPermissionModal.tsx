@@ -2,11 +2,11 @@ import React from 'react';
 import {
   Modal,
   View,
-  Text,
   StyleSheet,
   TouchableOpacity,
   Platform,
   Dimensions,
+  Text,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Bell, Sparkles, CheckCircle2 } from 'lucide-react-native';
@@ -143,13 +143,13 @@ const styles = StyleSheet.create({
   },
   badgeText: {
     fontSize: 10.5,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#1D4ED8',
     letterSpacing: 0.6,
   },
   title: {
     fontSize: 19,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
     textAlign: 'center',
     marginBottom: 6,

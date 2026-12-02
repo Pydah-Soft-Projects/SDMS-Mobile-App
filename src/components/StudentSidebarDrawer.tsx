@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   Modal,
   ScrollView,
@@ -11,6 +10,7 @@ import {
   Image,
   Easing,
   Platform,
+  Text,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, usePathname } from 'expo-router';
@@ -679,7 +679,7 @@ const styles = StyleSheet.create({
   },
   cleanDrawerTitle: {
     fontSize: 16,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
     letterSpacing: -0.2,
   },
@@ -725,7 +725,7 @@ const styles = StyleSheet.create({
   },
   avatarText: {
     fontSize: 20,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#FFFFFF',
   },
   onlineBadge: {
@@ -912,7 +912,7 @@ const styles = StyleSheet.create({
   },
   itemTitleActive: {
     color: '#1E3A8A',
-    fontWeight: '800',
+    fontWeight: '700',
   },
   itemSubActive: {
     color: '#2563EB',
@@ -926,7 +926,7 @@ const styles = StyleSheet.create({
   },
   activePillBadgeText: {
     fontSize: 9,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#1D4ED8',
     letterSpacing: 0.5,
   },

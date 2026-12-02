@@ -309,13 +309,13 @@ const styles = StyleSheet.create({
   },
   badgeLabel: {
     fontSize: 9.5,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#1E3A8A',
     letterSpacing: 0.5,
   },
   title: {
     fontSize: 13.5,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
     letterSpacing: -0.2,
     marginBottom: 2,

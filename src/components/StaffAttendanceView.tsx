@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   ScrollView,
   RefreshControl,
   TouchableOpacity,
   ActivityIndicator,
   Alert,
+  Text,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import {
@@ -339,7 +339,7 @@ const styles = StyleSheet.create({
   },
   summaryRate: {
     fontSize: 28,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#1E3A8A',
     marginTop: 4,
   },
@@ -447,7 +447,7 @@ const styles = StyleSheet.create({
   },
   collegePercent: {
     fontSize: 16,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   barBg: {
     height: 6,

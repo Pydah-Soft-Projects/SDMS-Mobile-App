@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
@@ -10,6 +9,7 @@ import {
   ActivityIndicator,
   Platform,
   Alert,
+  Text,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -690,7 +690,7 @@ const styles = StyleSheet.create({
   },
   parentRolePillText: {
     fontSize: 10.5,
-    fontWeight: '900',
+    fontWeight: '700',
     color: '#FFFFFF',
     letterSpacing: 0.5,
   },
@@ -705,7 +705,7 @@ const styles = StyleSheet.create({
   },
   switchChildBtnText: {
     fontSize: 11,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#FFFFFF',
   },
   heroMainRow: {
@@ -736,7 +736,7 @@ const styles = StyleSheet.create({
   },
   heroStudentName: {
     fontSize: 18,
-    fontWeight: '900',
+    fontWeight: '700',
     color: '#FFFFFF',
     letterSpacing: -0.2,
   },
@@ -785,7 +785,7 @@ const styles = StyleSheet.create({
   },
   heroActionBtnOutlineText: {
     fontSize: 12.5,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#FFFFFF',
   },
   heroActionBtnFilled: {
@@ -800,7 +800,7 @@ const styles = StyleSheet.create({
   },
   heroActionBtnFilledText: {
     fontSize: 12.5,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0047BA',
   },
 
@@ -851,7 +851,7 @@ const styles = StyleSheet.create({
   },
   metricNumber: {
     fontSize: 18,
-    fontWeight: '900',
+    fontWeight: '700',
     letterSpacing: -0.3,
   },
   metricSub: {
@@ -871,13 +871,13 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 16,
-    fontWeight: '900',
+    fontWeight: '700',
     color: '#0F172A',
     letterSpacing: -0.2,
   },
   viewAllText: {
     fontSize: 12.5,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0047BA',
   },
   servicesGrid: {
@@ -909,7 +909,7 @@ const styles = StyleSheet.create({
   },
   serviceTileLabel: {
     fontSize: 11.5,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
     textAlign: 'center',
   },
@@ -938,12 +938,12 @@ const styles = StyleSheet.create({
   },
   classSlotText: {
     fontSize: 12,
-    fontWeight: '900',
+    fontWeight: '700',
     color: '#0047BA',
   },
   classSubjectTitle: {
     fontSize: 13.5,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
   },
   classTimeText: {
@@ -995,7 +995,7 @@ const styles = StyleSheet.create({
   unreadCountText: {
     color: '#FFFFFF',
     fontSize: 10,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   attachmentTag: {
     backgroundColor: '#EFF6FF',

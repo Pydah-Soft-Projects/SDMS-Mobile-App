@@ -23,6 +23,7 @@ import {
   RotateCw,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   Info,
   Coffee,
   Sun,
@@ -34,6 +35,7 @@ import {
 } from 'lucide-react-native';
 import api, { getStaticFileUrl } from '../config/api';
 import SweetAlert from './SweetAlert';
+import notificationService from '../services/notificationService';
 
 export interface StudentHostelViewProps {
   hostelData: any;
@@ -83,15 +85,22 @@ export default function StudentHostelView({
   const [selectedMenuIndex, setSelectedMenuIndex] = useState<number>(0);
   const [refreshing, setRefreshing] = useState<boolean>(false);
 
-  // Leave Application Form State
+  // Leave Application Form State (Aligned with HMS New Request dialog)
   const [showApplyModal, setShowApplyModal] = useState<boolean>(false);
-  const [applyType, setApplyType] = useState<string>('Outing');
+  const [showTypeDropdown, setShowTypeDropdown] = useState<boolean>(false);
+  const [applyType, setApplyType] = useState<string>('Leave');
   const [startDate, setStartDate] = useState<string>('');
   const [endDate, setEndDate] = useState<string>('');
-  const [gatePassTime, setGatePassTime] = useState<string>('05:00 PM');
-  const [parentContact, setParentContact] = useState<string>('');
+  const [outTime, setOutTime] = useState<string>('09:30');
+  const [inTime, setInTime] = useState<string>('15:00');
+  const [gatePassDateTime, setGatePassDateTime] = useState<string>('');
   const [reason, setReason] = useState<string>('');
   const [submittingLeave, setSubmittingLeave] = useState<boolean>(false);
+  const [resendingLeaveId, setResendingLeaveId] = useState<string | null>(null);
+  const [qrModalState, setQrModalState] = useState<{ leave: any; mode: 'outgoing' | 'incoming' } | null>(null);
+  const [calendarTarget, setCalendarTarget] = useState<'start' | 'end' | 'gatepass' | null>(null);
+  const [calendarMonth, setCalendarMonth] = useState<Date>(() => new Date());
+  const [gatePassTimePart, setGatePassTimePart] = useState<string>('17:00');
 
   const hasAccount = Boolean(
     (hostelData?.hasHostelAccount && hostelData?.data) ||
@@ -104,8 +113,28 @@ export default function StudentHostelView({
   const student = data.student || {};
   const allocation = data.allocation || {};
   const leaves = Array.isArray(data.leaves) ? data.leaves : [];
+  const leaveApplicationTypes: string[] = useMemo(() => {
+    const raw = data.leaveApplicationTypes;
+    if (Array.isArray(raw) && raw.length > 0) {
+      const cleaned = raw
+        .map((t: any) => {
+          const s = String(t || '').trim();
+          return s.toLowerCase() === 'permission' ? 'Outing' : s;
+        })
+        .filter(Boolean);
+      const unique = Array.from(new Set(cleaned));
+      if (unique.length > 0) return unique;
+    }
+    return ['Leave', 'Outing', 'Stay in Hostel'];
+  }, [data.leaveApplicationTypes]);
   const attendance = data.attendance || { stats: {}, recentRecords: [] };
   const menus = Array.isArray(data.menus) ? data.menus : [];
+
+  useEffect(() => {
+    if (leaves.length > 0) {
+      notificationService.checkHostelLeaveStatusAlerts(leaves, true).catch(() => {});
+    }
+  }, [leaves]);
 
   // Helper to compare calendar days in local and UTC formats
   const getLocalDateYMD = (d = new Date()) => {
@@ -186,69 +215,156 @@ export default function StudentHostelView({
     }
   };
 
-  useEffect(() => {
-    if (student.parentPhone || student.motherPhone) {
-      setParentContact(student.parentPhone || student.motherPhone || '');
+  const formatDateDDMMYYYY = (d = new Date()) => {
+    const day = String(d.getDate()).padStart(2, '0');
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const y = d.getFullYear();
+    return `${day}-${m}-${y}`;
+  };
+
+  const parseInputDateToISO = (val: string): string | null => {
+    const trimmed = val.trim();
+    if (!trimmed) return null;
+    // Support dd-mm-yyyy or dd/mm/yyyy
+    const dmy = trimmed.match(/^(\d{2})[-/](\d{2})[-/](\d{4})$/);
+    if (dmy) {
+      return `${dmy[3]}-${dmy[2]}-${dmy[1]}`;
     }
-  }, [student.parentPhone, student.motherPhone]);
+    // Support yyyy-mm-dd
+    const ymd = trimmed.match(/^(\d{4})[-/](\d{2})[-/](\d{2})$/);
+    if (ymd) {
+      return `${ymd[1]}-${ymd[2]}-${ymd[3]}`;
+    }
+    return null;
+  };
+
+  const parseGatePassInputToISO = (val: string): string | null => {
+    const trimmed = val.trim();
+    if (!trimmed) return null;
+    const parts = trimmed.split(/\s+/);
+    const isoDate = parseInputDateToISO(parts[0]);
+    if (!isoDate) return null;
+    const timePart = parts.slice(1).join(' ').trim();
+    if (!timePart) return `${isoDate}T16:30:00`;
+    return `${isoDate} ${timePart}`;
+  };
 
   const calculatedDays = useMemo(() => {
-    if (!startDate || !endDate) return 1;
-    const s = new Date(startDate);
-    const e = new Date(endDate);
+    const sIso = parseInputDateToISO(startDate);
+    const eIso = parseInputDateToISO(endDate);
+    if (!sIso || !eIso) return 1;
+    const s = new Date(sIso);
+    const e = new Date(eIso);
     if (isNaN(s.getTime()) || isNaN(e.getTime())) return 1;
     const diff = Math.round((e.getTime() - s.getTime()) / (1000 * 60 * 60 * 24)) + 1;
     return Math.max(1, diff);
   }, [startDate, endDate]);
 
-  const handleOpenApplyModal = (defaultType = 'Outing') => {
-    const todayStr = getLocalDateYMD(new Date());
-    setApplyType(defaultType);
-    setStartDate(todayStr);
-    setEndDate(defaultType === 'Outing' ? todayStr : '');
-    setGatePassTime(defaultType === 'Outing' ? '05:00 PM' : '08:00 AM');
-    setParentContact(student.parentPhone || student.motherPhone || '');
+  const handleOpenApplyModal = (defaultType?: string) => {
+    setApplyType(defaultType || leaveApplicationTypes[0] || 'Leave');
+    setShowTypeDropdown(false);
+    setStartDate('');
+    setEndDate('');
+    setOutTime('09:30');
+    setInTime('15:00');
+    setGatePassDateTime('');
     setReason('');
+    setCalendarTarget(null);
     setShowApplyModal(true);
   };
 
-  const handleApplyPresetDates = (daysOffset: number, isSameDay = false) => {
-    const d = new Date();
-    d.setDate(d.getDate() + daysOffset);
-    const startStr = getLocalDateYMD(d);
-    setStartDate(startStr);
-    if (isSameDay) {
-      setEndDate(startStr);
-    }
+  const openCalendarFor = (target: 'start' | 'end' | 'gatepass') => {
+    const rawVal = target === 'start' ? startDate : target === 'end' ? endDate : gatePassDateTime.split(/\s+/)[0] || '';
+    const iso = parseInputDateToISO(rawVal);
+    const baseDate = iso ? new Date(iso) : new Date();
+    setCalendarMonth(isNaN(baseDate.getTime()) ? new Date() : new Date(baseDate.getFullYear(), baseDate.getMonth(), 1));
+    setCalendarTarget(target);
   };
 
+  const handleSelectCalendarDate = (day: number) => {
+    const picked = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), day);
+    const formatted = formatDateDDMMYYYY(picked);
+    if (calendarTarget === 'start') {
+      setStartDate(formatted);
+    } else if (calendarTarget === 'end') {
+      setEndDate(formatted);
+    } else if (calendarTarget === 'gatepass') {
+      setGatePassDateTime(`${formatted} ${gatePassTimePart}`);
+    }
+    setCalendarTarget(null);
+  };
+
+  const calendarDays = useMemo(() => {
+    const year = calendarMonth.getFullYear();
+    const month = calendarMonth.getMonth();
+    const firstWeekday = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const cells: Array<{ day: number | null }> = [];
+    for (let i = 0; i < firstWeekday; i++) cells.push({ day: null });
+    for (let d = 1; d <= daysInMonth; d++) cells.push({ day: d });
+    return cells;
+  }, [calendarMonth]);
+
   const handleSubmitLeave = async () => {
-    if (!startDate.trim() || !endDate.trim()) {
-      SweetAlert.warning('Dates Required', 'Please provide both the start date and return date (YYYY-MM-DD).');
+    const startIso = parseInputDateToISO(startDate);
+    if (!startIso) {
+      SweetAlert.warning('Date Required', 'Please enter a valid date in dd-mm-yyyy format.');
+      return;
+    }
+    let endIso = startIso;
+    if (applyType === 'Leave') {
+      const parsedEnd = parseInputDateToISO(endDate);
+      if (!parsedEnd) {
+        SweetAlert.warning('End Date Required', 'Please enter a valid End Date in dd-mm-yyyy format.');
+        return;
+      }
+      endIso = parsedEnd;
+    }
+    const isOutingType = applyType === 'Outing' || applyType === 'Permission';
+    if (isOutingType && (!outTime.trim() || !inTime.trim())) {
+      SweetAlert.warning('Timings Required', 'Please enter both Out Time and In Time (e.g. 09:30 and 15:00).');
       return;
     }
     if (!reason.trim()) {
-      SweetAlert.warning('Reason Required', 'Please enter the purpose or reason for your leave application.');
+      SweetAlert.warning('Reason Required', 'Please enter your reason for the request.');
       return;
     }
 
     try {
       setSubmittingLeave(true);
-      const payload = {
+      const payload: any = {
         applicationType: applyType,
-        startDate: startDate.trim(),
-        endDate: endDate.trim(),
-        gatePassDateTime: `${startDate.trim()} ${gatePassTime.trim()}`,
-        numberOfDays: calculatedDays,
-        reason: reason.trim(),
-        parentPhone: parentContact.trim(),
+        reason: reason.trim().slice(0, 100),
+        parentPhone: String(student.parentPhone || student.motherPhone || '').trim(),
       };
+
+      if (applyType === 'Leave') {
+        payload.startDate = startIso;
+        payload.endDate = endIso;
+        const parsedGatePass = parseGatePassInputToISO(gatePassDateTime);
+        if (parsedGatePass) {
+          payload.gatePassDateTime = parsedGatePass;
+        }
+        payload.numberOfDays = calculatedDays;
+      } else if (isOutingType) {
+        payload.permissionDate = startIso;
+        payload.startDate = startIso;
+        payload.endDate = startIso;
+        payload.outTime = outTime.trim();
+        payload.inTime = inTime.trim();
+        payload.numberOfDays = 1;
+      } else {
+        payload.stayDate = startIso;
+        payload.startDate = startIso;
+        payload.endDate = startIso;
+        payload.numberOfDays = 1;
+      }
 
       const res = await api.post('/hostel/apply-leave', payload);
       if (res.data && res.data.success) {
         SweetAlert.success(
-          'Application Submitted',
-          'Your leave request has been submitted successfully and is pending warden approval.'
+          'Request Submitted',
+          `Your ${applyType} request has been submitted successfully and is pending approval.`
         );
         setShowApplyModal(false);
         if (onRefresh) {
@@ -267,6 +383,26 @@ export default function StudentHostelView({
       );
     } finally {
       setSubmittingLeave(false);
+    }
+  };
+
+  const handleResendOtp = async (leaveId: string) => {
+    try {
+      setResendingLeaveId(leaveId);
+      const res = await api.post('/hostel/resend-otp', { leaveId });
+      if (res.data?.success) {
+        SweetAlert.success('OTP Sent', res.data.message || 'OTP resent to parent mobile.');
+        if (onRefresh) await onRefresh();
+      } else {
+        SweetAlert.warning('Resend OTP', res.data?.message || 'Unable to resend OTP.');
+      }
+    } catch (err: any) {
+      SweetAlert.warning(
+        'Resend OTP',
+        err.response?.data?.message || 'Please wait 5 minutes after submission before resending OTP.'
+      );
+    } finally {
+      setResendingLeaveId(null);
     }
   };
 
@@ -371,7 +507,7 @@ export default function StudentHostelView({
   const hostelName = allocation.hostelName || data.hostel_name || 'Campus Hostel';
   const hostelId = allocation.hostelId || student.hostelId || 'N/A';
 
-  const SHOW_LEAVES_SECTION = false;
+  const SHOW_LEAVES_SECTION = true;
 
   const tabList: Array<{
     id: 'menu' | 'attendance' | 'leaves';
@@ -748,11 +884,11 @@ export default function StudentHostelView({
 
               <TouchableOpacity
                 style={styles.applyLeaveTopBtn}
-                onPress={() => handleOpenApplyModal('Outing')}
+                onPress={() => handleOpenApplyModal('Leave')}
                 activeOpacity={0.8}
               >
                 <Plus size={14} color="#FFFFFF" />
-                <Text style={styles.applyLeaveTopBtnText}>Apply Leave</Text>
+                <Text style={styles.applyLeaveTopBtnText}>New Request</Text>
               </TouchableOpacity>
             </View>
 
@@ -761,7 +897,7 @@ export default function StudentHostelView({
                 <ShieldCheck size={36} color="#94A3B8" />
                 <Text style={styles.innerEmptyTitle}>No Leave History</Text>
                 <Text style={styles.innerEmptySub}>
-                  No outing or gate pass applications submitted so far.
+                  No leave, permission, or hostel stay applications submitted so far.
                 </Text>
                 <TouchableOpacity
                   style={styles.applyLeaveEmptyBtn}
@@ -769,28 +905,48 @@ export default function StudentHostelView({
                   activeOpacity={0.8}
                 >
                   <Plus size={15} color="#FFFFFF" />
-                  <Text style={styles.applyLeaveEmptyBtnText}>Apply for Leave / Gate Pass</Text>
+                  <Text style={styles.applyLeaveEmptyBtnText}>New Request</Text>
                 </TouchableOpacity>
               </View>
             ) : (
               <View style={styles.itemListContainer}>
                 {leaves.map((l: any) => {
                   const statusStr = (l.status || '').toLowerCase();
-                  const isApproved = statusStr === 'approved';
-                  const isRejected = statusStr === 'rejected';
+                  const isApproved = statusStr === 'approved' || statusStr === 'principal approved';
+                  const isVerifiedOrRec = statusStr === 'warden verified' || statusStr === 'warden recommended';
+                  const isRejected = statusStr.includes('rejected') || statusStr === 'expired';
+                  const isPendingOtp = statusStr === 'pending otp verification';
+                  const typeStr = l.applicationType || 'Leave';
+                  const isPermission = typeStr === 'Permission' || typeStr === 'Outing';
+                  const displayType = typeStr === 'Permission' ? 'Outing' : typeStr;
+                  const isStay = typeStr === 'Stay in Hostel';
+                  const leaveKey = String(l.id || l._id);
+
+                  const qrAvailableFromMs = l.qrAvailableFrom ? new Date(l.qrAvailableFrom).getTime() : 0;
+                  const isQrWindowOpen = !qrAvailableFromMs || Date.now() >= qrAvailableFromMs;
+
+                  const dateRangeText = isPermission
+                    ? `${formatDate(l.permissionDate || l.startDate)}${
+                        l.outTime || l.inTime ? ` • ${l.outTime || '--'} to ${l.inTime || '--'}` : ''
+                      }`
+                    : isStay
+                    ? `Stay Date: ${formatDate(l.stayDate || l.startDate)}`
+                    : `${formatDate(l.startDate)} - ${formatDate(l.endDate)}`;
 
                   return (
-                    <View key={l.id || l._id} style={styles.recordCard}>
+                    <View key={leaveKey} style={styles.recordCard}>
                       <View style={styles.recordCardHeader}>
                         <View style={{ flex: 1 }}>
                           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                            <Text style={styles.recordTitle}>{l.applicationType || 'Leave'}</Text>
-                            <View style={styles.durationPill}>
-                              <Text style={styles.durationPillText}>{l.numberOfDays || 1}d</Text>
-                            </View>
+                            <Text style={styles.recordTitle}>{displayType}</Text>
+                            {!isPermission && (
+                              <View style={styles.durationPill}>
+                                <Text style={styles.durationPillText}>{l.numberOfDays || 1}d</Text>
+                              </View>
+                            )}
                           </View>
                           <Text style={styles.recordDateRange}>
-                            {formatDate(l.startDate)} - {formatDate(l.endDate)}
+                            {dateRangeText}
                           </Text>
                         </View>
 
@@ -800,11 +956,15 @@ export default function StudentHostelView({
                             {
                               backgroundColor: isApproved
                                 ? '#DCFCE7'
+                                : isVerifiedOrRec
+                                ? '#DBEAFE'
                                 : isRejected
                                 ? '#FEE2E2'
                                 : '#FEF3C7',
                               borderColor: isApproved
                                 ? '#BBF7D0'
+                                : isVerifiedOrRec
+                                ? '#BFDBFE'
                                 : isRejected
                                 ? '#FECACA'
                                 : '#FDE68A',
@@ -817,6 +977,8 @@ export default function StudentHostelView({
                               {
                                 color: isApproved
                                   ? '#15803D'
+                                  : isVerifiedOrRec
+                                  ? '#1D4ED8'
                                   : isRejected
                                   ? '#DC2626'
                                   : '#B45309',
@@ -836,12 +998,69 @@ export default function StudentHostelView({
 
                       <View style={styles.recordFooter}>
                         <Text style={styles.recordFooterText}>
-                          Gate Pass: {formatDateTime(l.gatePassDateTime)}
+                          {isPermission
+                            ? `Out: ${l.outTime || '—'} • In: ${l.inTime || '—'}`
+                            : isStay
+                            ? `Verification: ${l.verificationStatus || 'Not Verified'}`
+                            : l.gatePassDateTime
+                            ? `Gate Pass: ${formatDateTime(l.gatePassDateTime)}`
+                            : `Verification: ${l.verificationStatus || 'Not Verified'}`}
                         </Text>
                         <Text style={styles.recordFooterText}>
                           Submitted: {formatDate(l.createdAt)}
                         </Text>
                       </View>
+
+                      {/* Action Bar: Resend OTP or Gate Pass QR */}
+                      {isPendingOtp && (
+                        <View style={styles.leaveActionBar}>
+                          <Text style={styles.leaveActionHint}>
+                            Parent OTP verification pending
+                          </Text>
+                          <TouchableOpacity
+                            style={styles.resendOtpBtn}
+                            onPress={() => handleResendOtp(leaveKey)}
+                            disabled={resendingLeaveId === leaveKey}
+                            activeOpacity={0.8}
+                          >
+                            <RotateCw size={12} color="#1E40AF" />
+                            <Text style={styles.resendOtpBtnText}>
+                              {resendingLeaveId === leaveKey ? 'Sending...' : 'Resend OTP'}
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                      )}
+
+                      {isApproved && !isStay && l.qrCodeDataUrl && (
+                        <View style={styles.leaveActionBar}>
+                          <Text style={styles.leaveActionHint}>
+                            {isQrWindowOpen
+                              ? `Scans: ${l.visitCount || 0}/${l.maxVisits || 2}`
+                              : `QR opens ${formatDateTime(l.qrAvailableFrom)}`}
+                          </Text>
+                          <View style={{ flexDirection: 'row', gap: 8 }}>
+                            {isQrWindowOpen && (
+                              <TouchableOpacity
+                                style={styles.qrActionBtn}
+                                onPress={() => setQrModalState({ leave: l, mode: 'outgoing' })}
+                                activeOpacity={0.8}
+                              >
+                                <ShieldCheck size={13} color="#FFFFFF" />
+                                <Text style={styles.qrActionBtnText}>Gate Pass QR</Text>
+                              </TouchableOpacity>
+                            )}
+                            {l.incomingQrGenerated && l.incomingQrDataUrl && (
+                              <TouchableOpacity
+                                style={styles.incomingQrBtn}
+                                onPress={() => setQrModalState({ leave: l, mode: 'incoming' })}
+                                activeOpacity={0.8}
+                              >
+                                <Text style={styles.incomingQrBtnText}>Return QR</Text>
+                              </TouchableOpacity>
+                            )}
+                          </View>
+                        </View>
+                      )}
                     </View>
                   );
                 })}
@@ -953,11 +1172,11 @@ export default function StudentHostelView({
         </View>
       )}
 
-      {/* Leave Application Modal */}
+      {/* New Request Dialog Box (Aligned with HMS) */}
       <Modal
         visible={showApplyModal}
         transparent
-        animationType="slide"
+        animationType="fade"
         onRequestClose={() => {
           if (!submittingLeave) setShowApplyModal(false);
         }}
@@ -967,175 +1186,200 @@ export default function StudentHostelView({
           style={styles.modalOverlay}
         >
           <View style={styles.modalContainer}>
-            {/* Modal Header */}
+            {/* Dialog Header */}
             <View style={styles.modalHeader}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
-                <View style={styles.modalHeaderIconBox}>
-                  <ShieldCheck size={18} color="#0047BA" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.modalTitle}>Hostel Leave Application</Text>
-                  <Text style={styles.modalSubtitle}>Apply for gate pass or home visit permission</Text>
-                </View>
-              </View>
+              <Text style={styles.modalTitle}>New Request</Text>
               <TouchableOpacity
                 style={styles.modalCloseBtn}
                 onPress={() => setShowApplyModal(false)}
                 disabled={submittingLeave}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               >
-                <X size={18} color="#64748B" />
+                <X size={20} color="#64748B" />
               </TouchableOpacity>
             </View>
 
             <ScrollView
               style={styles.modalBodyScroll}
               showsVerticalScrollIndicator={false}
-              contentContainerStyle={{ paddingBottom: 16 }}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{ paddingBottom: 12 }}
             >
-              {/* 1. Application Type Selector */}
-              <Text style={styles.formSectionLabel}>APPLICATION TYPE</Text>
-              <View style={styles.typeSelectorRow}>
-                {[
-                  { id: 'Outing', label: 'Local Outing', icon: '🏙️' },
-                  { id: 'Leave', label: 'Home Visit', icon: '🏡' },
-                  { id: 'Vacation', label: 'Vacation', icon: '🏖️' },
-                  { id: 'Emergency', label: 'Emergency', icon: '🚨' },
-                ].map((type) => {
-                  const isSelected = applyType === type.id;
-                  return (
-                    <TouchableOpacity
-                      key={type.id}
-                      style={[
-                        styles.typePill,
-                        isSelected && styles.typePillActive,
-                      ]}
-                      onPress={() => {
-                        setApplyType(type.id);
-                        if (type.id === 'Outing') {
-                          const today = getLocalDateYMD(new Date());
-                          setStartDate(today);
-                          setEndDate(today);
-                          setGatePassTime('05:00 PM');
-                        }
-                      }}
-                      activeOpacity={0.7}
-                    >
-                      <Text style={{ fontSize: 13 }}>{type.icon}</Text>
-                      <Text
-                        style={[
-                          styles.typePillText,
-                          isSelected && styles.typePillTextActive,
-                        ]}
+              {/* 1. Application Type Dropdown */}
+              <Text style={styles.formFieldLabel}>Application Type</Text>
+              <TouchableOpacity
+                style={[styles.dropdownTrigger, showTypeDropdown && styles.dropdownTriggerActive]}
+                onPress={() => setShowTypeDropdown((prev) => !prev)}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.dropdownTriggerText}>{applyType}</Text>
+                <ChevronDown size={18} color="#475569" />
+              </TouchableOpacity>
+
+              {showTypeDropdown && (
+                <View style={styles.dropdownMenu}>
+                  {leaveApplicationTypes.map((typeOption) => {
+                    const active = applyType === typeOption;
+                    return (
+                      <TouchableOpacity
+                        key={typeOption}
+                        style={[styles.dropdownOption, active && styles.dropdownOptionActive]}
+                        onPress={() => {
+                          setApplyType(typeOption);
+                          setShowTypeDropdown(false);
+                        }}
+                        activeOpacity={0.75}
                       >
-                        {type.label}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
+                        <Text style={[styles.dropdownOptionText, active && styles.dropdownOptionTextActive]}>
+                          {typeOption}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              )}
 
-              {/* 2. Date Selection */}
-              <View style={styles.formRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.formFieldLabel}>START DATE *</Text>
-                  <TextInput
-                    style={styles.formInput}
-                    placeholder="YYYY-MM-DD"
-                    placeholderTextColor="#94A3B8"
-                    value={startDate}
-                    onChangeText={setStartDate}
-                  />
-                  <View style={styles.dateHelperRow}>
+              {/* 2. Date & Time Inputs */}
+              {applyType === 'Leave' ? (
+                <>
+                  <Text style={styles.formFieldLabel}>Start Date</Text>
+                  <View style={styles.inputWithIconBox}>
+                    <TextInput
+                      style={styles.inputInsideBox}
+                      placeholder="dd-mm-yyyy"
+                      placeholderTextColor="#64748B"
+                      value={startDate}
+                      onChangeText={setStartDate}
+                    />
                     <TouchableOpacity
-                      onPress={() => handleApplyPresetDates(0, applyType === 'Outing')}
-                      style={styles.dateHelperChip}
+                      onPress={() => openCalendarFor('start')}
+                      hitSlop={10}
                     >
-                      <Text style={styles.dateHelperChipText}>Today</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={() => handleApplyPresetDates(1, applyType === 'Outing')}
-                      style={styles.dateHelperChip}
-                    >
-                      <Text style={styles.dateHelperChipText}>Tomorrow</Text>
+                      <Calendar size={18} color="#1E40AF" />
                     </TouchableOpacity>
                   </View>
-                </View>
 
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.formFieldLabel}>RETURN DATE *</Text>
-                  <TextInput
-                    style={styles.formInput}
-                    placeholder="YYYY-MM-DD"
-                    placeholderTextColor="#94A3B8"
-                    value={endDate}
-                    onChangeText={setEndDate}
-                  />
-                  <View style={styles.durationBadge}>
-                    <Text style={styles.durationBadgeText}>
-                      Duration: {calculatedDays} {calculatedDays === 1 ? 'day' : 'days'}
-                    </Text>
+                  <Text style={styles.formFieldLabel}>End Date</Text>
+                  <View style={styles.inputWithIconBox}>
+                    <TextInput
+                      style={styles.inputInsideBox}
+                      placeholder="dd-mm-yyyy"
+                      placeholderTextColor="#64748B"
+                      value={endDate}
+                      onChangeText={setEndDate}
+                    />
+                    <TouchableOpacity
+                      onPress={() => openCalendarFor('end')}
+                      hitSlop={10}
+                    >
+                      <Calendar size={18} color="#1E40AF" />
+                    </TouchableOpacity>
                   </View>
-                </View>
-              </View>
 
-              {/* 3. Gate Pass Time & Parent Contact */}
-              <View style={styles.formRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.formFieldLabel}>GATE EXIT TIME</Text>
-                  <TextInput
-                    style={styles.formInput}
-                    placeholder="e.g. 05:00 PM"
-                    placeholderTextColor="#94A3B8"
-                    value={gatePassTime}
-                    onChangeText={setGatePassTime}
-                  />
-                </View>
+                  <Text style={styles.formFieldLabel}>Gate Pass Date and Time (Optional)</Text>
+                  <Text style={styles.fieldHelperNote}>
+                    Optional • Time must be after 4:30 PM for future dates.
+                  </Text>
+                  <View style={styles.inputWithIconBox}>
+                    <TextInput
+                      style={styles.inputInsideBox}
+                      placeholder="dd-mm-yyyy --:--"
+                      placeholderTextColor="#64748B"
+                      value={gatePassDateTime}
+                      onChangeText={setGatePassDateTime}
+                    />
+                    <TouchableOpacity
+                      onPress={() => openCalendarFor('gatepass')}
+                      hitSlop={10}
+                    >
+                      <Calendar size={18} color="#1E40AF" />
+                    </TouchableOpacity>
+                  </View>
+                </>
+              ) : applyType === 'Permission' || applyType === 'Outing' ? (
+                <>
+                  <Text style={styles.formFieldLabel}>Outing Date</Text>
+                  <View style={styles.inputWithIconBox}>
+                    <TextInput
+                      style={styles.inputInsideBox}
+                      placeholder="dd-mm-yyyy"
+                      placeholderTextColor="#64748B"
+                      value={startDate}
+                      onChangeText={setStartDate}
+                    />
+                    <TouchableOpacity
+                      onPress={() => openCalendarFor('start')}
+                      hitSlop={10}
+                    >
+                      <Calendar size={18} color="#1E40AF" />
+                    </TouchableOpacity>
+                  </View>
 
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.formFieldLabel}>PARENT PHONE</Text>
-                  <TextInput
-                    style={styles.formInput}
-                    placeholder="Parent Phone"
-                    placeholderTextColor="#94A3B8"
-                    value={parentContact}
-                    onChangeText={setParentContact}
-                    keyboardType="phone-pad"
-                  />
-                </View>
-              </View>
+                  <View style={styles.formRow}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.formFieldLabel}>Out Time</Text>
+                      <TextInput
+                        style={styles.formInput}
+                        placeholder="09:30"
+                        placeholderTextColor="#94A3B8"
+                        value={outTime}
+                        onChangeText={setOutTime}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.formFieldLabel}>In Time</Text>
+                      <TextInput
+                        style={styles.formInput}
+                        placeholder="15:00"
+                        placeholderTextColor="#94A3B8"
+                        value={inTime}
+                        onChangeText={setInTime}
+                      />
+                    </View>
+                  </View>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.formFieldLabel}>Stay Date</Text>
+                  <View style={styles.inputWithIconBox}>
+                    <TextInput
+                      style={styles.inputInsideBox}
+                      placeholder="dd-mm-yyyy"
+                      placeholderTextColor="#64748B"
+                      value={startDate}
+                      onChangeText={setStartDate}
+                    />
+                    <TouchableOpacity
+                      onPress={() => openCalendarFor('start')}
+                      hitSlop={10}
+                    >
+                      <Calendar size={18} color="#1E40AF" />
+                    </TouchableOpacity>
+                  </View>
+                </>
+              )}
 
-              {/* 4. Reason / Purpose */}
-              <Text style={styles.formFieldLabel}>PURPOSE / REASON FOR LEAVE *</Text>
+              {/* 3. Reason */}
+              <Text style={styles.formFieldLabel}>Reason</Text>
               <TextInput
                 style={[styles.formInput, styles.formTextArea]}
-                placeholder="Enter detailed reason (e.g. Family function, weekend home visit, medical appointment)..."
+                placeholder="Enter your reason for leave (max 100 characters)"
                 placeholderTextColor="#94A3B8"
                 value={reason}
                 onChangeText={setReason}
+                maxLength={100}
                 multiline
                 numberOfLines={3}
                 textAlignVertical="top"
               />
-
-              {/* Notice Banner */}
-              <View style={styles.modalNoticeBanner}>
-                <Info size={15} color="#0047BA" style={{ marginTop: 1 }} />
-                <Text style={styles.modalNoticeText}>
-                  Your gate pass request will be sent to the Hostel Warden for digital approval. In accordance with hostel regulations, parents may receive verification.
-                </Text>
+              <View style={styles.reasonFooterRow}>
+                <Text style={styles.reasonHelperText}>Keep it brief and specific</Text>
+                <Text style={styles.reasonCounterText}>{reason.length}/100</Text>
               </View>
             </ScrollView>
 
-            {/* Modal Actions */}
+            {/* Right-aligned Dialog Footer Actions */}
             <View style={styles.modalActionRow}>
-              <TouchableOpacity
-                style={styles.modalCancelBtn}
-                onPress={() => setShowApplyModal(false)}
-                disabled={submittingLeave}
-              >
-                <Text style={styles.modalCancelBtnText}>Cancel</Text>
-              </TouchableOpacity>
-
               <TouchableOpacity
                 style={[styles.modalSubmitBtn, submittingLeave && { opacity: 0.7 }]}
                 onPress={handleSubmitLeave}
@@ -1144,16 +1388,210 @@ export default function StudentHostelView({
               >
                 {submittingLeave ? (
                   <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <Send size={15} color="#FFFFFF" />
-                )}
+                ) : null}
                 <Text style={styles.modalSubmitBtnText}>
-                  {submittingLeave ? 'Submitting...' : 'Submit Application'}
+                  {submittingLeave ? 'Submitting...' : 'Submit Request'}
                 </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.modalCancelBtn}
+                onPress={() => setShowApplyModal(false)}
+                disabled={submittingLeave}
+              >
+                <Text style={styles.modalCancelBtnText}>Cancel</Text>
               </TouchableOpacity>
             </View>
           </View>
         </KeyboardAvoidingView>
+      </Modal>
+
+      {/* Interactive Calendar Picker Modal */}
+      <Modal
+        visible={calendarTarget !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setCalendarTarget(null)}
+      >
+        <View style={styles.calendarOverlay}>
+          <View style={styles.calendarDialog}>
+            <View style={styles.calendarHeader}>
+              <TouchableOpacity
+                style={styles.calendarArrowBtn}
+                onPress={() =>
+                  setCalendarMonth(
+                    (prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1)
+                  )
+                }
+              >
+                <ChevronLeft size={18} color="#0F172A" />
+              </TouchableOpacity>
+              <Text style={styles.calendarMonthText}>
+                {calendarMonth.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}
+              </Text>
+              <TouchableOpacity
+                style={styles.calendarArrowBtn}
+                onPress={() =>
+                  setCalendarMonth(
+                    (prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1)
+                  )
+                }
+              >
+                <ChevronRight size={18} color="#0F172A" />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.calendarWeekRow}>
+              {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((w) => (
+                <Text key={w} style={styles.calendarWeekText}>
+                  {w}
+                </Text>
+              ))}
+            </View>
+
+            <View style={styles.calendarDaysGrid}>
+              {calendarDays.map((cell, idx) => {
+                if (!cell.day) {
+                  return <View key={`blank_${idx}`} style={styles.calendarDayCell} />;
+                }
+                const cellDateStr = formatDateDDMMYYYY(
+                  new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), cell.day)
+                );
+                const todayStr = formatDateDDMMYYYY(new Date());
+                const activeVal =
+                  calendarTarget === 'start'
+                    ? startDate
+                    : calendarTarget === 'end'
+                    ? endDate
+                    : gatePassDateTime.split(/\s+/)[0] || '';
+                const isSelected = activeVal === cellDateStr;
+                const isToday = cellDateStr === todayStr;
+
+                return (
+                  <TouchableOpacity
+                    key={`cal_${cell.day}`}
+                    style={styles.calendarDayCell}
+                    onPress={() => handleSelectCalendarDate(cell.day!)}
+                    activeOpacity={0.75}
+                  >
+                    <View
+                      style={[
+                        styles.calendarDayCircle,
+                        isToday && !isSelected && styles.calendarDayToday,
+                        isSelected && styles.calendarDaySelected,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.calendarDayText,
+                          isToday && !isSelected && styles.calendarDayTodayText,
+                          isSelected && styles.calendarDaySelectedText,
+                        ]}
+                      >
+                        {cell.day}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            {calendarTarget === 'gatepass' && (
+              <View style={styles.calendarTimeRow}>
+                <Text style={styles.calendarTimeLabel}>Time:</Text>
+                {['16:30', '17:00', '17:30', '18:00'].map((t) => (
+                  <TouchableOpacity
+                    key={t}
+                    style={[
+                      styles.calendarTimeChip,
+                      gatePassTimePart === t && styles.calendarTimeChipActive,
+                    ]}
+                    onPress={() => setGatePassTimePart(t)}
+                  >
+                    <Text
+                      style={[
+                        styles.calendarTimeChipText,
+                        gatePassTimePart === t && styles.calendarTimeChipTextActive,
+                      ]}
+                    >
+                      {t}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
+
+            <View style={styles.calendarFooterRow}>
+              <TouchableOpacity
+                style={styles.calendarQuickBtn}
+                onPress={() => {
+                  const todayStr = formatDateDDMMYYYY(new Date());
+                  if (calendarTarget === 'start') setStartDate(todayStr);
+                  else if (calendarTarget === 'end') setEndDate(todayStr);
+                  else if (calendarTarget === 'gatepass') setGatePassDateTime(`${todayStr} ${gatePassTimePart}`);
+                  setCalendarTarget(null);
+                }}
+              >
+                <Text style={styles.calendarQuickBtnText}>Today</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.calendarCancelBtn}
+                onPress={() => setCalendarTarget(null)}
+              >
+                <Text style={styles.calendarCancelBtnText}>Close</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Gate Pass QR Code Modal */}
+      <Modal
+        visible={qrModalState !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setQrModalState(null)}
+      >
+        <View style={styles.calendarOverlay}>
+          <View style={styles.qrModalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>
+                {qrModalState?.mode === 'incoming' ? 'Return Gate Pass QR' : 'Gate Pass QR'}
+              </Text>
+              <TouchableOpacity onPress={() => setQrModalState(null)} hitSlop={10}>
+                <X size={20} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+            <View style={styles.qrModalBody}>
+              <Text style={styles.qrPassTypeText}>
+                {qrModalState?.leave?.applicationType === 'Permission'
+                  ? 'Outing'
+                  : qrModalState?.leave?.applicationType || 'Leave'}
+              </Text>
+              {(qrModalState?.mode === 'incoming'
+                ? qrModalState?.leave?.incomingQrDataUrl
+                : qrModalState?.leave?.qrCodeDataUrl) ? (
+                <Image
+                  source={{
+                    uri:
+                      qrModalState?.mode === 'incoming'
+                        ? qrModalState?.leave?.incomingQrDataUrl
+                        : qrModalState?.leave?.qrCodeDataUrl,
+                  }}
+                  style={styles.qrImage}
+                  resizeMode="contain"
+                />
+              ) : null}
+              <Text style={styles.qrMetaText}>
+                Status: {qrModalState?.leave?.status} • Verification: {qrModalState?.leave?.verificationStatus || 'Not Verified'}
+              </Text>
+              <Text style={styles.qrMetaSubText}>
+                Visits: {qrModalState?.leave?.visitCount || 0} / {qrModalState?.leave?.maxVisits || 2}
+              </Text>
+            </View>
+          </View>
+        </View>
       </Modal>
     </View>
   );
@@ -2481,98 +2919,91 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
 
-  /* Leave Application Modal Styles */
+  /* Leave Application Modal Styles (HMS New Request Dialog) */
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.6)',
-    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    justifyContent: 'center',
+    paddingHorizontal: 18,
   },
   modalContainer: {
     backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    maxHeight: '90%',
-    paddingBottom: Platform.OS === 'ios' ? 30 : 20,
+    borderRadius: 18,
+    maxHeight: '88%',
+    paddingBottom: 18,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.18,
+    shadowRadius: 16,
+    elevation: 8,
   },
   modalHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 20,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
-  },
-  modalHeaderIconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    backgroundColor: '#EFF6FF',
-    alignItems: 'center',
-    justifyContent: 'center',
+    paddingTop: 18,
+    paddingBottom: 10,
   },
   modalTitle: {
-    fontSize: 16,
+    fontSize: 18,
     fontWeight: '800',
     color: '#0F172A',
     letterSpacing: -0.2,
   },
-  modalSubtitle: {
-    fontSize: 11.5,
-    color: '#64748B',
-    marginTop: 1,
-  },
   modalCloseBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: '#F8FAFC',
-    alignItems: 'center',
-    justifyContent: 'center',
+    padding: 4,
   },
   modalBodyScroll: {
     paddingHorizontal: 20,
-    paddingTop: 16,
+    paddingTop: 6,
   },
-  formSectionLabel: {
-    fontSize: 10.5,
-    fontWeight: '800',
-    color: '#94A3B8',
-    letterSpacing: 0.5,
-    marginBottom: 8,
-  },
-  typeSelectorRow: {
+  dropdownTrigger: {
     flexDirection: 'row',
-    gap: 8,
-    marginBottom: 16,
-  },
-  typePill: {
-    flex: 1,
-    flexDirection: 'column',
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 4,
-    borderRadius: 12,
-    backgroundColor: '#F8FAFC',
+    justifyContent: 'space-between',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: '#1D4ED8',
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    marginBottom: 14,
+  },
+  dropdownTriggerActive: {
+    borderColor: '#1D4ED8',
+  },
+  dropdownTriggerText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#0F172A',
+  },
+  dropdownMenu: {
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    gap: 3,
+    borderRadius: 10,
+    marginTop: -10,
+    marginBottom: 14,
+    overflow: 'hidden',
   },
-  typePillActive: {
+  dropdownOption: {
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  dropdownOptionActive: {
     backgroundColor: '#EFF6FF',
-    borderColor: '#0047BA',
-    borderWidth: 1.5,
   },
-  typePillText: {
-    fontSize: 11,
+  dropdownOptionText: {
+    fontSize: 13.5,
     fontWeight: '600',
-    color: '#64748B',
-    textAlign: 'center',
+    color: '#334155',
   },
-  typePillTextActive: {
-    color: '#0047BA',
-    fontWeight: '800',
+  dropdownOptionTextActive: {
+    color: '#1D4ED8',
+    fontWeight: '700',
   },
   formRow: {
     flexDirection: 'row',
@@ -2580,116 +3011,345 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   formFieldLabel: {
-    fontSize: 10.5,
-    fontWeight: '700',
-    color: '#475569',
-    marginBottom: 5,
-    letterSpacing: 0.3,
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#334155',
+    marginBottom: 6,
   },
-  formInput: {
-    backgroundColor: '#F8FAFC',
+  fieldHelperNote: {
+    fontSize: 11.5,
+    color: '#64748B',
+    marginTop: -3,
+    marginBottom: 6,
+  },
+  inputWithIconBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#CBD5E1',
-    borderRadius: 12,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    height: 44,
+    marginBottom: 14,
+  },
+  inputInsideBox: {
+    flex: 1,
+    fontSize: 13.5,
+    color: '#0F172A',
+    fontWeight: '500',
+    paddingVertical: 0,
+  },
+  formInput: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    fontSize: 13,
+    fontSize: 13.5,
     color: '#0F172A',
     fontWeight: '500',
   },
   formTextArea: {
-    minHeight: 76,
+    minHeight: 84,
     paddingTop: 10,
-    marginBottom: 14,
-  },
-  dateHelperRow: {
-    flexDirection: 'row',
-    gap: 6,
-    marginTop: 5,
-  },
-  dateHelperChip: {
-    backgroundColor: '#F1F5F9',
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  dateHelperChipText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#0047BA',
-  },
-  durationBadge: {
-    marginTop: 6,
-    alignSelf: 'flex-start',
-    backgroundColor: '#EFF6FF',
-    paddingHorizontal: 8,
-    paddingVertical: 2.5,
-    borderRadius: 6,
-  },
-  durationBadgeText: {
-    fontSize: 10.5,
-    fontWeight: '700',
-    color: '#0047BA',
-  },
-  modalNoticeBanner: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-    backgroundColor: '#EFF6FF',
-    borderRadius: 12,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
     marginBottom: 6,
   },
-  modalNoticeText: {
+  reasonFooterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+  },
+  reasonHelperText: {
     fontSize: 11.5,
-    color: '#1E3A8A',
-    flex: 1,
-    lineHeight: 16,
+    color: '#64748B',
+  },
+  reasonCounterText: {
+    fontSize: 11.5,
+    color: '#64748B',
+    fontWeight: '600',
   },
   modalActionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    justifyContent: 'flex-end',
+    gap: 10,
     paddingHorizontal: 20,
     paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
   },
   modalCancelBtn: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 12,
-    backgroundColor: '#F8FAFC',
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+    borderRadius: 10,
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#CBD5E1',
   },
   modalCancelBtnText: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '700',
-    color: '#64748B',
+    color: '#334155',
   },
   modalSubmitBtn: {
-    flex: 2,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 12,
-    borderRadius: 12,
-    backgroundColor: '#0047BA',
-    shadowColor: '#0047BA',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 3,
-    elevation: 3,
+    gap: 6,
+    paddingHorizontal: 18,
+    paddingVertical: 11,
+    borderRadius: 10,
+    backgroundColor: '#1E40AF',
   },
   modalSubmitBtnText: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '700',
     color: '#FFFFFF',
+  },
+
+  /* Interactive Calendar Picker Styles */
+  calendarOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+  },
+  calendarDialog: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.18,
+    shadowRadius: 16,
+    elevation: 10,
+  },
+  calendarHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  calendarArrowBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  calendarMonthText: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  calendarWeekRow: {
+    flexDirection: 'row',
+    marginBottom: 6,
+  },
+  calendarWeekText: {
+    width: '14.28%',
+    textAlign: 'center',
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  calendarDaysGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  calendarDayCell: {
+    width: '14.28%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 4,
+  },
+  calendarDayCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  calendarDayToday: {
+    borderWidth: 1.5,
+    borderColor: '#1E40AF',
+  },
+  calendarDaySelected: {
+    backgroundColor: '#1E40AF',
+  },
+  calendarDayText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#0F172A',
+  },
+  calendarDayTodayText: {
+    color: '#1E40AF',
+    fontWeight: '800',
+  },
+  calendarDaySelectedText: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+  },
+  calendarTimeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 10,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+  },
+  calendarTimeLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  calendarTimeChip: {
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: '#F1F5F9',
+  },
+  calendarTimeChipActive: {
+    backgroundColor: '#1E40AF',
+  },
+  calendarTimeChipText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  calendarTimeChipTextActive: {
+    color: '#FFFFFF',
+  },
+  calendarFooterRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 12,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+  },
+  calendarQuickBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8,
+    backgroundColor: '#EFF6FF',
+  },
+  calendarQuickBtnText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#1E40AF',
+  },
+  calendarCancelBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8,
+    backgroundColor: '#F1F5F9',
+  },
+  calendarCancelBtnText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  leaveActionBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 8,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+    gap: 8,
+  },
+  leaveActionHint: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#64748B',
+    flex: 1,
+  },
+  resendOtpBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+  },
+  resendOtpBtnText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#1E40AF',
+  },
+  qrActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: '#15803D',
+  },
+  qrActionBtnText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  incomingQrBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+  },
+  incomingQrBtnText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#1E40AF',
+  },
+  qrModalCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    paddingBottom: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.18,
+    shadowRadius: 16,
+    elevation: 10,
+  },
+  qrModalBody: {
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingTop: 4,
+    gap: 8,
+  },
+  qrPassTypeText: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  qrImage: {
+    width: 210,
+    height: 210,
+    marginVertical: 6,
+  },
+  qrMetaText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#15803D',
+  },
+  qrMetaSubText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#64748B',
   },
 });

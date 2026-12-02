@@ -38,13 +38,14 @@ const ALERTS_BASELINE_INITIALIZED_KEY = '@campo_alerts_baseline_initialized';
 const LAST_CHECKED_TIMESTAMP_KEY = '@campo_last_alert_checked_timestamp';
 const PERMISSION_PROMPTED_KEY = '@campo_notification_prompted_v2';
 const NOTIFICATIONS_ENABLED_KEY = '@campo_notifications_enabled';
+const HOSTEL_LEAVE_STATUS_MAP_KEY = '@campo_hostel_leave_statuses';
 const EAS_PROJECT_ID = 'dfd664bd-0f17-41a3-a4d3-05e1ecb72fcb';
 
 let sessionDismissed = false;
 
 export interface InAppAlert {
   id: string | number;
-  type: 'announcement' | 'event';
+  type: 'announcement' | 'event' | 'hostel_leave';
   category?: string;
   title: string;
   body?: string;
@@ -496,6 +497,12 @@ export const notificationService = {
         [LAST_CHECKED_TIMESTAMP_KEY, currentTime.toString()],
       ]);
 
+      // Also check for Hostel Leave approvals / rejections
+      const leaveAlerts = await this.checkHostelLeaveStatusAlerts().catch(() => []);
+      if (leaveAlerts.length > 0) {
+        pendingAlerts.push(...leaveAlerts);
+      }
+
       // 3. Trigger popups & OS tray alerts ONLY for genuine new updates
       if (pendingAlerts.length > 0) {
         // Show in-app banner for the most recent alert
@@ -532,6 +539,118 @@ export const notificationService = {
       await this.getUnreadCount();
     } catch (err: any) {
       logger.warn('NOTIFICATIONS', 'Error checking for new alerts', err?.message);
+    }
+  },
+
+  /**
+   * Check hostel leave/outing/stay applications for approval or rejection status changes.
+   * Silently records initial baseline on first check; triggers in-app & OS notifications on status changes.
+   */
+  async checkHostelLeaveStatusAlerts(providedLeaves?: any[], emitImmediately = false): Promise<InAppAlert[]> {
+    try {
+      let leaves = providedLeaves;
+      if (!Array.isArray(leaves)) {
+        const res = await api.get('/hostel/my-details').catch(() => null);
+        leaves = res?.data?.data?.leaves;
+      }
+      if (!Array.isArray(leaves) || leaves.length === 0) return [];
+
+      const storedRaw = await AsyncStorage.getItem(HOSTEL_LEAVE_STATUS_MAP_KEY);
+      if (storedRaw === null) {
+        const baselineMap: Record<string, string> = {};
+        leaves.forEach((l: any) => {
+          const id = String(l.id || l._id || '');
+          if (id) baselineMap[id] = String(l.status || 'Pending').trim();
+        });
+        await AsyncStorage.setItem(HOSTEL_LEAVE_STATUS_MAP_KEY, JSON.stringify(baselineMap));
+        return [];
+      }
+
+      let prevMap: Record<string, string> = {};
+      try {
+        prevMap = JSON.parse(storedRaw) || {};
+      } catch {
+        prevMap = {};
+      }
+
+      const nextMap: Record<string, string> = { ...prevMap };
+      const generatedAlerts: InAppAlert[] = [];
+
+      for (const l of leaves) {
+        const id = String(l.id || l._id || '');
+        if (!id) continue;
+
+        const currStatus = String(l.status || 'Pending').trim();
+        const prevStatus = prevMap[id];
+        const currLower = currStatus.toLowerCase();
+        const prevLower = String(prevStatus || '').toLowerCase();
+        nextMap[id] = currStatus;
+
+        const isApproved =
+          currLower === 'approved' ||
+          currLower === 'principal approved' ||
+          currLower === 'warden verified' ||
+          currLower === 'warden recommended';
+        const isRejected =
+          currLower === 'rejected' ||
+          currLower === 'principal rejected';
+
+        if ((isApproved || isRejected) && prevStatus !== undefined && prevLower !== currLower) {
+          const rawType = String(l.applicationType || 'Leave').trim();
+          const displayType = rawType.toLowerCase() === 'permission' ? 'Outing' : rawType;
+          const decisionLabel = isRejected
+            ? 'Rejected'
+            : currLower === 'warden verified'
+            ? 'Warden Verified'
+            : currLower === 'warden recommended'
+            ? 'Warden Recommended'
+            : 'Approved';
+
+          generatedAlerts.push({
+            id: `hostel_leave_${id}_${currLower}`,
+            type: 'hostel_leave',
+            category: isRejected ? 'Leave Rejected' : 'Leave Approved',
+            title: `Hostel ${displayType} ${decisionLabel}`,
+            body: l.reason
+              ? `${l.reason} — Status updated to ${currStatus}.`
+              : `Your hostel ${displayType.toLowerCase()} request is now ${currStatus}.`,
+            url: '/student-module/hostel',
+          });
+        }
+      }
+
+      await AsyncStorage.setItem(HOSTEL_LEAVE_STATUS_MAP_KEY, JSON.stringify(nextMap));
+
+      if (emitImmediately && generatedAlerts.length > 0) {
+        alertListeners.forEach((listener) => {
+          try {
+            listener(generatedAlerts[0]);
+          } catch {}
+        });
+        if (Notifications?.scheduleNotificationAsync) {
+          for (const alertItem of generatedAlerts) {
+            try {
+              await Notifications.scheduleNotificationAsync({
+                content: {
+                  title: alertItem.title,
+                  body: alertItem.body || 'Tap to view hostel leave status',
+                  data: { url: alertItem.url || '/student-module/hostel' },
+                  sound: 'default',
+                  priority: Notifications.AndroidNotificationPriority?.MAX ?? 'max',
+                  channelId: 'default',
+                  color: '#0047BA',
+                },
+                trigger: null,
+              });
+            } catch {}
+          }
+        }
+      }
+
+      return generatedAlerts;
+    } catch (err: any) {
+      logger.warn('NOTIFICATIONS', 'Hostel leave status alert check warning', err?.message);
+      return [];
     }
   },
 

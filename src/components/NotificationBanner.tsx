@@ -20,6 +20,7 @@ import {
   Calendar,
   Briefcase,
   Award,
+  ShieldCheck,
 } from 'lucide-react-native';
 import notificationService, { InAppAlert } from '../services/notificationService';
 import { isExamRelated } from '../utils/filterUtils';
@@ -74,15 +75,28 @@ export const NotificationBanner: React.FC = () => {
   if (!alert || isExamRelated(alert)) return null;
 
   const isEvent = alert.type === 'event';
+  const isHostelLeave = alert.type === 'hostel_leave';
   const categoryStr = (alert.category || '').toLowerCase();
 
-  // Dynamic category resolver for all types of notices and events
+  // Dynamic category resolver for all types of notices, events, and hostel leave updates
   let badgeText = isEvent ? '🎉 CAMPUS EVENT' : '📢 CIRCULAR';
   let badgeColor = '#D97706';
   let badgeBg = '#FEF3C7';
   let IconComponent = Bell;
 
-  if (isEvent) {
+  if (isHostelLeave) {
+    if (categoryStr.includes('rejected')) {
+      badgeText = '❌ HOSTEL LEAVE';
+      badgeColor = '#DC2626';
+      badgeBg = '#FEE2E2';
+      IconComponent = AlertTriangle;
+    } else {
+      badgeText = '✅ HOSTEL LEAVE';
+      badgeColor = '#15803D';
+      badgeBg = '#DCFCE7';
+      IconComponent = ShieldCheck;
+    }
+  } else if (isEvent) {
     if (categoryStr.includes('workshop')) {
       badgeText = '🛠️ WORKSHOP';
       badgeColor = '#4F46E5';
@@ -141,6 +155,10 @@ export const NotificationBanner: React.FC = () => {
 
   const handlePress = () => {
     hideBanner();
+    if (alert?.type === 'hostel_leave' && alert?.url) {
+      router.push(alert.url as any);
+      return;
+    }
     if (alert?.id) {
       router.push({
         pathname: '/(tabs)/announcements',

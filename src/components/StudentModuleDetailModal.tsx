@@ -76,6 +76,7 @@ import logger from '../utils/logger';
 import studentService from '../services/studentService';
 import Header from './Header';
 import SweetAlert, { SweetAlertContainer } from './SweetAlert';
+import { useParentTranslation } from '../utils/parentTranslations';
 
 export interface StudentModuleItem {
   id: string;
@@ -177,6 +178,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
   initialClubId,
   onBack,
 }) => {
+  const { pt } = useParentTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const topInset = Math.max(
@@ -835,11 +837,11 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                       <View style={styles.cardHeader}>
                         <Text style={styles.cardTitle}>{item.title}</Text>
                         <View style={styles.pillBadge}>
-                          <Text style={styles.pillBadgeText}>{(item.event_type || 'Event').toUpperCase()}</Text>
+                          <Text style={styles.pillBadgeText}>{pt((item.event_type || 'Event').toUpperCase())}</Text>
                         </View>
                       </View>
                       <Text style={styles.cardSub}>
-                        {item.event_date ? new Date(item.event_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Scheduled'}
+                        {item.event_date ? new Date(item.event_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : pt('Scheduled')}
                         {item.start_time ? ` • ${item.start_time}` : ''}
                       </Text>
                       {item.description ? (
@@ -852,8 +854,8 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                 ) : (
                   <View style={styles.emptyCard}>
                     <Calendar size={28} color="#94A3B8" />
-                    <Text style={styles.emptyTitle}>No Upcoming Events</Text>
-                    <Text style={styles.emptySub}>No institution or department events scheduled at this time.</Text>
+                    <Text style={styles.emptyTitle}>{pt('No Upcoming Events')}</Text>
+                    <Text style={styles.emptySub}>{pt('No institution or department events scheduled at this time.')}</Text>
                   </View>
                 )}
               </View>
@@ -866,46 +868,46 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                   <>
                     <View style={styles.card}>
                       <View style={styles.cardHeader}>
-                        <Text style={styles.cardTitle}>Academic Enrollment Record</Text>
+                        <Text style={styles.cardTitle}>{pt('Academic Enrollment Record')}</Text>
                         <View style={[styles.pillBadge, { backgroundColor: '#DCFCE7' }]}>
                           <Text style={[styles.pillBadgeText, { color: '#15803D' }]}>
-                            {(data.student.registration_status || 'Completed').toUpperCase()}
+                            {pt((data.student.registration_status || 'Completed').toUpperCase())}
                           </Text>
                         </View>
                       </View>
                       <View style={styles.infoRow}>
-                        <Text style={styles.infoLabel}>Student Name:</Text>
-                        <Text style={styles.infoVal}>{data.student.student_name || student?.name || 'On File'}</Text>
+                        <Text style={styles.infoLabel}>{pt('Student Name')}:</Text>
+                        <Text style={styles.infoVal}>{data.student.student_name || student?.name || pt('On File')}</Text>
                       </View>
                       <View style={styles.infoRow}>
-                        <Text style={styles.infoLabel}>Admission No:</Text>
+                        <Text style={styles.infoLabel}>{pt('Admission No')}:</Text>
                         <Text style={styles.infoVal}>{data.student.admission_number || admissionNo}</Text>
                       </View>
                       <View style={styles.infoRow}>
-                        <Text style={styles.infoLabel}>Branch & Term:</Text>
+                        <Text style={styles.infoLabel}>{pt('Branch & Term')}:</Text>
                         <Text style={styles.infoVal}>
-                          {data.student.branch || branch} • Sem {data.student.current_semester || semester}
+                          {data.student.branch || branch} • {pt('Sem')} {data.student.current_semester || semester}
                         </Text>
                       </View>
                       <View style={styles.infoRow}>
-                        <Text style={styles.infoLabel}>Enrollment Quota:</Text>
+                        <Text style={styles.infoLabel}>{pt('Enrollment Quota')}:</Text>
                         <Text style={styles.infoVal}>{data.student.stud_type || quota || 'CONV'}</Text>
                       </View>
                     </View>
 
                     {data?.scholarship && (
                       <View style={styles.card}>
-                        <Text style={styles.cardTitle}>Registration Stage Verification</Text>
+                        <Text style={styles.cardTitle}>{pt('Registration Stage Verification')}</Text>
                         <View style={styles.infoRow}>
-                          <Text style={styles.infoLabel}>Scholarship Quota:</Text>
+                          <Text style={styles.infoLabel}>{pt('Scholarship Quota')}:</Text>
                           <Text style={[styles.infoVal, { color: '#15803D' }]}>
-                            {data.scholarship.student?.scholar_status || 'Eligible'}
+                            {data.scholarship.student?.scholar_status || pt('Eligible')}
                           </Text>
                         </View>
                         <View style={styles.infoRow}>
-                          <Text style={styles.infoLabel}>Linked JVD Years:</Text>
+                          <Text style={styles.infoLabel}>{pt('Linked JVD Years')}:</Text>
                           <Text style={styles.infoVal}>
-                            {data.scholarship.years?.length || 0} Academic Year(s) Registered
+                            {data.scholarship.years?.length || 0} {pt('Academic Year(s) Registered')}
                           </Text>
                         </View>
                       </View>
@@ -914,8 +916,8 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                 ) : (
                   <View style={styles.emptyCard}>
                     <ShieldCheck size={28} color="#94A3B8" />
-                    <Text style={styles.emptyTitle}>Registration Status Regular</Text>
-                    <Text style={styles.emptySub}>Active registered student record for admission #{admissionNo}.</Text>
+                    <Text style={styles.emptyTitle}>{pt('Registration Status Regular')}</Text>
+                    <Text style={styles.emptySub}>{pt('Active registered student record for admission #')}{admissionNo}.</Text>
                   </View>
                 )}
               </View>
@@ -1766,19 +1768,19 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                   <>
                     <View style={styles.grid3}>
                       <View style={styles.metricCard}>
-                        <Text style={styles.metricLabel}>Notes</Text>
+                        <Text style={styles.metricLabel}>{pt('Notes')}</Text>
                         <Text style={styles.metricVal}>
                           {data.filter((i: any) => i.type === 'note' || i.content_type === 'note').length}
                         </Text>
                       </View>
                       <View style={styles.metricCard}>
-                        <Text style={styles.metricLabel}>Assignments</Text>
+                        <Text style={styles.metricLabel}>{pt('Assignments')}</Text>
                         <Text style={[styles.metricVal, { color: '#D97706' }]}>
                           {data.filter((i: any) => i.type === 'assignment' || i.content_type === 'assignment').length}
                         </Text>
                       </View>
                       <View style={styles.metricCard}>
-                        <Text style={styles.metricLabel}>Class Tests</Text>
+                        <Text style={styles.metricLabel}>{pt('Class Tests')}</Text>
                         <Text style={[styles.metricVal, { color: '#7C3AED' }]}>
                           {data.filter((i: any) => i.type === 'test' || i.content_type === 'test').length}
                         </Text>
@@ -1786,7 +1788,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                     </View>
 
                     <View style={{ marginTop: 14 }}>
-                      <Text style={styles.subSectionLabel}>Course Materials & Tasks</Text>
+                      <Text style={styles.subSectionLabel}>{pt('Course Materials & Tasks')}</Text>
                       {data.map((item: any, idx: number) => {
                         const itemType = (item.type || item.content_type || 'note').toLowerCase();
                         const isNote = itemType === 'note';
@@ -1797,16 +1799,16 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                         return (
                           <View key={item.id || idx} style={styles.card}>
                             <View style={styles.cardHeader}>
-                              <Text style={[styles.cardTitle, { flex: 1 }]}>{item.title || item.topic || 'Academic Resource'}</Text>
+                              <Text style={[styles.cardTitle, { flex: 1 }]}>{item.title || item.topic || pt('Academic Resource')}</Text>
                               <View style={[styles.statusBadge, { backgroundColor: badgeBg }]}>
                                 <Text style={[styles.statusBadgeText, { color: badgeColor }]}>
-                                  {itemType.toUpperCase()}
+                                  {pt(itemType.toUpperCase())}
                                 </Text>
                               </View>
                             </View>
                             <Text style={styles.cardSub}>
-                              Subject: {item.subject_name || item.subject || 'General'}
-                              {item.topic ? ` • Topic: ${item.topic}` : ''}
+                              {pt('Subject')}: {item.subject_name || item.subject || pt('General')}
+                              {item.topic ? ` • ${pt('Topic')}: ${item.topic}` : ''}
                             </Text>
                             {item.description ? (
                               <Text style={[styles.cardSub, { marginTop: 4, color: '#475569' }]} numberOfLines={3}>
@@ -1819,7 +1821,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                                 onPress={() => Linking.openURL(item.file_url)}
                               >
                                 <Download size={14} color="#FFFFFF" />
-                                <Text style={styles.actionBtnText}>Download Resource</Text>
+                                <Text style={styles.actionBtnText}>{pt('Download Resource')}</Text>
                               </TouchableOpacity>
                             ) : null}
                           </View>
@@ -1830,8 +1832,8 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                 ) : (
                   <View style={styles.emptyCard}>
                     <BookOpen size={28} color="#94A3B8" />
-                    <Text style={styles.emptyTitle}>No Academic Materials</Text>
-                    <Text style={styles.emptySub}>No lecture notes or assignments have been uploaded for your section yet.</Text>
+                    <Text style={styles.emptyTitle}>{pt('No Academic Materials')}</Text>
+                    <Text style={styles.emptySub}>{pt('No lecture notes or assignments have been uploaded for your section yet.')}</Text>
                   </View>
                 )}
               </View>
@@ -1844,17 +1846,17 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                   <>
                     <View style={styles.grid2}>
                       <View style={styles.metricCard}>
-                        <Text style={styles.metricLabel}>Exams Recorded</Text>
+                        <Text style={styles.metricLabel}>{pt('Exams Recorded')}</Text>
                         <Text style={styles.metricVal}>{data.length}</Text>
                       </View>
                       <View style={styles.metricCard}>
-                        <Text style={styles.metricLabel}>Assessment Mode</Text>
-                        <Text style={[styles.metricVal, { color: '#0284C7', fontSize: 16 }]}>CIE & Internal</Text>
+                        <Text style={styles.metricLabel}>{pt('Assessment Mode')}</Text>
+                        <Text style={[styles.metricVal, { color: '#0284C7', fontSize: 16 }]}>{pt('CIE & Internal')}</Text>
                       </View>
                     </View>
 
                     <View style={{ marginTop: 14 }}>
-                      <Text style={styles.subSectionLabel}>Assessment Marks List</Text>
+                      <Text style={styles.subSectionLabel}>{pt('Assessment Marks List')}</Text>
                       {data.map((mark: any, idx: number) => {
                         const obtained = Number(mark.marks_obtained ?? mark.marks ?? 0);
                         const max = Number(mark.max_marks ?? mark.total_marks ?? 100);
@@ -1865,7 +1867,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                           <View key={mark.id || idx} style={styles.card}>
                             <View style={styles.cardHeader}>
                               <Text style={[styles.cardTitle, { flex: 1 }]}>
-                                {mark.subject_name || mark.subject || 'Subject Assessment'}
+                                {mark.subject_name || mark.subject || pt('Subject Assessment')}
                               </Text>
                               <Text style={[styles.cardHighlight, { color: isPass ? '#16A34A' : '#DC2626' }]}>
                                 {obtained} / {max}
@@ -1873,12 +1875,12 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                             </View>
                             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 }}>
                               <Text style={styles.cardSub}>
-                                {mark.exam_type || mark.exam_name || 'CIE Assessment'}
-                                {mark.semester ? ` • Sem ${mark.semester}` : ''}
+                                {mark.exam_type || mark.exam_name || pt('CIE Assessment')}
+                                {mark.semester ? ` • ${pt('Sem')} ${mark.semester}` : ''}
                               </Text>
                               <View style={[styles.statusBadge, { backgroundColor: isPass ? '#DCFCE7' : '#FEE2E2' }]}>
                                 <Text style={[styles.statusBadgeText, { color: isPass ? '#15803D' : '#DC2626' }]}>
-                                  {pct}% Score
+                                  {pct}% {pt('Score')}
                                 </Text>
                               </View>
                             </View>
@@ -1890,8 +1892,8 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                 ) : (
                   <View style={styles.emptyCard}>
                     <FileText size={28} color="#94A3B8" />
-                    <Text style={styles.emptyTitle}>No Internal Marks Found</Text>
-                    <Text style={styles.emptySub}>Examination marks have not been published for this semester yet.</Text>
+                    <Text style={styles.emptyTitle}>{pt('No Internal Marks Found')}</Text>
+                    <Text style={styles.emptySub}>{pt('Examination marks have not been published for this semester yet.')}</Text>
                   </View>
                 )}
               </View>

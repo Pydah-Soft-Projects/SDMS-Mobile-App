@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   User,
   Users,
@@ -32,14 +33,21 @@ import authService from '../../src/services/authService';
 import passwordManagerService from '../../src/services/passwordManagerService';
 import CustomInput from '../../src/components/CustomInput';
 import CustomButton from '../../src/components/CustomButton';
+import AuthLanguageSelector from '../../src/components/AuthLanguageSelector';
+import { useLoginLanguage, AUTH_TRANSLATIONS, AuthTextKey } from '../../src/utils/loginLanguage';
+
+type LoginErrorState = { key?: AuthTextKey; rawMessage?: string } | null;
 
 export default function LoginScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { studentLogin, parentLogin } = useAuth();
+  const { language, setLanguage } = useLoginLanguage();
   const scrollRef = useRef<ScrollView>(null);
 
   // Active Role Tab: 'student' | 'parent'
   const [activeRoleTab, setActiveRoleTab] = useState<'student' | 'parent'>('student');
+  const t = AUTH_TRANSLATIONS[activeRoleTab === 'parent' ? language : 'en'];
 
   // Student Login State
   const [identifier, setIdentifier] = useState('');
@@ -145,7 +153,7 @@ export default function LoginScreen() {
     const cleanMobile = parentMobile.trim().replace(/\D/g, '');
 
     if (!cleanMobile || cleanMobile.length < 10) {
-      setError('Please enter a valid 10-digit mobile number');
+      setError({ key: 'errInvalidMobile' });
       return;
     }
 
@@ -164,11 +172,11 @@ export default function LoginScreen() {
           }, 450);
         }
       } else {
-        setError(res.message || 'Failed to send OTP. Please check the mobile number.');
+        setError(res.message ? { rawMessage: res.message } : { key: 'errSendOtpFailed' });
       }
     } catch (err: any) {
-      const msg = err.response?.data?.message || 'No linked student found for this number or SMS error.';
-      setError(msg);
+      const msg = err.response?.data?.message;
+      setError(msg ? { rawMessage: msg } : { key: 'errNoLinkedStudent' });
     } finally {
       setParentLoading(false);
     }
@@ -181,7 +189,7 @@ export default function LoginScreen() {
     const cleanOtp = (explicitOtp || parentOtp).trim();
 
     if (!cleanOtp || cleanOtp.length < 6) {
-      setError('Please enter the 6-digit OTP');
+      setError({ key: 'errEnterOtp' });
       return;
     }
 
@@ -189,7 +197,7 @@ export default function LoginScreen() {
     try {
       const res = await authService.verifyParentOtp(parentMobile.trim(), cleanOtp);
       if (!res.success) {
-        setError(res.message || 'Invalid or expired OTP');
+        setError(res.message ? { rawMessage: res.message } : { key: 'errInvalidOrExpiredOtp' });
         return;
       }
 
@@ -203,11 +211,11 @@ export default function LoginScreen() {
       if (res.token && res.user) {
         await parentLogin(res.token, res.user);
       } else {
-        setError('Login response incomplete. Please try again.');
+        setError({ key: 'errIncompleteResponse' });
       }
     } catch (err: any) {
-      const msg = err.response?.data?.message || 'Invalid OTP. Please check and try again.';
-      setError(msg);
+      const msg = err.response?.data?.message;
+      setError(msg ? { rawMessage: msg } : { key: 'errInvalidOtpRetry' });
     } finally {
       setParentLoading(false);
     }
@@ -225,15 +233,18 @@ export default function LoginScreen() {
       if (res.success && res.token && res.user) {
         await parentLogin(res.token, res.user);
       } else {
-        setError(res.message || 'Could not select student. Please retry.');
+        setError(res.message ? { rawMessage: res.message } : { key: 'errSelectStudent' });
       }
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to sign in for selected ward.');
+      const msg = err.response?.data?.message;
+      setError(msg ? { rawMessage: msg } : { key: 'errSignInWard' });
     } finally {
       setParentLoading(false);
       setSelectingStudentId(null);
     }
   };
+
+  const displayError = error ? (error.key ? t[error.key] : error.rawMessage || null) : null;
 
   return (
     <View style={styles.container}>
@@ -245,6 +256,13 @@ export default function LoginScreen() {
         style={styles.backgroundImage}
         resizeMode="stretch"
       />
+
+      {/* Parent-Only Language Dropdown placed in front of the top-right cloud */}
+      {activeRoleTab === 'parent' && (
+        <View style={[styles.languageOverlay, { top: Math.max(insets.top, 20) + 10 }]}>
+          <AuthLanguageSelector language={language} onSelectLanguage={setLanguage} />
+        </View>
+      )}
 
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -266,7 +284,7 @@ export default function LoginScreen() {
             />
 
             <Text style={styles.welcomeTitle}>
-              {activeRoleTab === 'parent' ? 'Parent Portal' : 'Welcome Back Buddy'}
+              {activeRoleTab === 'parent' ? t.parentPortalTitle : t.welcomeTitle}
             </Text>
           </View>
 
@@ -290,7 +308,7 @@ export default function LoginScreen() {
                     activeRoleTab === 'student' && styles.roleTabTextActive,
                   ]}
                 >
-                  Student
+                  {t.studentTab}
                 </Text>
               </TouchableOpacity>
 
@@ -310,7 +328,7 @@ export default function LoginScreen() {
                     activeRoleTab === 'parent' && styles.roleTabTextActive,
                   ]}
                 >
-                  Parent
+                  {t.parentTab}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -319,7 +337,7 @@ export default function LoginScreen() {
             {activeRoleTab === 'parent' && error && (
               <View style={styles.errorBanner}>
                 <AlertCircle size={18} color="#B91C1C" style={styles.errorIcon} />
-                <Text style={styles.errorBannerText}>{error}</Text>
+                <Text style={styles.errorBannerText}>{displayError}</Text>
               </View>
             )}
 
@@ -328,8 +346,8 @@ export default function LoginScreen() {
               <>
                 {/* Roll Number / PIN / Email Field */}
                 <CustomInput
-                  label="Roll Number / PIN / Email"
-                  placeholder="e.g. 246T1A0301 or PIN"
+                  label={t.identifierLabel}
+                  placeholder={t.identifierPlaceholder}
                   value={identifier}
                   onChangeText={(text) => {
                     setIdentifier(text);
@@ -358,8 +376,8 @@ export default function LoginScreen() {
 
                 {/* Password Field */}
                 <CustomInput
-                  label="Password"
-                  placeholder="Enter your password"
+                  label={t.passwordLabel}
+                  placeholder={t.passwordPlaceholder}
                   value={password}
                   onChangeText={(text) => {
                     setPassword(text);
@@ -399,7 +417,7 @@ export default function LoginScreen() {
                     onPress={() => router.push('/(auth)/forgot-password')}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   >
-                    <Text style={styles.forgotText}>Forgot Password?</Text>
+                    <Text style={styles.forgotText}>{t.forgotPasswordLink}</Text>
                   </TouchableOpacity>
                 </View>
 
@@ -413,7 +431,7 @@ export default function LoginScreen() {
 
                 {/* Submit Button */}
                 <CustomButton
-                  title="Sign In as Student"
+                  title={t.signInStudentBtn}
                   onPress={handleLogin}
                   isLoading={loading}
                   icon={!loading ? <ArrowRight size={18} color="#FFFFFF" /> : undefined}
@@ -428,8 +446,8 @@ export default function LoginScreen() {
                 {parentStep === 'mobile' && (
                   <>
                     <CustomInput
-                      label="Registered Mobile Number"
-                      placeholder="e.g. 9876543210"
+                      label={t.parentMobileLabel}
+                      placeholder={t.parentMobilePlaceholder}
                       value={parentMobile}
                       onChangeText={(text) => {
                         setParentMobile(text);
@@ -446,11 +464,11 @@ export default function LoginScreen() {
                     />
 
                     <Text style={styles.parentNoticeText}>
-                      We will send a one-time password (OTP) to the mobile number registered in your ward&apos;s college records.
+                      {t.parentNotice}
                     </Text>
 
                     <CustomButton
-                      title="Send OTP"
+                      title={t.sendOtpBtn}
                       onPress={handleSendParentOtp}
                       isLoading={parentLoading}
                       icon={!parentLoading ? <ArrowRight size={18} color="#FFFFFF" /> : undefined}
@@ -463,7 +481,7 @@ export default function LoginScreen() {
                   <>
                     <View style={styles.otpSentBadge}>
                       <Text style={styles.otpSentBadgeText}>
-                        OTP sent to +91 {parentMobile}
+                        {t.otpSentToPrefix} {parentMobile}
                       </Text>
                       <TouchableOpacity
                         onPress={() => {
@@ -471,13 +489,13 @@ export default function LoginScreen() {
                           setError(null);
                         }}
                       >
-                        <Text style={styles.changeMobileText}>Edit</Text>
+                        <Text style={styles.changeMobileText}>{t.editBtn}</Text>
                       </TouchableOpacity>
                     </View>
 
                     <CustomInput
-                      label="6-Digit Verification Code"
-                      placeholder="e.g. 123456"
+                      label={t.otpLabel}
+                      placeholder={t.otpPlaceholder}
                       value={parentOtp}
                       onChangeText={(text) => {
                         setParentOtp(text);
@@ -505,12 +523,12 @@ export default function LoginScreen() {
                         disabled={parentLoading}
                         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                       >
-                        <Text style={styles.forgotText}>Resend OTP</Text>
+                        <Text style={styles.forgotText}>{t.resendOtpLink}</Text>
                       </TouchableOpacity>
                     </View>
 
                     <CustomButton
-                      title="Verify & Sign In"
+                      title={t.verifySignInBtn}
                       onPress={() => handleVerifyParentOtp()}
                       isLoading={parentLoading}
                       icon={!parentLoading ? <ArrowRight size={18} color="#FFFFFF" /> : undefined}
@@ -521,9 +539,9 @@ export default function LoginScreen() {
 
                 {parentStep === 'select' && (
                   <View style={styles.selectWardContainer}>
-                    <Text style={styles.selectWardHeading}>Select Ward Profile</Text>
+                    <Text style={styles.selectWardHeading}>{t.selectWardHeading}</Text>
                     <Text style={styles.selectWardSub}>
-                      Multiple students are linked to this number. Select which ward to sign into:
+                      {t.selectWardSub}
                     </Text>
 
                     <View style={styles.studentCardsList}>
@@ -540,7 +558,9 @@ export default function LoginScreen() {
                           </View>
                           <View style={{ flex: 1 }}>
                             <Text style={styles.studentCardName}>{s.student_name}</Text>
-                            <Text style={styles.studentCardAdm}>Adm: {s.admission_number}</Text>
+                            <Text style={styles.studentCardAdm}>
+                              {t.admPrefix} {s.admission_number}
+                            </Text>
                             <Text style={styles.studentCardBranch}>
                               {s.course} • {s.branch}
                             </Text>
@@ -563,10 +583,10 @@ export default function LoginScreen() {
           <View style={styles.footer}>
             <View style={styles.securityRow}>
               <ShieldCheck size={14} color="#64748B" />
-              <Text style={styles.securityText}>Secured by Campo Unified Authentication</Text>
+              <Text style={styles.securityText}>{t.securedByText}</Text>
             </View>
             <Text style={styles.supportText}>
-              Need assistance? Reach out to your Campus Administration
+              {t.supportText}
             </Text>
           </View>
         </ScrollView>
@@ -598,6 +618,11 @@ const styles = StyleSheet.create({
     paddingTop: Platform.OS === 'ios' ? 56 : 46,
     paddingBottom: 40,
     justifyContent: 'center',
+  },
+  languageOverlay: {
+    position: 'absolute',
+    right: 20,
+    zIndex: 50,
   },
   header: {
     alignItems: 'center',

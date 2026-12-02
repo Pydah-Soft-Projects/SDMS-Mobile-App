@@ -43,6 +43,7 @@ import { isExamRelated } from '../../src/utils/filterUtils';
 import { Announcement } from '../../src/types';
 import api, { getStaticFileUrl } from '../../src/config/api';
 import DefaultEventPoster from '../../src/components/DefaultEventPoster';
+import { useParentTranslation } from '../../src/utils/parentTranslations';
 
 const SafeAnnouncementImage: React.FC<{
   uri?: string | null;
@@ -123,6 +124,7 @@ export default function AnnouncementsScreen() {
   const insets = useSafeAreaInsets();
   const { user, userType } = useAuth();
   const activeUserKey = `${userType || ''}:${(user as any)?.studentId || (user as any)?.id || ''}`;
+  const { isParentTelugu, pt } = useParentTranslation();
   const isStaff = userType === 'staff' || userType === 'admin';
   const params = useLocalSearchParams<{ tab?: string; id?: string; type?: string; _t?: string }>();
   const openedParamRef = useRef<string | null>(null);
@@ -385,7 +387,7 @@ export default function AnnouncementsScreen() {
     try {
       await Linking.openURL(url);
     } catch (error: any) {
-      SweetAlert.error('Unable to open attachment', error.message || 'Please try again later.');
+      SweetAlert.error(pt('Unable to open attachment'), error.message || pt('Please try again later.'));
     }
   };
 
@@ -397,10 +399,10 @@ export default function AnnouncementsScreen() {
     try {
       if (isRegistered) {
         await api.delete(`/events/${eventId}/register`);
-        SweetAlert.info('Registration Cancelled', 'Your registration has been cancelled.');
+        SweetAlert.info(pt('Registration Cancelled'), pt('Your registration has been cancelled.'));
       } else {
         await api.post(`/events/${eventId}/register`);
-        SweetAlert.success('Registered Successfully!', 'You are registered for this event.');
+        SweetAlert.success(pt('Registered Successfully!'), pt('You are registered for this event.'));
       }
       // Optimistically update event status in current list without losing pagination
       setEvents((prev) =>
@@ -421,8 +423,8 @@ export default function AnnouncementsScreen() {
         })
       );
     } catch (err: any) {
-      const msg = err.response?.data?.message || err.message || 'Action failed. Please try again.';
-      SweetAlert.error('Event Action', msg);
+      const msg = err.response?.data?.message || err.message || pt('Action failed. Please try again.');
+      SweetAlert.error(pt('Event Action'), msg);
     } finally {
       setRegisteringEventId(null);
     }
@@ -430,16 +432,18 @@ export default function AnnouncementsScreen() {
 
   const handleVote = async (pollId: number | string, optionIndex: number, optionText?: string) => {
     SweetAlert.confirm({
-      title: 'Confirm Your Vote',
-      message: `Are you sure you want to vote for "${optionText || 'this option'}"? Once recorded, your vote cannot be changed.`,
+      title: pt('Confirm Your Vote'),
+      message: isParentTelugu
+        ? `"${optionText || 'ఈ ఆప్షన్'}" కోసం ఓటు వేయాలనుకుంటున్నారా? ఒక్కసారి ఓటు వేసిన తర్వాత మార్చడం కుదరదు.`
+        : `Are you sure you want to vote for "${optionText || 'this option'}"? Once recorded, your vote cannot be changed.`,
       icon: 'question',
-      confirmText: 'Confirm & Submit',
-      cancelText: 'Cancel',
+      confirmText: pt('Confirm & Submit'),
+      cancelText: pt('Cancel'),
       onConfirm: async () => {
         setVotingPollId(pollId);
         try {
           await announcementService.votePoll(pollId, optionIndex);
-          SweetAlert.success('Vote Recorded!', 'Thank you! Your response has been recorded.');
+          SweetAlert.success(pt('Vote Recorded!'), pt('Thank you! Your response has been recorded.'));
           // Optimistically update local poll state
           setPolls((prev) =>
             prev.map((p) => {
@@ -465,8 +469,8 @@ export default function AnnouncementsScreen() {
             setPolls(freshPolls);
           }
         } catch (err: any) {
-          const msg = err.response?.data?.message || err.message || 'Failed to submit vote. Please try again.';
-          SweetAlert.error('Voting Notice', msg);
+          const msg = err.response?.data?.message || err.message || pt('Failed to submit vote. Please try again.');
+          SweetAlert.error(pt('Voting Notice'), msg);
         } finally {
           setVotingPollId(null);
         }
@@ -504,7 +508,7 @@ export default function AnnouncementsScreen() {
           >
             <Bell size={14} color={activeTab === 'announcements' ? '#1E3A8A' : '#64748B'} />
             <Text style={[styles.tabText, activeTab === 'announcements' && styles.tabTextActive]} numberOfLines={1}>
-              Circulars
+              {pt('Circulars')}
             </Text>
           </TouchableOpacity>
 
@@ -516,7 +520,7 @@ export default function AnnouncementsScreen() {
           >
             <CalendarDays size={14} color={activeTab === 'events' ? '#1E3A8A' : '#64748B'} />
             <Text style={[styles.tabText, activeTab === 'events' && styles.tabTextActive]} numberOfLines={1}>
-              Events
+              {pt('Events')}
             </Text>
           </TouchableOpacity>
 
@@ -528,7 +532,7 @@ export default function AnnouncementsScreen() {
           >
             <Vote size={14} color={activeTab === 'polls' ? '#1E3A8A' : '#64748B'} />
             <Text style={[styles.tabText, activeTab === 'polls' && styles.tabTextActive]} numberOfLines={1}>
-              Polls
+              {pt('Polls')}
             </Text>
             {polls.some((p) => !p.has_voted) ? (
               <View style={styles.tabUnvotedDot} />
@@ -567,9 +571,9 @@ export default function AnnouncementsScreen() {
                   <Bell size={15} color="#D97706" />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.permissionCardTitle}>Notifications Disabled</Text>
+                  <Text style={styles.permissionCardTitle}>{pt('Notifications Disabled')}</Text>
                   <Text style={styles.permissionCardSubtitle}>
-                    Enable notifications to get instant alerts for circulars and events
+                    {pt('Enable notifications to get instant alerts for circulars and events')}
                   </Text>
                 </View>
               </View>
@@ -580,14 +584,14 @@ export default function AnnouncementsScreen() {
                   if (granted) {
                     setHasPermission(true);
                     SweetAlert.success(
-                      'Notifications Enabled',
-                      'You are now set up to receive instant alerts for important college circulars and events.'
+                      pt('Notifications Enabled'),
+                      pt('You are now set up to receive instant alerts for important college circulars and events.')
                     );
                   }
                 }}
                 activeOpacity={0.8}
               >
-                <Text style={styles.permissionCardBtnText}>Enable</Text>
+                <Text style={styles.permissionCardBtnText}>{pt('Enable')}</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -631,7 +635,7 @@ export default function AnnouncementsScreen() {
                         <SafeAnnouncementImage uri={item.imageUrl} style={styles.cardImage} index={idx} />
                         <View style={styles.imageTapHint}>
                           <Maximize2 size={11} color="#FFFFFF" />
-                          <Text style={styles.imageTapHintText}>Tap for full view</Text>
+                          <Text style={styles.imageTapHintText}>{pt('Tap for full view')}</Text>
                         </View>
                       </View>
 
@@ -641,7 +645,7 @@ export default function AnnouncementsScreen() {
                             {item.content}
                           </Text>
                           <View style={styles.readMoreRow}>
-                            <Text style={styles.readMoreText}>Read more</Text>
+                            <Text style={styles.readMoreText}>{pt('Read more')}</Text>
                             <ChevronRight size={14} color="#1E3A8A" />
                           </View>
                         </View>
@@ -657,7 +661,7 @@ export default function AnnouncementsScreen() {
                           activeOpacity={0.8}
                         >
                           <ExternalLink size={15} color="#FFFFFF" />
-                          <Text style={styles.attachmentButtonText}>Open Attachment</Text>
+                          <Text style={styles.attachmentButtonText}>{pt('Open Attachment')}</Text>
                         </TouchableOpacity>
                       ) : null}
 
@@ -674,9 +678,9 @@ export default function AnnouncementsScreen() {
               ) : (
                 <View style={styles.emptyContainer}>
                   <Bell size={36} color="#CBD5E1" />
-                  <Text style={styles.emptyTitle}>No Circulars Available</Text>
+                  <Text style={styles.emptyTitle}>{pt('No Circulars Available')}</Text>
                   <Text style={styles.emptyText}>
-                    There are no active announcements posted in SDMS at this time.
+                    {pt('There are no active announcements posted in SDMS at this time.')}
                   </Text>
                 </View>
               )}
@@ -692,11 +696,11 @@ export default function AnnouncementsScreen() {
                 {loadingMoreMap.announcements ? (
                   <View style={styles.loadMoreLoadingRow}>
                     <ActivityIndicator size="small" color="#1E3A8A" />
-                    <Text style={styles.loadMoreLoadingText}>Loading more circulars...</Text>
+                    <Text style={styles.loadMoreLoadingText}>{pt('Loading more circulars...')}</Text>
                   </View>
                 ) : (
                   <View style={styles.loadMoreRow}>
-                    <Text style={styles.loadMoreText}>Load More Circulars</Text>
+                    <Text style={styles.loadMoreText}>{pt('Load More Circulars')}</Text>
                     <ChevronRight size={16} color="#1E3A8A" />
                   </View>
                 )}
@@ -704,7 +708,7 @@ export default function AnnouncementsScreen() {
             ) : announcements.length > 0 ? (
               <View style={styles.endOfListRow}>
                 <CheckCircle2 size={14} color="#94A3B8" />
-                <Text style={styles.endOfListText}>You've reached the end of circulars</Text>
+                <Text style={styles.endOfListText}>{pt("You've reached the end of circulars")}</Text>
               </View>
             ) : null}
           </View>
@@ -758,7 +762,7 @@ export default function AnnouncementsScreen() {
                         />
                         <View style={styles.imageTapHint}>
                           <Maximize2 size={11} color="#FFFFFF" />
-                          <Text style={styles.imageTapHintText}>Tap for full view</Text>
+                          <Text style={styles.imageTapHintText}>{pt('Tap for full view')}</Text>
                         </View>
                       </View>
 
@@ -789,7 +793,7 @@ export default function AnnouncementsScreen() {
                             {event.description}
                           </Text>
                           <View style={styles.readMoreRow}>
-                            <Text style={styles.readMoreText}>Read more</Text>
+                            <Text style={styles.readMoreText}>{pt('Read more')}</Text>
                             <ChevronRight size={14} color="#1E3A8A" />
                           </View>
                         </View>
@@ -813,12 +817,12 @@ export default function AnnouncementsScreen() {
                         ) : isRegistered ? (
                           <>
                             <CheckCircle2 size={16} color="#FFFFFF" />
-                            <Text style={styles.eventActionBtnText}>Registered • Tap to Cancel</Text>
+                            <Text style={styles.eventActionBtnText}>{pt('Registered • Tap to Cancel')}</Text>
                           </>
                         ) : (
                           <>
                             <CalendarDays size={16} color="#FFFFFF" />
-                            <Text style={styles.eventActionBtnText}>Register for Event</Text>
+                            <Text style={styles.eventActionBtnText}>{pt('Register for Event')}</Text>
                           </>
                         )}
                       </TouchableOpacity>
@@ -828,9 +832,9 @@ export default function AnnouncementsScreen() {
               ) : (
                 <View style={styles.emptyContainer}>
                   <Calendar size={36} color="#CBD5E1" />
-                  <Text style={styles.emptyTitle}>No Upcoming Events</Text>
+                  <Text style={styles.emptyTitle}>{pt('No Upcoming Events')}</Text>
                   <Text style={styles.emptyText}>
-                    There are no scheduled campus events at this moment. Check back soon!
+                    {pt('There are no scheduled campus events at this moment. Check back soon!')}
                   </Text>
                 </View>
               )}
@@ -846,11 +850,11 @@ export default function AnnouncementsScreen() {
                 {loadingMoreMap.events ? (
                   <View style={styles.loadMoreLoadingRow}>
                     <ActivityIndicator size="small" color="#1E3A8A" />
-                    <Text style={styles.loadMoreLoadingText}>Loading more events...</Text>
+                    <Text style={styles.loadMoreLoadingText}>{pt('Loading more events...')}</Text>
                   </View>
                 ) : (
                   <View style={styles.loadMoreRow}>
-                    <Text style={styles.loadMoreText}>Load More Events</Text>
+                    <Text style={styles.loadMoreText}>{pt('Load More Events')}</Text>
                     <ChevronRight size={16} color="#1E3A8A" />
                   </View>
                 )}
@@ -858,7 +862,7 @@ export default function AnnouncementsScreen() {
             ) : events.length > 0 ? (
               <View style={styles.endOfListRow}>
                 <CheckCircle2 size={14} color="#94A3B8" />
-                <Text style={styles.endOfListText}>You've reached the end of events</Text>
+                <Text style={styles.endOfListText}>{pt("You've reached the end of events")}</Text>
               </View>
             ) : null}
           </View>
@@ -896,28 +900,28 @@ export default function AnnouncementsScreen() {
                       <View style={styles.pollHeaderRow}>
                         <View style={styles.pollTagBadge}>
                           <Vote size={12} color="#1E3A8A" />
-                          <Text style={styles.pollTagText}>CAMPUS POLL</Text>
+                          <Text style={styles.pollTagText}>{pt('CAMPUS POLL')}</Text>
                         </View>
 
                         {poll.has_voted ? (
                           <View style={styles.pollStatusBadgeVoted}>
                             <CheckCircle2 size={12} color="#059669" />
-                            <Text style={styles.pollStatusTextVoted}>VOTED</Text>
+                            <Text style={styles.pollStatusTextVoted}>{pt('VOTED')}</Text>
                           </View>
                         ) : isEnded ? (
                           <View style={styles.pollStatusBadgeEnded}>
                             <Clock size={12} color="#64748B" />
-                            <Text style={styles.pollStatusTextEnded}>CLOSED</Text>
+                            <Text style={styles.pollStatusTextEnded}>{pt('CLOSED')}</Text>
                           </View>
                         ) : isUrgent ? (
                           <View style={styles.pollStatusBadgeUrgent}>
                             <Clock size={12} color="#DC2626" />
-                            <Text style={styles.pollStatusTextUrgent}>ENDING SOON</Text>
+                            <Text style={styles.pollStatusTextUrgent}>{pt('ENDING SOON')}</Text>
                           </View>
                         ) : (
                           <View style={styles.pollStatusBadgeActive}>
                             <Clock size={12} color="#1E3A8A" />
-                            <Text style={styles.pollStatusTextActive}>ACTIVE</Text>
+                            <Text style={styles.pollStatusTextActive}>{pt('ACTIVE')}</Text>
                           </View>
                         )}
                       </View>
@@ -937,19 +941,19 @@ export default function AnnouncementsScreen() {
                           <View style={styles.dateRow}>
                             <Clock size={11} color={isUrgent ? '#DC2626' : '#94A3B8'} />
                             <Text style={[styles.pollDateText, isUrgent && { color: '#DC2626', fontWeight: '700' }]}>
-                              {isEnded ? 'Closed' : `Ends ${formattedEnd}`}
+                              {isEnded ? pt('Closed') : `${pt('Ends')} ${formattedEnd}`}
                             </Text>
                           </View>
                         ) : null}
                         <Text style={styles.pollVotesCountText}>
-                          {totalVotes} {totalVotes === 1 ? 'Vote' : 'Votes'}
+                          {totalVotes} {totalVotes === 1 ? pt('Vote') : pt('Votes')}
                         </Text>
                       </View>
 
                       {/* If NOT voted & NOT ended: Interactive Voting Options */}
                       {!poll.has_voted && !isEnded ? (
                         <View style={styles.pollOptionsContainer}>
-                          <Text style={styles.pollInstructionText}>Select an option to cast your vote:</Text>
+                          <Text style={styles.pollInstructionText}>{pt('Select an option to cast your vote:')}</Text>
                           {options.map((opt: string, optIdx: number) => {
                             const isSelected = selectedPollOptions[poll.id] === optIdx;
                             return (
@@ -994,12 +998,12 @@ export default function AnnouncementsScreen() {
                               ) : (
                                 <CheckCircle2 size={16} color="#FFFFFF" />
                               )}
-                              <Text style={styles.confirmVoteBtnText}>Confirm & Cast Vote</Text>
+                              <Text style={styles.confirmVoteBtnText}>{pt('Confirm & Cast Vote')}</Text>
                             </TouchableOpacity>
                           )}
 
                           <Text style={styles.pollConfidentialHint}>
-                            Your response is anonymous and strictly confidential.
+                            {pt('Your response is anonymous and strictly confidential.')}
                           </Text>
                         </View>
                       ) : (
@@ -1009,7 +1013,7 @@ export default function AnnouncementsScreen() {
                             <View style={styles.pollConfirmedBanner}>
                               <CheckCircle2 size={16} color="#059669" />
                               <Text style={styles.pollConfirmedText}>
-                                Your vote has been recorded! Live breakdown:
+                                {pt('Your vote has been recorded! Live breakdown:')}
                               </Text>
                             </View>
                           )}
@@ -1038,7 +1042,7 @@ export default function AnnouncementsScreen() {
                                       </Text>
                                       {isMyChoice && (
                                         <View style={styles.myChoicePill}>
-                                          <Text style={styles.myChoicePillText}>Your Choice ✓</Text>
+                                          <Text style={styles.myChoicePillText}>{pt('Your Choice ✓')}</Text>
                                         </View>
                                       )}
                                     </View>
@@ -1074,9 +1078,9 @@ export default function AnnouncementsScreen() {
               ) : (
                 <View style={styles.emptyContainer}>
                   <Vote size={36} color="#CBD5E1" />
-                  <Text style={styles.emptyTitle}>No Active Polls</Text>
+                  <Text style={styles.emptyTitle}>{pt('No Active Polls')}</Text>
                   <Text style={styles.emptyText}>
-                    There are no open campus polls or voting sessions right now. Check back later!
+                    {pt('There are no open campus polls or voting sessions right now. Check back later!')}
                   </Text>
                 </View>
               )}
@@ -1218,7 +1222,7 @@ export default function AnnouncementsScreen() {
                       activeOpacity={0.85}
                     >
                       <Maximize2 size={13} color="#FFFFFF" />
-                      <Text style={styles.zoomButtonText}>Full Screen</Text>
+                      <Text style={styles.zoomButtonText}>{pt('Full Screen')}</Text>
                     </TouchableOpacity>
                   </View>
                 );
@@ -1228,13 +1232,13 @@ export default function AnnouncementsScreen() {
               <View style={styles.modalBodyContainer}>
                 <Text style={styles.modalBodyHeading}>
                   {selectedDetail?.type === 'announcement'
-                    ? 'Official Circular Details'
-                    : 'Event Overview & Information'}
+                    ? pt('Official Circular Details')
+                    : pt('Event Overview & Information')}
                 </Text>
                 <Text style={styles.modalBodyText}>
                   {selectedDetail?.type === 'announcement'
-                    ? selectedDetail?.data.content || 'No additional content provided.'
-                    : selectedDetail?.data.description || 'No additional description provided.'}
+                    ? selectedDetail?.data.content || pt('No additional content provided.')
+                    : selectedDetail?.data.description || pt('No additional description provided.')}
                 </Text>
               </View>
 
@@ -1255,7 +1259,7 @@ export default function AnnouncementsScreen() {
                   activeOpacity={0.8}
                 >
                   <ExternalLink size={15} color="#FFFFFF" />
-                  <Text style={styles.attachmentButtonText}>Open Official Attachment</Text>
+                  <Text style={styles.attachmentButtonText}>{pt('Open Official Attachment')}</Text>
                 </TouchableOpacity>
               ) : null}
 
@@ -1291,12 +1295,12 @@ export default function AnnouncementsScreen() {
                   ) : (selectedDetail.data.is_registered || selectedDetail.data.registered) ? (
                     <>
                       <CheckCircle2 size={16} color="#FFFFFF" />
-                      <Text style={styles.eventActionBtnText}>Registered • Tap to Cancel</Text>
+                      <Text style={styles.eventActionBtnText}>{pt('Registered • Tap to Cancel')}</Text>
                     </>
                   ) : (
                     <>
                       <CalendarDays size={16} color="#FFFFFF" />
-                      <Text style={styles.eventActionBtnText}>Register for Event</Text>
+                      <Text style={styles.eventActionBtnText}>{pt('Register for Event')}</Text>
                     </>
                   )}
                 </TouchableOpacity>

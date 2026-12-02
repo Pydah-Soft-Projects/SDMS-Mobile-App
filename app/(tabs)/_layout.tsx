@@ -21,6 +21,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../src/context/AuthContext';
 import notificationService from '../../src/services/notificationService';
+import { useParentTranslation } from '../../src/utils/parentTranslations';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 
 const THEME_COLOR = '#1E3A8A';
@@ -175,6 +176,7 @@ function SlidingTabBar({
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
   const { userType } = useAuth();
+  const { pt } = useParentTranslation();
   const isStaff = userType === 'staff' || userType === 'admin';
   const isStudent = userType === 'student';
   const [unreadCount, setUnreadCount] = useState(0);
@@ -202,31 +204,31 @@ export default function TabLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: isStaff ? 'Console' : 'Home',
+          title: isStaff ? 'Console' : pt('Home'),
         }}
       />
       <Tabs.Screen
         name="attendance"
         options={{
-          title: 'Attendance',
+          title: pt('Attendance'),
         }}
       />
       <Tabs.Screen
         name="fees"
         options={{
-          title: isStaff ? 'Accounts' : 'Fees',
+          title: isStaff ? 'Accounts' : pt('Fees'),
         }}
       />
       <Tabs.Screen
         name="announcements"
         options={{
-          title: isStudent ? 'Events' : 'Notifications',
+          title: isStudent ? 'Events' : pt('Notifications'),
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
-          title: isStaff ? 'Staff Profile' : 'Profile',
+          title: isStaff ? 'Staff Profile' : pt('Profile'),
         }}
       />
     </Tabs>

@@ -32,6 +32,7 @@ import feeService from '../services/feeService';
 import { FeesSkeleton } from './SkeletonLoader';
 import logger from '../utils/logger';
 import SweetAlert from './SweetAlert';
+import { useParentTranslation } from '../utils/parentTranslations';
 
 interface StudentFeesViewProps {
   admissionNo?: string;
@@ -185,6 +186,7 @@ export default function StudentFeesView({
   nested = false,
 }: StudentFeesViewProps) {
   const router = useRouter();
+  const { isParentTelugu, pt } = useParentTranslation();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [feeData, setFeeData] = useState<any>(null);
@@ -509,16 +511,18 @@ export default function StudentFeesView({
   const handleConfirmPayment = async () => {
     const num = Number(payAmountInput);
     if (!num || isNaN(num) || num <= 0) {
-      SweetAlert.warning('Invalid Amount', 'Please enter a valid payment amount.');
+      SweetAlert.warning(pt('Invalid Amount'), pt('Please enter a valid payment amount.'));
       return;
     }
 
     if (paymentTarget?.balance && num > paymentTarget.balance) {
       SweetAlert.warning(
-        'Amount Exceeded',
-        `Payment amount cannot exceed the balance due of ₹${formatNumber(
-          paymentTarget.balance
-        )}.`
+        pt('Amount Exceeded'),
+        isParentTelugu
+          ? `చెల్లించాల్సిన బకాయి ₹${formatNumber(paymentTarget.balance)} కంటే ఎక్కువ మొత్తం చెల్లించడం కుదరదు.`
+          : `Payment amount cannot exceed the balance due of ₹${formatNumber(
+              paymentTarget.balance
+            )}.`
       );
       return;
     }
@@ -565,18 +569,18 @@ export default function StudentFeesView({
         });
       } else {
         SweetAlert.error(
-          'Payment Initialization Failed',
-          order?.error || order?.message || 'Failed to initialize payment gateway order.'
+          pt('Payment Initialization Failed'),
+          order?.error || order?.message || pt('Failed to initialize payment gateway order.')
         );
       }
     } catch (err: any) {
       logger.error('PAYMENT_CHECKOUT', 'Payment initiation error', err?.message);
       SweetAlert.error(
-        'Payment Gateway Notice',
+        pt('Payment Gateway Notice'),
         err.response?.data?.error ||
           err.response?.data?.message ||
           err.message ||
-          'Failed to initialize checkout gateway.'
+          pt('Failed to initialize checkout gateway.')
       );
     } finally {
       setIsProcessingPayment(false);
@@ -628,11 +632,11 @@ export default function StudentFeesView({
     return (
       <View style={styles.errorBox}>
         <AlertCircle size={28} color="#DC2626" />
-        <Text style={styles.errorTitle}>Fee Data Notice</Text>
+        <Text style={styles.errorTitle}>{pt('Fee Data Notice')}</Text>
         <Text style={styles.errorSub}>{error}</Text>
         <TouchableOpacity style={styles.retryBtn} onPress={fetchFeeDetails}>
           <RotateCw size={14} color="#FFFFFF" style={{ marginRight: 6 }} />
-          <Text style={styles.retryBtnText}>Retry Fetch</Text>
+          <Text style={styles.retryBtnText}>{pt('Retry Fetch')}</Text>
         </TouchableOpacity>
       </View>
     );
@@ -644,7 +648,7 @@ export default function StudentFeesView({
       <View style={styles.topSummaryCard}>
         <View style={styles.topSummaryRow}>
           <View>
-            <Text style={styles.topSummaryLabel}>Current Outstanding Dues</Text>
+            <Text style={styles.topSummaryLabel}>{pt('Current Outstanding Dues')}</Text>
             <Text
               style={[
                 styles.topSummaryAmount,
@@ -669,21 +673,21 @@ export default function StudentFeesView({
                 { color: overallStats.balance > 0 ? '#DC2626' : '#15803D' },
               ]}
             >
-              {overallStats.balance > 0 ? 'PAYMENT DUE' : 'ALL CLEARED'}
+              {overallStats.balance > 0 ? pt('PAYMENT DUE') : pt('ALL CLEARED')}
             </Text>
           </View>
         </View>
 
         <View style={styles.summarySplit}>
           <View style={styles.summarySplitCol}>
-            <Text style={styles.summarySplitLabel}>Total Fee Demand</Text>
+            <Text style={styles.summarySplitLabel}>{pt('Total Fee Demand')}</Text>
             <Text style={styles.summarySplitVal}>
               ₹{formatNumber(overallStats.total)}
             </Text>
           </View>
           <View style={styles.summarySplitDivider} />
           <View style={styles.summarySplitCol}>
-            <Text style={styles.summarySplitLabel}>Total Fee Paid</Text>
+            <Text style={styles.summarySplitLabel}>{pt('Total Fee Paid')}</Text>
             <Text style={[styles.summarySplitVal, { color: '#059669' }]}>
               ₹{formatNumber(overallStats.paid)}
             </Text>
@@ -702,7 +706,7 @@ export default function StudentFeesView({
       <View style={styles.sectionHeaderRow}>
         <View style={styles.sectionTitleWithIcon}>
           <FileText size={17} color="#1E3A8A" />
-          <Text style={styles.sectionTitle}>Fee Dues Breakdown</Text>
+          <Text style={styles.sectionTitle}>{pt('Fee Dues Breakdown')}</Text>
         </View>
 
         {/* Status Filter Segmented Control */}
@@ -722,7 +726,7 @@ export default function StudentFeesView({
                   feeStatusFilter === filter && styles.filterPillTextActive,
                 ]}
               >
-                {filter === 'Active Fees' ? 'Active' : filter === 'All Fees' ? 'All' : 'Cancelled'}
+                {filter === 'Active Fees' ? pt('Active') : filter === 'All Fees' ? pt('All') : pt('Cancelled')}
               </Text>
             </TouchableOpacity>
           ))}
@@ -767,16 +771,16 @@ export default function StudentFeesView({
 
                     {isPaid ? (
                       <View style={styles.paidTag}>
-                        <Text style={styles.paidTagText}>PAID</Text>
+                        <Text style={styles.paidTagText}>{pt('PAID')}</Text>
                       </View>
                     ) : (
                       <View style={styles.dueTag}>
-                        <Text style={styles.dueTagText}>DUE</Text>
+                        <Text style={styles.dueTagText}>{pt('DUE')}</Text>
                       </View>
                     )}
 
                     <Text style={styles.accordionSummaryText}>
-                      Total: ₹{formatNumber(yrStats.total)} • Paid: ₹{formatNumber(yrStats.paid)}
+                      {pt('Total')}: ₹{formatNumber(yrStats.total)} • {pt('Paid')}: ₹{formatNumber(yrStats.paid)}
                     </Text>
                   </View>
 
@@ -809,17 +813,17 @@ export default function StudentFeesView({
                             <View>
                               {row.status === 'Paid' && (
                                 <View style={styles.statusPaidBadge}>
-                                  <Text style={styles.statusPaidText}>Paid</Text>
+                                  <Text style={styles.statusPaidText}>{pt('Paid')}</Text>
                                 </View>
                               )}
                               {row.status === 'Unpaid' && (
                                 <View style={styles.statusUnpaidBadge}>
-                                  <Text style={styles.statusUnpaidText}>Unpaid</Text>
+                                  <Text style={styles.statusUnpaidText}>{pt('Unpaid')}</Text>
                                 </View>
                               )}
                               {row.status === 'Partial' && (
                                 <View style={styles.statusPartialBadge}>
-                                  <Text style={styles.statusPartialText}>Partial</Text>
+                                  <Text style={styles.statusPartialText}>{pt('Partial')}</Text>
                                 </View>
                               )}
                             </View>
@@ -828,25 +832,25 @@ export default function StudentFeesView({
                           {/* 6-Grid Breakdown Box */}
                           <View style={styles.metricGrid}>
                             <View style={styles.gridCell}>
-                              <Text style={styles.gridCellLabel}>Total Fee</Text>
+                              <Text style={styles.gridCellLabel}>{pt('Total Fee')}</Text>
                               <Text style={styles.gridCellVal}>
                                 ₹{formatNumber(row.totalFee)}
                               </Text>
                             </View>
                             <View style={styles.gridCell}>
-                              <Text style={styles.gridCellLabel}>Paid</Text>
+                              <Text style={styles.gridCellLabel}>{pt('Paid')}</Text>
                               <Text style={[styles.gridCellVal, { color: '#059669' }]}>
                                 ₹{formatNumber(row.paid)}
                               </Text>
                             </View>
                             <View style={styles.gridCell}>
-                              <Text style={styles.gridCellLabel}>Concession</Text>
+                              <Text style={styles.gridCellLabel}>{pt('Concession')}</Text>
                               <Text style={[styles.gridCellVal, { color: '#7C3AED' }]}>
                                 ₹{formatNumber(row.concession)}
                               </Text>
                             </View>
                             <View style={[styles.gridCell, styles.gridCellSecondRow]}>
-                              <Text style={styles.gridCellLabel}>T1 Due</Text>
+                              <Text style={styles.gridCellLabel}>{pt('T1 Due')}</Text>
                               <Text
                                 style={[
                                   styles.gridCellVal,
@@ -859,7 +863,7 @@ export default function StudentFeesView({
                               </Text>
                             </View>
                             <View style={[styles.gridCell, styles.gridCellSecondRow]}>
-                              <Text style={styles.gridCellLabel}>T2 Due</Text>
+                              <Text style={styles.gridCellLabel}>{pt('T2 Due')}</Text>
                               <Text
                                 style={[
                                   styles.gridCellVal,
@@ -872,7 +876,7 @@ export default function StudentFeesView({
                               </Text>
                             </View>
                             <View style={[styles.gridCell, styles.gridCellSecondRow]}>
-                              <Text style={styles.gridCellLabel}>Balance</Text>
+                              <Text style={styles.gridCellLabel}>{pt('Balance')}</Text>
                               <Text
                                 style={[
                                   styles.gridCellVal,
@@ -893,13 +897,13 @@ export default function StudentFeesView({
                             >
                               <CreditCard size={14} color="#FFFFFF" />
                               <Text style={styles.payNowBtnText}>
-                                Pay Now (₹{formatNumber(row.balance)})
+                                {pt('Pay Now')} (₹{formatNumber(row.balance)})
                               </Text>
                             </TouchableOpacity>
                           ) : (
                             <View style={styles.clearedRow}>
                               <CheckCircle2 size={13} color="#059669" />
-                              <Text style={styles.clearedText}>Cleared in Full</Text>
+                              <Text style={styles.clearedText}>{pt('Cleared in Full')}</Text>
                             </View>
                           )}
                         </View>
@@ -907,7 +911,9 @@ export default function StudentFeesView({
                     ) : (
                       <View style={styles.emptyAccordion}>
                         <Text style={styles.emptyAccordionText}>
-                          No fee records found for Year {yr}.
+                          {isParentTelugu
+                            ? `${yr}వ సంవత్సరానికి ఫీజు వివరాలు లేవు.`
+                            : `No fee records found for Year ${yr}.`}
                         </Text>
                       </View>
                     )}
@@ -917,13 +923,13 @@ export default function StudentFeesView({
                       <View style={styles.yearTotalsBar}>
                         <View style={styles.yearTotalsInfo}>
                           <Text style={styles.yearTotalsTitle}>
-                            TOTAL (Y{yr})
+                            {isParentTelugu ? `మొత్తం (Y${yr})` : `TOTAL (Y${yr})`}
                           </Text>
                           <Text style={styles.yearTotalsSub}>
-                            Fee: ₹{formatNumber(yrTotals.totalFee)} • Paid: ₹{formatNumber(yrTotals.paid)}
+                            {pt('Fee')}: ₹{formatNumber(yrTotals.totalFee)} • {pt('Paid')}: ₹{formatNumber(yrTotals.paid)}
                           </Text>
                           <Text style={styles.yearTotalsBal}>
-                            Due: ₹{formatNumber(yrTotals.balance)}
+                            {pt('Due')}: ₹{formatNumber(yrTotals.balance)}
                           </Text>
                         </View>
 
@@ -936,7 +942,7 @@ export default function StudentFeesView({
                             activeOpacity={0.85}
                           >
                             <CreditCard size={13} color="#FFFFFF" />
-                            <Text style={styles.payAllDueBtnText}>Pay All Due</Text>
+                            <Text style={styles.payAllDueBtnText}>{pt('Pay All Due')}</Text>
                           </TouchableOpacity>
                         )}
                       </View>
@@ -952,12 +958,12 @@ export default function StudentFeesView({
       <View style={[styles.sectionHeaderRow, { marginTop: 24 }]}>
         <View style={styles.sectionTitleWithIcon}>
           <Clock size={17} color="#059669" />
-          <Text style={styles.sectionTitle}>Transaction History</Text>
+          <Text style={styles.sectionTitle}>{pt('Transaction History')}</Text>
         </View>
 
         <View style={styles.txYearBadge}>
           <Text style={styles.txYearBadgeText}>
-            {selectedYear === 'All' ? 'All Years' : `Year ${selectedYear}`}
+            {selectedYear === 'All' ? pt('All Years') : pt(`Year ${selectedYear}`)}
           </Text>
         </View>
       </View>
@@ -983,7 +989,7 @@ export default function StudentFeesView({
                 selectedYear === 'All' && styles.txTabTextActive,
               ]}
             >
-              All Years
+              {pt('All Years')}
             </Text>
           </TouchableOpacity>
           {[...availableYears]
@@ -1003,7 +1009,7 @@ export default function StudentFeesView({
                     selectedYear === yr && styles.txTabTextActive,
                   ]}
                 >
-                  Year {yr}
+                  {pt(`Year ${yr}`)}
                 </Text>
               </TouchableOpacity>
             ))}
@@ -1031,7 +1037,7 @@ export default function StudentFeesView({
                     txModeFilter === mode && styles.modeFilterPillTextActive,
                   ]}
                 >
-                  {mode === 'All' ? 'All Modes' : mode}
+                  {mode === 'All' ? pt('All Modes') : mode}
                 </Text>
               </TouchableOpacity>
             )
@@ -1134,7 +1140,7 @@ export default function StudentFeesView({
           ) : (
             <View style={styles.emptyTxBox}>
               <Text style={styles.emptyTxText}>
-                No transaction records found for the selected filter.
+                {pt('No transaction records found for the selected filter.')}
               </Text>
             </View>
           )}
@@ -1178,9 +1184,9 @@ export default function StudentFeesView({
                   <CreditCard size={18} color="#FFFFFF" />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.modalTitle}>Pay Fees Online</Text>
+                  <Text style={styles.modalTitle}>{pt('Pay Fees Online')}</Text>
                   <Text style={styles.modalSub}>
-                    Pydah Payment Gateway • Hosted Checkout
+                    {pt('Pydah Payment Gateway • Hosted Checkout')}
                   </Text>
                 </View>
                 <TouchableOpacity
@@ -1198,33 +1204,33 @@ export default function StudentFeesView({
                 <View style={styles.targetSummaryBox}>
                   <View style={styles.targetSummaryTop}>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.targetSummaryLabel}>Fee Description</Text>
+                      <Text style={styles.targetSummaryLabel}>{pt('Fee Description')}</Text>
                       <Text style={styles.targetSummaryTitle}>
                         {paymentTarget.title}
                       </Text>
                     </View>
                     <View style={styles.targetYearBadge}>
                       <Text style={styles.targetYearBadgeText}>
-                        Year {paymentTarget.studentYear}
+                        {pt(`Year ${paymentTarget.studentYear}`)}
                       </Text>
                     </View>
                   </View>
 
                   <View style={styles.targetSummarySplit}>
                     <View style={styles.targetSplitCol}>
-                      <Text style={styles.targetSplitLabel}>Total</Text>
+                      <Text style={styles.targetSplitLabel}>{pt('Total')}</Text>
                       <Text style={styles.targetSplitVal}>
                         ₹{formatNumber(paymentTarget.totalFee)}
                       </Text>
                     </View>
                     <View style={styles.targetSplitCol}>
-                      <Text style={styles.targetSplitLabel}>Paid</Text>
+                      <Text style={styles.targetSplitLabel}>{pt('Paid')}</Text>
                       <Text style={[styles.targetSplitVal, { color: '#059669' }]}>
                         ₹{formatNumber(paymentTarget.paid)}
                       </Text>
                     </View>
                     <View style={styles.targetSplitCol}>
-                      <Text style={styles.targetSplitLabel}>Balance Due</Text>
+                      <Text style={styles.targetSplitLabel}>{pt('Balance Due')}</Text>
                       <Text
                         style={[
                           styles.targetSplitVal,
@@ -1239,7 +1245,7 @@ export default function StudentFeesView({
 
                 {/* Amount Input */}
                 <View style={styles.inputGroup}>
-                  <Text style={styles.inputLabel}>Amount to Pay (INR ₹)</Text>
+                  <Text style={styles.inputLabel}>{pt('Amount to Pay (INR ₹)')}</Text>
                   <View style={styles.inputWrapper}>
                     <Text style={styles.rupeePrefix}>₹</Text>
                     <TextInput
@@ -1247,7 +1253,7 @@ export default function StudentFeesView({
                       keyboardType="numeric"
                       value={payAmountInput}
                       onChangeText={setPayAmountInput}
-                      placeholder="Enter amount"
+                      placeholder={pt('Enter amount')}
                       placeholderTextColor="#94A3B8"
                       editable={!isProcessingPayment}
                     />
@@ -1262,7 +1268,7 @@ export default function StudentFeesView({
                       }
                     >
                       <Text style={styles.quickPillText}>
-                        Full (₹{formatNumber(paymentTarget.balance)})
+                        {pt('Full')} (₹{formatNumber(paymentTarget.balance)})
                       </Text>
                     </TouchableOpacity>
 
@@ -1275,7 +1281,7 @@ export default function StudentFeesView({
                           }
                         >
                           <Text style={styles.quickPillSecondaryText}>
-                            Term 1 (₹{formatNumber(paymentTarget.t1DueNum)})
+                            {pt('Term 1')} (₹{formatNumber(paymentTarget.t1DueNum)})
                           </Text>
                         </TouchableOpacity>
                       )}
@@ -1289,7 +1295,7 @@ export default function StudentFeesView({
                           }
                         >
                           <Text style={styles.quickPillSecondaryText}>
-                            Term 2 (₹{formatNumber(paymentTarget.t2DueNum)})
+                            {pt('Term 2')} (₹{formatNumber(paymentTarget.t2DueNum)})
                           </Text>
                         </TouchableOpacity>
                       )}
@@ -1304,7 +1310,7 @@ export default function StudentFeesView({
                   onPress={() => setPaymentModalOpen(false)}
                   disabled={isProcessingPayment}
                 >
-                  <Text style={styles.cancelModalBtnText}>Cancel</Text>
+                  <Text style={styles.cancelModalBtnText}>{pt('Cancel')}</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -1328,7 +1334,7 @@ export default function StudentFeesView({
                     <>
                       <CreditCard size={15} color="#FFFFFF" />
                       <Text style={styles.confirmPayBtnText}>
-                        Checkout (₹{formatNumber(payAmountInput || 0)})
+                        {pt('Checkout')} (₹{formatNumber(payAmountInput || 0)})
                       </Text>
                     </>
                   )}

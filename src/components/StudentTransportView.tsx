@@ -41,6 +41,7 @@ import {
 import api from '../config/api';
 import SweetAlert from './SweetAlert';
 import { ModuleContentSkeleton } from './SkeletonLoader';
+import { useParentTranslation } from '../utils/parentTranslations';
 
 const RNWebView = WebView as any;
 
@@ -113,6 +114,7 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
   student,
   onRefresh: parentRefresh,
 }) => {
+  const { pt } = useParentTranslation();
   const admissionNo = student?.admission_number || student?.pin_no || '';
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const isCompactScreen = screenWidth < 380;
@@ -614,18 +616,18 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
   // Open Phone call
   const handleCallDriver = (phone?: string) => {
     if (!phone) {
-      SweetAlert.warning('Phone Unavailable', 'Driver contact number is not registered.');
+      SweetAlert.warning(pt('Phone Unavailable'), pt('Driver contact number is not registered.'));
       return;
     }
     Linking.openURL(`tel:${phone}`).catch(() => {
-      SweetAlert.warning('Unable to Call', 'Your device does not support telephone dialing.');
+      SweetAlert.warning(pt('Unable to Call'), pt('Your device does not support telephone dialing.'));
     });
   };
 
   // Open Google Maps navigation to a stop
   const handleOpenNavigation = (lat?: number, lng?: number, label?: string) => {
     if (!lat || !lng) {
-      SweetAlert.warning('Coordinates Unavailable', 'GPS coordinates for this stop are not specified.');
+      SweetAlert.warning(pt('Coordinates Unavailable'), pt('GPS coordinates for this stop are not specified.'));
       return;
     }
     const url = Platform.select({
@@ -663,20 +665,19 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
           <View style={styles.emptyIconCircle}>
             <Bus size={36} color="#059669" />
           </View>
-          <Text style={styles.emptyTitle}>No Active Transport Pass</Text>
+          <Text style={styles.emptyTitle}>{pt('No Active Transport Pass')}</Text>
           <Text style={styles.emptySub}>
-            No active transport pass or bus allocation found for admission #{admissionNo || '—'}.
+            {pt('No active transport pass or bus allocation found for admission #')}{admissionNo || '—'}.
           </Text>
 
           {/* Need Transport Card */}
           <View style={styles.noticeCard}>
             <View style={styles.noticeHeader}>
               <AlertCircle size={18} color="#D97706" />
-              <Text style={styles.noticeTitle}>Need Transport Facility?</Text>
+              <Text style={styles.noticeTitle}>{pt('Need Transport Facility?')}</Text>
             </View>
             <Text style={styles.noticeBody}>
-              If you recently enrolled for college bus transport or submitted an application, please
-              contact the campus Transport Office to have your pass verified and activated.
+              {pt('If you recently enrolled for college bus transport or submitted an application, please contact the campus Transport Office to have your pass verified and activated.')}
             </Text>
           </View>
 
@@ -685,16 +686,16 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
             <View style={styles.supportRow}>
               <Building2 size={18} color="#2563EB" />
               <View style={styles.supportCol}>
-                <Text style={styles.supportLabel}>Transport Cell Location</Text>
-                <Text style={styles.supportVal}>Room 104, Ground Floor, Admin Block</Text>
+                <Text style={styles.supportLabel}>{pt('Transport Cell Location')}</Text>
+                <Text style={styles.supportVal}>{pt('Room 104, Ground Floor, Admin Block')}</Text>
               </View>
             </View>
             <View style={styles.supportDivider} />
             <View style={styles.supportRow}>
               <Clock size={18} color="#2563EB" />
               <View style={styles.supportCol}>
-                <Text style={styles.supportLabel}>Helpdesk Timings</Text>
-                <Text style={styles.supportVal}>09:00 AM – 05:00 PM (Monday – Saturday)</Text>
+                <Text style={styles.supportLabel}>{pt('Helpdesk Timings')}</Text>
+                <Text style={styles.supportVal}>{pt('09:00 AM – 05:00 PM (Monday – Saturday)')}</Text>
               </View>
             </View>
           </View>
@@ -702,19 +703,19 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
           {/* Requests History if available */}
           {requestsList.length > 0 && (
             <View style={styles.requestsCard}>
-              <Text style={styles.requestsTitle}>Your Transport Applications</Text>
+              <Text style={styles.requestsTitle}>{pt('Your Transport Applications')}</Text>
               {requestsList.map((req: any, idx: number) => (
                 <View key={req.requestId || req.mongoId || idx} style={styles.requestItem}>
                   <View style={styles.requestItemLeft}>
                     <Text style={styles.requestRouteName}>
-                      {req.routeName || `Route #${req.routeId || idx + 1}`}
+                      {req.routeName || `${pt('Route')} #${req.routeId || idx + 1}`}
                     </Text>
                     <Text style={styles.requestStage}>
-                      Stop: {req.stopName || 'Designated Stop'}
+                      {pt('Stop')}: {req.stopName || pt('Designated Stop')}
                     </Text>
                     {req.createdAt && (
                       <Text style={styles.requestDate}>
-                        Applied: {new Date(req.createdAt).toLocaleDateString()}
+                        {pt('Applied')}: {new Date(req.createdAt).toLocaleDateString()}
                       </Text>
                     )}
                   </View>
@@ -738,7 +739,7 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
                           : styles.statusTextPending,
                       ]}
                     >
-                      {req.status ? req.status.toUpperCase() : 'PENDING'}
+                      {req.status ? pt(req.status.toUpperCase()) : pt('PENDING')}
                     </Text>
                   </View>
                 </View>
@@ -749,7 +750,7 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
           {/* Refresh Action */}
           <TouchableOpacity style={styles.reloadBtn} onPress={fetchTransportDetails}>
             <RotateCw size={15} color="#059669" />
-            <Text style={styles.reloadBtnText}>Check Pass Status</Text>
+            <Text style={styles.reloadBtnText}>{pt('Check Pass Status')}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -760,7 +761,7 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
   // VIEW: ACTIVE PASS DASHBOARD (WITH LIVE TRACKING MAP)
   // ═════════════════════════════════════════════════════════════════════════
   const driverName =
-    activePass.busDetails?.driverName || activePass.driverName || 'Designated Driver';
+    activePass.busDetails?.driverName || activePass.driverName || pt('Designated Driver');
   const driverPhone =
     activePass.busDetails?.driverPhone || activePass.driverPhone || '';
   const attendantName = activePass.busDetails?.attendantName;
@@ -768,7 +769,7 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
     activePass.busId ||
     liveBusData?.busNumber ||
     activePass.busDetails?.busNumber ||
-    'Assigned Bus';
+    pt('Assigned Bus');
 
   const routeDisplayName =
     activePass.routeName ||
@@ -815,11 +816,11 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
               </View>
             ) : null}
             <Text style={styles.passTitle} numberOfLines={1}>
-              Transport Pass
+              {pt('Transport Pass')}
             </Text>
             <View style={styles.activePill}>
               <View style={styles.activePillDot} />
-              <Text style={styles.activePillText}>ACTIVE</Text>
+              <Text style={styles.activePillText}>{pt('ACTIVE')}</Text>
             </View>
           </View>
 
@@ -830,7 +831,11 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
           >
             <Radio size={11} color="#059669" />
             <Text style={styles.gpsPingTime} numberOfLines={1}>
-              {lastPingTime}
+              {lastPingTime === 'Just now'
+                ? pt('Just now')
+                : lastPingTime.endsWith('s ago')
+                ? `${lastPingTime.replace('s ago', '')}${pt('s ago')}`
+                : lastPingTime}
             </Text>
             {isRefreshingGps && <ActivityIndicator size="small" color="#059669" style={{ marginLeft: 2 }} />}
           </TouchableOpacity>
@@ -840,7 +845,7 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
         <View style={styles.passDetailsTopRow}>
           <View style={styles.passDetailTopItem}>
             <Text style={styles.passDetailTopLabel} numberOfLines={1}>
-              PASS NO.
+              {pt('PASS NO.')}
             </Text>
             <Text style={styles.passDetailTopVal} numberOfLines={1} adjustsFontSizeToFit>
               {activePass.applicationNumber || activePass.requestId || `#${activePass.passNumber || 'PASS-01'}`}
@@ -849,7 +854,7 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
           <View style={styles.passDetailTopDivider} />
           <View style={styles.passDetailTopItem}>
             <Text style={styles.passDetailTopLabel} numberOfLines={1} adjustsFontSizeToFit>
-              ACADEMIC YEAR
+              {pt('ACADEMIC YEAR')}
             </Text>
             <Text style={styles.passDetailTopVal} numberOfLines={1} adjustsFontSizeToFit>
               {activePass.academicYear || '2024-2025'}
@@ -858,10 +863,10 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
           <View style={styles.passDetailTopDivider} />
           <View style={styles.passDetailTopItem}>
             <Text style={styles.passDetailTopLabel} numberOfLines={1}>
-              ANNUAL FARE
+              {pt('ANNUAL FARE')}
             </Text>
             <Text style={styles.passDetailTopVal} numberOfLines={1} adjustsFontSizeToFit>
-              {activePass.fare ? `₹${Number(activePass.fare).toLocaleString()}` : 'Allocated'}
+              {activePass.fare ? `₹${Number(activePass.fare).toLocaleString()}` : pt('Allocated')}
             </Text>
           </View>
         </View>
@@ -886,7 +891,7 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
           >
             <Navigation size={11} color="#0047BA" />
             <Text style={styles.schedulePillText} numberOfLines={1}>
-              {allRouteStages.length > 0 ? `${allRouteStages.length} Stops` : 'Route'}
+              {allRouteStages.length > 0 ? `${allRouteStages.length} ${pt('Stops')}` : pt('Route')}
             </Text>
           </TouchableOpacity>
         </View>
@@ -899,14 +904,14 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
             <View style={[styles.statIconCircle, { backgroundColor: '#ECFDF5' }]}>
               <MapPin size={14} color="#059669" />
             </View>
-            <Text style={styles.statCardLabel}>BOARDING STOP</Text>
+            <Text style={styles.statCardLabel}>{pt('BOARDING STOP')}</Text>
           </View>
           <Text style={styles.statCardTitle} numberOfLines={1}>
             {stopDisplayName}
           </Text>
           <Text style={styles.statCardSub} numberOfLines={1}>
-            {studentStageIndex ? `Stage #${studentStageIndex}` : 'Your Stop'}
-            {distanceBusToStop ? ` • ~${distanceBusToStop} km away` : ''}
+            {studentStageIndex ? `${pt('Stage')} #${studentStageIndex}` : pt('Your Stop')}
+            {distanceBusToStop ? ` • ~${distanceBusToStop} ${pt('km away')}` : ''}
           </Text>
         </View>
 
@@ -915,7 +920,7 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
             <View style={[styles.statIconCircle, { backgroundColor: '#EFF6FF' }]}>
               <Bus size={14} color="#0047BA" />
             </View>
-            <Text style={styles.statCardLabel}>ASSIGNED BUS</Text>
+            <Text style={styles.statCardLabel}>{pt('ASSIGNED BUS')}</Text>
           </View>
           <Text style={styles.statCardTitle} numberOfLines={1}>
             {busPlateNumber}
@@ -934,7 +939,7 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
                 ]}
                 numberOfLines={1}
               >
-                {isMoving ? `Moving (${liveSpeed} km/h)` : 'Parked'}
+                {isMoving ? `${pt('Moving')} (${liveSpeed} km/h)` : pt('Parked')}
               </Text>
             </View>
           </View>
@@ -958,7 +963,7 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
             <Text style={[styles.speedVal, isMoving && styles.speedValMoving]}>
               {isMoving ? liveSpeed : '0'}
             </Text>
-            <Text style={styles.speedUnit}>KM/H</Text>
+            <Text style={styles.speedUnit}>{pt('KM/H')}</Text>
           </View>
 
           <View style={styles.movementCol}>
@@ -975,7 +980,7 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
                   isMoving ? styles.motionTextMoving : styles.motionTextStationary,
                 ]}
               >
-                {isMoving ? 'IN MOTION' : 'STATIONARY'}
+                {isMoving ? pt('IN MOTION') : pt('STATIONARY')}
               </Text>
               {busHeading > 0 && (
                 <Text style={styles.headingBadge}>
@@ -985,8 +990,8 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
             </View>
             <Text style={styles.movementSub} numberOfLines={1}>
               {isMoving
-                ? `Heading to ${stopDisplayName}`
-                : `Parked • Engine ${ignitionActive ? 'ON' : 'OFF'}`}
+                ? `${pt('Heading to')} ${stopDisplayName}`
+                : `${pt('Parked')} • ${pt('Engine')} ${ignitionActive ? pt('ON') : pt('OFF')}`}
             </Text>
           </View>
         </View>
@@ -995,19 +1000,19 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
           {etaToStop ? (
             <>
               <Text style={[styles.etaClock, isMoving ? styles.etaClockMoving : styles.etaClockIdle]}>
-                {isMoving ? `ETA ~${etaToStop.etaClock}` : 'ETA —'}
+                {isMoving ? `${pt('ETA')} ~${etaToStop.etaClock}` : `${pt('ETA')} —`}
               </Text>
               <Text style={styles.etaDuration} numberOfLines={1}>
                 {isMoving
                   ? `${etaToStop.formattedTime} (${distanceBusToStop || '—'} km)`
-                  : 'Bus Stopped'}
+                  : pt('Bus Stopped')}
               </Text>
             </>
           ) : (
             <>
-              <Text style={styles.etaClockIdle}>Tracking</Text>
+              <Text style={styles.etaClockIdle}>{pt('Tracking')}</Text>
               <Text style={styles.etaDuration} numberOfLines={1}>
-                {distanceBusToStop ? `~${distanceBusToStop} km away` : 'Live Telemetry'}
+                {distanceBusToStop ? `~${distanceBusToStop} ${pt('km away')}` : pt('Live Telemetry')}
               </Text>
             </>
           )}
@@ -1019,10 +1024,10 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
         {/* Map Header & Quick Focus Controls */}
         <View style={styles.mapHeaderRow}>
           <View style={styles.mapTitleGroup}>
-            <Text style={styles.mapSectionTitle}>Live Route Tracking</Text>
+            <Text style={styles.mapSectionTitle}>{pt('Live Route Tracking')}</Text>
             <View style={styles.mapLiveBadge}>
               <View style={styles.mapLiveDot} />
-              <Text style={styles.mapLiveText}>RADAR ACTIVE</Text>
+              <Text style={styles.mapLiveText}>{pt('RADAR ACTIVE')}</Text>
             </View>
           </View>
 
@@ -1035,7 +1040,7 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
             >
               <Bus size={11} color={mapFocusMode === 'bus' ? '#FFFFFF' : '#2563EB'} />
               <Text style={[styles.mapPillText, mapFocusMode === 'bus' && styles.mapPillTextActive]}>
-                Bus
+                {pt('Bus')}
               </Text>
             </TouchableOpacity>
 
@@ -1046,7 +1051,7 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
             >
               <MapPin size={11} color={mapFocusMode === 'stop' ? '#FFFFFF' : '#059669'} />
               <Text style={[styles.mapPillText, mapFocusMode === 'stop' && styles.mapPillTextActive]}>
-                Stop
+                {pt('Stop')}
               </Text>
             </TouchableOpacity>
 
@@ -1057,7 +1062,7 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
             >
               <Building2 size={11} color={mapFocusMode === 'campus' ? '#FFFFFF' : '#7C3AED'} />
               <Text style={[styles.mapPillText, mapFocusMode === 'campus' && styles.mapPillTextActive]}>
-                Campus
+                {pt('Campus')}
               </Text>
             </TouchableOpacity>
 
@@ -1068,7 +1073,7 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
             >
               <Crosshair size={11} color={mapFocusMode === 'fit' ? '#FFFFFF' : '#475569'} />
               <Text style={[styles.mapPillText, mapFocusMode === 'fit' && styles.mapPillTextActive]}>
-                Fit
+                {pt('Fit')}
               </Text>
             </TouchableOpacity>
           </View>
@@ -1100,12 +1105,12 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
             <User size={18} color="#2563EB" />
           </View>
           <View style={styles.driverInfoCol}>
-            <Text style={styles.driverLabel}>Vehicle Crew & Driver</Text>
+            <Text style={styles.driverLabel}>{pt('Vehicle Crew & Driver')}</Text>
             <Text style={styles.driverName} numberOfLines={1}>
               {driverName}
             </Text>
             {attendantName && (
-              <Text style={styles.attendantSub} numberOfLines={1}>Attendant: {attendantName}</Text>
+              <Text style={styles.attendantSub} numberOfLines={1}>{pt('Attendant')}: {attendantName}</Text>
             )}
           </View>
         </View>
@@ -1117,11 +1122,11 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
             activeOpacity={0.8}
           >
             <Phone size={13} color="#FFFFFF" />
-            <Text style={styles.callBtnText}>Call Driver</Text>
+            <Text style={styles.callBtnText}>{pt('Call Driver')}</Text>
           </TouchableOpacity>
         ) : (
           <View style={styles.noPhonePill}>
-            <Text style={styles.noPhoneText}>Helpline Active</Text>
+            <Text style={styles.noPhoneText}>{pt('Helpline Active')}</Text>
           </View>
         )}
       </View>
@@ -1142,13 +1147,13 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
               <View style={styles.modalHeaderLeft}>
                 <View style={styles.modalRouteBadge}>
                   <Text style={styles.modalRouteBadgeText}>
-                    {activePass.routeId || 'ROUTE'}
+                    {activePass.routeId || pt('ROUTE')}
                   </Text>
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.modalTitle} numberOfLines={1}>Complete Route Schedule</Text>
+                  <Text style={styles.modalTitle} numberOfLines={1}>{pt('Complete Route Schedule')}</Text>
                   <Text style={styles.modalSubtitle} numberOfLines={1}>
-                    {activePass.routeName || 'Assigned Bus Corridor'}
+                    {activePass.routeName || pt('Assigned Bus Corridor')}
                   </Text>
                 </View>
               </View>
@@ -1164,8 +1169,7 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
             {/* Timings Legend */}
             <View style={styles.modalLegend}>
               <Text style={styles.modalLegendText}>
-                Morning Origin: <Text style={styles.bold}>{MORNING_ORIGIN_START_TIME}</Text> • Campus
-                Dispersal: <Text style={styles.bold}>{EVENING_CAMPUS_START_TIME}</Text>
+                {pt('Morning Origin')}: <Text style={styles.bold}>{MORNING_ORIGIN_START_TIME}</Text> • {pt('Campus Dispersal')}: <Text style={styles.bold}>{EVENING_CAMPUS_START_TIME}</Text>
               </Text>
             </View>
 
@@ -1174,7 +1178,7 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
               <Search size={16} color="#94A3B8" />
               <TextInput
                 style={styles.searchInput}
-                placeholder="Search stop name..."
+                placeholder={pt('Search stop name...')}
                 placeholderTextColor="#94A3B8"
                 value={searchQuery}
                 onChangeText={setSearchQuery}
@@ -1245,7 +1249,7 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
                           </Text>
                           {isStudentStop && (
                             <View style={styles.modalMiniBadge}>
-                              <Text style={styles.modalMiniBadgeText}>YOUR STOP</Text>
+                              <Text style={styles.modalMiniBadgeText}>{pt('YOUR STOP')}</Text>
                             </View>
                           )}
                         </View>
@@ -1253,18 +1257,18 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
                         <View style={styles.modalTimingsGrid}>
                           <View style={styles.modalTimingPill}>
                             <Text style={styles.modalTimingPillText}>
-                              🌅 Pickup: <Text style={styles.bold}>~{metrics.morningScheduledTime}</Text>
+                              🌅 {pt('Pickup')}: <Text style={styles.bold}>~{metrics.morningScheduledTime}</Text>
                             </Text>
                           </View>
                           <View style={styles.modalTimingPill}>
                             <Text style={styles.modalTimingPillText}>
-                              🌇 Drop: <Text style={styles.bold}>~{metrics.eveningScheduledTime}</Text>
+                              🌇 {pt('Drop')}: <Text style={styles.bold}>~{metrics.eveningScheduledTime}</Text>
                             </Text>
                           </View>
                         </View>
 
                         <Text style={styles.modalDistanceFootnote}>
-                          {metrics.distFromStart} KM from origin • {metrics.distToCampus} KM to campus
+                          {metrics.distFromStart} {pt('KM from origin')} • {metrics.distToCampus} {pt('KM to campus')}
                         </Text>
                       </View>
                     </View>
@@ -1282,7 +1286,7 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
                         }
                       >
                         <Navigation size={13} color="#2563EB" />
-                        <Text style={styles.modalLocateText}>Navigate</Text>
+                        <Text style={styles.modalLocateText}>{pt('Navigate')}</Text>
                       </TouchableOpacity>
                     ) : null}
                   </View>
@@ -1293,13 +1297,13 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
             {/* Modal Footer */}
             <View style={styles.modalFooter}>
               <Text style={styles.modalFooterInfo}>
-                {filteredStages.length} of {allRouteStages.length} stops displayed
+                {filteredStages.length} {pt('of')} {allRouteStages.length} {pt('stops displayed')}
               </Text>
               <TouchableOpacity
                 style={styles.modalCloseFooterBtn}
                 onPress={() => setShowFullRouteModal(false)}
               >
-                <Text style={styles.modalCloseFooterBtnText}>Close</Text>
+                <Text style={styles.modalCloseFooterBtnText}>{pt('Close')}</Text>
               </TouchableOpacity>
             </View>
           </View>

@@ -46,6 +46,7 @@ import { Announcement } from '../types';
 import { getStaticFileUrl } from '../config/api';
 import { DashboardSkeleton } from './SkeletonLoader';
 import DigitalStudentIdCardModal from './DigitalStudentIdCardModal';
+import { useParentTranslation } from '../utils/parentTranslations';
 
 // Parent Portal Services with rich 3D Dashboard Card Images
 const PARENT_SERVICES = [
@@ -102,6 +103,7 @@ const PARENT_SERVICES = [
 export const ParentDashboardView: React.FC = () => {
   const router = useRouter();
   const { user, switchChild } = useAuth();
+  const { isParentTelugu, pt } = useParentTranslation();
   const parentUser = user as any;
 
   const [loading, setLoading] = useState(true);
@@ -228,10 +230,10 @@ export const ParentDashboardView: React.FC = () => {
         setHasHostelAccount(false);
         await loadAllData();
       } else {
-        SweetAlert.warning('Switch Ward', 'Could not switch active ward. Please try again.');
+        SweetAlert.warning(pt('Switch Ward'), pt('Could not switch active ward. Please try again.'));
       }
     } catch {
-      SweetAlert.error('Switch Error', 'Failed to switch active ward.');
+      SweetAlert.error(pt('Switch Error'), pt('Failed to switch active ward.'));
     } finally {
       setSwitchingChildId(null);
     }
@@ -332,7 +334,7 @@ export const ParentDashboardView: React.FC = () => {
           <View style={styles.heroTopRow}>
             <View style={styles.parentRolePill}>
               <ShieldCheck size={12} color="#FFFFFF" />
-              <Text style={styles.parentRolePillText}>PARENT PORTAL</Text>
+              <Text style={styles.parentRolePillText}>{pt('PARENT PORTAL')}</Text>
             </View>
 
             {childrenList.length > 1 && (
@@ -350,7 +352,7 @@ export const ParentDashboardView: React.FC = () => {
                 ) : (
                   <>
                     <ArrowUpDown size={12} color="#FFFFFF" />
-                    <Text style={styles.switchChildBtnText}>Switch Ward</Text>
+                    <Text style={styles.switchChildBtnText}>{pt('Switch Ward')}</Text>
                   </>
                 )}
               </TouchableOpacity>
@@ -375,7 +377,7 @@ export const ParentDashboardView: React.FC = () => {
               </Text>
               <View style={styles.pillsRow}>
                 <View style={styles.codePill}>
-                  <Text style={styles.codePillText}>Adm: {admissionNo}</Text>
+                  <Text style={styles.codePillText}>{pt('Adm')}: {admissionNo}</Text>
                 </View>
                 {pinNo && pinNo !== admissionNo ? (
                   <View style={styles.codePill}>
@@ -387,7 +389,7 @@ export const ParentDashboardView: React.FC = () => {
                 {collegeName}
               </Text>
               <Text style={styles.heroBranchText}>
-                {courseBranch} • {yearSem}
+                {courseBranch} • {pt(yearSem)}
               </Text>
             </View>
           </View>
@@ -400,7 +402,7 @@ export const ParentDashboardView: React.FC = () => {
               activeOpacity={0.8}
             >
               <CreditCard size={14} color="#FFFFFF" />
-              <Text style={styles.heroActionBtnOutlineText}>Digital ID Card</Text>
+              <Text style={styles.heroActionBtnOutlineText}>{pt('Digital ID Card')}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -409,76 +411,80 @@ export const ParentDashboardView: React.FC = () => {
               activeOpacity={0.85}
             >
               <User size={14} color="#0047BA" />
-              <Text style={styles.heroActionBtnFilledText}>Full Profile</Text>
+              <Text style={styles.heroActionBtnFilledText}>{pt('Full Profile')}</Text>
             </TouchableOpacity>
           </View>
         </LinearGradient>
 
         {/* 3. FOUR QUICK METRIC CARDS */}
         <View style={styles.metricsGrid}>
-          {/* Metric 1: Attendance */}
-          <TouchableOpacity
-            style={[styles.metricCard, styles.metricBlue]}
-            onPress={() => router.push('/(tabs)/attendance')}
-            activeOpacity={0.8}
-          >
-            <View style={styles.metricTopRow}>
-              <Text style={styles.metricLabel}>Attendance</Text>
-              <CheckCircle2 size={16} color="#0047BA" />
-            </View>
-            <Text style={[styles.metricNumber, { color: '#0047BA' }]}>{attendancePercentage}%</Text>
-            <Text style={styles.metricSub}>Live Academic Status</Text>
-          </TouchableOpacity>
-
-          {/* Metric 2: Fee Dues */}
-          <TouchableOpacity
-            style={[styles.metricCard, feeDuesAmount > 0 ? styles.metricOrange : styles.metricGreen]}
-            onPress={() => router.push('/(tabs)/fees')}
-            activeOpacity={0.8}
-          >
-            <View style={styles.metricTopRow}>
-              <Text style={styles.metricLabel}>Fee Dues</Text>
-              <CreditCard size={16} color={feeDuesAmount > 0 ? '#D97706' : '#16A34A'} />
-            </View>
-            <Text
-              style={[
-                styles.metricNumber,
-                { color: feeDuesAmount > 0 ? '#B45309' : '#15803D' },
-              ]}
+          <View style={styles.metricsRow}>
+            {/* Metric 1: Attendance */}
+            <TouchableOpacity
+              style={[styles.metricCard, styles.metricBlue]}
+              onPress={() => router.push('/(tabs)/attendance')}
+              activeOpacity={0.8}
             >
-              {feeDuesAmount > 0 ? `₹${feeDuesAmount.toLocaleString('en-IN')}` : 'All Clear'}
-            </Text>
-            <Text style={styles.metricSub}>{feeDuesAmount > 0 ? 'Payment Pending' : 'No Overdue Dues'}</Text>
-          </TouchableOpacity>
+              <View style={styles.metricTopRow}>
+                <Text style={styles.metricLabel}>{pt('Attendance')}</Text>
+                <CheckCircle2 size={16} color="#0047BA" />
+              </View>
+              <Text style={[styles.metricNumber, { color: '#0047BA' }]}>{attendancePercentage}%</Text>
+              <Text style={styles.metricSub}>{pt('Live Academic Status')}</Text>
+            </TouchableOpacity>
 
-          {/* Metric 3: Today's Class Status */}
-          <View style={[styles.metricCard, styles.metricPurple]}>
-            <View style={styles.metricTopRow}>
-              <Text style={styles.metricLabel}>Today&apos;s Status</Text>
-              <Clock size={16} color="#9333EA" />
-            </View>
-            <Text style={[styles.metricNumber, { color: '#9333EA' }]}>{todayStatus}</Text>
-            <Text style={styles.metricSub}>Daily Attendance Log</Text>
+            {/* Metric 2: Fee Dues */}
+            <TouchableOpacity
+              style={[styles.metricCard, feeDuesAmount > 0 ? styles.metricOrange : styles.metricGreen]}
+              onPress={() => router.push('/(tabs)/fees')}
+              activeOpacity={0.8}
+            >
+              <View style={styles.metricTopRow}>
+                <Text style={styles.metricLabel}>{pt('Fee Dues')}</Text>
+                <CreditCard size={16} color={feeDuesAmount > 0 ? '#D97706' : '#16A34A'} />
+              </View>
+              <Text
+                style={[
+                  styles.metricNumber,
+                  { color: feeDuesAmount > 0 ? '#B45309' : '#15803D' },
+                ]}
+              >
+                {feeDuesAmount > 0 ? `₹${feeDuesAmount.toLocaleString('en-IN')}` : pt('All Clear')}
+              </Text>
+              <Text style={styles.metricSub}>{feeDuesAmount > 0 ? pt('Payment Pending') : pt('No Overdue Dues')}</Text>
+            </TouchableOpacity>
           </View>
 
-          {/* Metric 4: Academic Progress */}
-          <TouchableOpacity
-            style={[styles.metricCard, styles.metricTeal]}
-            onPress={() => router.push('/student-module/timetable' as any)}
-            activeOpacity={0.8}
-          >
-            <View style={styles.metricTopRow}>
-              <Text style={styles.metricLabel}>Timetable</Text>
-              <GraduationCap size={16} color="#0D9488" />
+          <View style={styles.metricsRow}>
+            {/* Metric 3: Today's Class Status */}
+            <View style={[styles.metricCard, styles.metricPurple]}>
+              <View style={styles.metricTopRow}>
+                <Text style={styles.metricLabel}>{pt("Today's Status")}</Text>
+                <Clock size={16} color="#9333EA" />
+              </View>
+              <Text style={[styles.metricNumber, { color: '#9333EA' }]}>{pt(todayStatus)}</Text>
+              <Text style={styles.metricSub}>{pt('Daily Attendance Log')}</Text>
             </View>
-            <Text style={[styles.metricNumber, { color: '#0D9488' }]}>{yearSem.split('•')[0]}</Text>
-            <Text style={styles.metricSub}>View Daily Periods ›</Text>
-          </TouchableOpacity>
+
+            {/* Metric 4: Academic Progress */}
+            <TouchableOpacity
+              style={[styles.metricCard, styles.metricTeal]}
+              onPress={() => router.push('/student-module/timetable' as any)}
+              activeOpacity={0.8}
+            >
+              <View style={styles.metricTopRow}>
+                <Text style={styles.metricLabel}>{pt('Timetable')}</Text>
+                <GraduationCap size={16} color="#0D9488" />
+              </View>
+              <Text style={[styles.metricNumber, { color: '#0D9488' }]}>{pt(yearSem.split('•')[0].trim())}</Text>
+              <Text style={styles.metricSub}>{pt('View Daily Periods ›')}</Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
         {/* 4. DYNAMIC SDMS PORTALS & SERVICES (3-Column Grid with Dashboard Images) */}
         <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionTitle}>Portals & Services</Text>
+          <Text style={styles.sectionTitle}>{pt('Portals & Services')}</Text>
         </View>
 
         <View style={styles.servicesGrid}>
@@ -491,7 +497,7 @@ export const ParentDashboardView: React.FC = () => {
             >
               <Image source={action.image} style={styles.serviceTileImage} resizeMode="contain" />
               <Text style={styles.serviceTileLabel} numberOfLines={1}>
-                {action.label}
+                {pt(action.label)}
               </Text>
             </TouchableOpacity>
           ))}
@@ -501,9 +507,9 @@ export const ParentDashboardView: React.FC = () => {
         {todayClasses.length > 0 && (
           <View style={styles.sectionWrap}>
             <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionTitle}>Today&apos;s Classes</Text>
+              <Text style={styles.sectionTitle}>{pt("Today's Classes")}</Text>
               <TouchableOpacity onPress={() => router.push('/student-module/timetable' as any)}>
-                <Text style={styles.viewAllText}>Full Schedule ›</Text>
+                <Text style={styles.viewAllText}>{pt('Full Schedule ›')}</Text>
               </TouchableOpacity>
             </View>
             <View style={styles.classesList}>
@@ -513,7 +519,7 @@ export const ParentDashboardView: React.FC = () => {
                     <Text style={styles.classSlotText}>P{item.slot_order || idx + 1}</Text>
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.classSubjectTitle}>{item.subject_name || 'Academic Lecture'}</Text>
+                    <Text style={styles.classSubjectTitle}>{item.subject_name || pt('Academic Lecture')}</Text>
                     <Text style={styles.classTimeText}>
                       {item.start_time} – {item.end_time}
                       {item.faculty_name ? ` • ${item.faculty_name}` : ''}
@@ -529,15 +535,15 @@ export const ParentDashboardView: React.FC = () => {
         <View style={styles.sectionWrap}>
           <View style={styles.sectionHeaderRow}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Text style={styles.sectionTitle}>Ward Notices & Circulars</Text>
+              <Text style={styles.sectionTitle}>{pt('Ward Notices & Circulars')}</Text>
               {unreadCount > 0 && (
                 <View style={styles.unreadCountPill}>
-                  <Text style={styles.unreadCountText}>{unreadCount} New</Text>
+                  <Text style={styles.unreadCountText}>{pt(`${unreadCount} New`)}</Text>
                 </View>
               )}
             </View>
             <TouchableOpacity onPress={() => router.push('/(tabs)/announcements')}>
-              <Text style={styles.viewAllText}>View All ›</Text>
+              <Text style={styles.viewAllText}>{pt('View All ›')}</Text>
             </TouchableOpacity>
           </View>
 
@@ -571,11 +577,11 @@ export const ParentDashboardView: React.FC = () => {
                       <Text style={styles.announcementDate}>
                         {(item.createdAt || (item as any).created_at)
                           ? new Date(item.createdAt || (item as any).created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
-                          : 'Recent Circular'}
+                          : pt('Recent Circular')}
                       </Text>
                       {(item.attachmentUrl || (item as any).attachment_url) && (
                         <View style={styles.attachmentTag}>
-                          <Text style={styles.attachmentTagText}>Attachment</Text>
+                          <Text style={styles.attachmentTagText}>{pt('Attachment')}</Text>
                         </View>
                       )}
                     </View>
@@ -611,7 +617,7 @@ export const ParentDashboardView: React.FC = () => {
                       {item.title}
                     </Text>
                     <Text style={styles.announcementDate}>
-                      {item.created_at ? new Date(item.created_at).toLocaleDateString('en-IN') : 'Recent Circular'}
+                      {item.created_at ? new Date(item.created_at).toLocaleDateString('en-IN') : pt('Recent Circular')}
                     </Text>
                   </View>
                   <ChevronRight size={16} color="#94A3B8" />
@@ -622,7 +628,9 @@ export const ParentDashboardView: React.FC = () => {
             <View style={styles.emptyNoticesBox}>
               <CheckCircle2 size={20} color="#16A34A" />
               <Text style={styles.emptyNoticesText}>
-                All caught up! No unread notices for {studentName}.
+                {isParentTelugu
+                  ? `అన్నీ చూసారు! ${studentName} కోసం కొత్త నోటీసులు లేవు.`
+                  : `All caught up! No unread notices for ${studentName}.`}
               </Text>
             </View>
           )}
@@ -798,12 +806,14 @@ const styles = StyleSheet.create({
 
   // METRICS GRID
   metricsGrid: {
+    gap: 10,
+  },
+  metricsRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: 10,
   },
   metricCard: {
-    width: '48.5%',
+    flex: 1,
     borderRadius: 16,
     padding: 12,
     borderWidth: 1,

@@ -24,6 +24,7 @@ import {
   RotateCcw,
 } from 'lucide-react-native';
 import { getStaticFileUrl } from '../config/api';
+import { useParentTranslation } from '../utils/parentTranslations';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const CARD_WIDTH = Math.min(SCREEN_WIDTH - 48, 330);
@@ -42,6 +43,7 @@ export default function DigitalStudentIdCardModal({
   student,
   getStudentData,
 }: DigitalStudentIdCardModalProps) {
+  const { pt } = useParentTranslation();
   const [activeSide, setActiveSide] = useState<'both' | 'front' | 'back'>('both');
 
   const studObj = student || {};
@@ -217,14 +219,14 @@ export default function DigitalStudentIdCardModal({
 
         {/* PIN Badge */}
         <View style={styles.pinBadge}>
-          <Text style={styles.pinBadgeLabel}>PIN / ROLL NO:</Text>
+          <Text style={styles.pinBadgeLabel}>{pt('PIN / ROLL NO:')}</Text>
           <Text style={styles.pinBadgeVal}>{pinNo}</Text>
         </View>
 
         {/* Details Table */}
         <View style={styles.detailsGrid}>
           <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Course</Text>
+            <Text style={styles.detailLabel}>{pt('Course')}</Text>
             <Text style={styles.detailColon}>:</Text>
             <Text style={styles.detailVal} numberOfLines={1}>
               {program}
@@ -233,7 +235,7 @@ export default function DigitalStudentIdCardModal({
 
           {branch ? (
             <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Branch</Text>
+              <Text style={styles.detailLabel}>{pt('Branch')}</Text>
               <Text style={styles.detailColon}>:</Text>
               <Text style={styles.detailVal} numberOfLines={1}>
                 {branch}
@@ -242,13 +244,13 @@ export default function DigitalStudentIdCardModal({
           ) : null}
 
           <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Batch</Text>
+            <Text style={styles.detailLabel}>{pt('Batch')}</Text>
             <Text style={styles.detailColon}>:</Text>
             <Text style={styles.detailVal}>{batchStr}</Text>
           </View>
 
           <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Valid Upto</Text>
+            <Text style={styles.detailLabel}>{pt('Valid Upto')}</Text>
             <Text style={styles.detailColon}>:</Text>
             <Text style={[styles.detailVal, { color: '#B91C1C', fontWeight: '800' }]}>
               {validityStr}
@@ -302,10 +304,10 @@ export default function DigitalStudentIdCardModal({
       {/* Back Body: Personal Particulars */}
       <View style={styles.backBody}>
         <View style={styles.backParticularsCard}>
-          <Text style={styles.backSectionTitle}>STUDENT PARTICULARS</Text>
+          <Text style={styles.backSectionTitle}>{pt('STUDENT PARTICULARS')}</Text>
 
           <View style={styles.backDetailRow}>
-            <Text style={styles.backDetailLabel}>Father's Name</Text>
+            <Text style={styles.backDetailLabel}>{pt("Father's Name")}</Text>
             <Text style={styles.backDetailColon}>:</Text>
             <Text style={styles.backDetailVal} numberOfLines={1}>
               {fatherName}
@@ -313,13 +315,13 @@ export default function DigitalStudentIdCardModal({
           </View>
 
           <View style={styles.backDetailRow}>
-            <Text style={styles.backDetailLabel}>Date of Birth</Text>
+            <Text style={styles.backDetailLabel}>{pt('Date of Birth')}</Text>
             <Text style={styles.backDetailColon}>:</Text>
             <Text style={styles.backDetailVal}>{formattedDob}</Text>
           </View>
 
           <View style={styles.backDetailRow}>
-            <Text style={styles.backDetailLabel}>Blood Group</Text>
+            <Text style={styles.backDetailLabel}>{pt('Blood Group')}</Text>
             <Text style={styles.backDetailColon}>:</Text>
             <Text style={[styles.backDetailVal, { color: '#DC2626', fontWeight: '800' }]}>
               {bloodGroup}
@@ -327,19 +329,19 @@ export default function DigitalStudentIdCardModal({
           </View>
 
           <View style={styles.backDetailRow}>
-            <Text style={styles.backDetailLabel}>Student Contact</Text>
+            <Text style={styles.backDetailLabel}>{pt('Student Contact')}</Text>
             <Text style={styles.backDetailColon}>:</Text>
             <Text style={styles.backDetailVal}>{mobile}</Text>
           </View>
 
           <View style={styles.backDetailRow}>
-            <Text style={styles.backDetailLabel}>Emergency No</Text>
+            <Text style={styles.backDetailLabel}>{pt('Emergency No')}</Text>
             <Text style={styles.backDetailColon}>:</Text>
             <Text style={styles.backDetailVal}>{emergencyMobile}</Text>
           </View>
 
           <View style={[styles.backDetailRow, { alignItems: 'flex-start' }]}>
-            <Text style={[styles.backDetailLabel, { marginTop: 1 }]}>Address</Text>
+            <Text style={[styles.backDetailLabel, { marginTop: 1 }]}>{pt('Address')}</Text>
             <Text style={[styles.backDetailColon, { marginTop: 1 }]}>:</Text>
             <Text style={styles.backDetailValAddress} numberOfLines={3}>
               {address}
@@ -397,14 +399,14 @@ export default function DigitalStudentIdCardModal({
               </View>
               <View>
                 <View style={styles.titleRow}>
-                  <Text style={styles.modalTitle}>ID Card</Text>
+                  <Text style={styles.modalTitle}>{pt('ID Card')}</Text>
                   <View style={styles.verifiedBadge}>
                     <ShieldCheck size={11} color="#15803D" style={{ marginRight: 3 }} />
-                    <Text style={styles.verifiedText}>Verified</Text>
+                    <Text style={styles.verifiedText}>{pt('Verified')}</Text>
                   </View>
                 </View>
                 <Text style={styles.modalSub}>
-                  Official Student Digital Identity Record
+                  {pt('Official Student Digital Identity Record')}
                 </Text>
               </View>
             </View>
@@ -434,7 +436,7 @@ export default function DigitalStudentIdCardModal({
                     activeSide === 'both' && styles.segmentTextActive,
                   ]}
                 >
-                  Both Sides
+                  {pt('Both Sides')}
                 </Text>
               </TouchableOpacity>
 
@@ -451,7 +453,7 @@ export default function DigitalStudentIdCardModal({
                     activeSide === 'front' && styles.segmentTextActive,
                   ]}
                 >
-                  Front
+                  {pt('Front')}
                 </Text>
               </TouchableOpacity>
 
@@ -468,7 +470,7 @@ export default function DigitalStudentIdCardModal({
                     activeSide === 'back' && styles.segmentTextActive,
                   ]}
                 >
-                  Back
+                  {pt('Back')}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -482,14 +484,14 @@ export default function DigitalStudentIdCardModal({
           >
             {(activeSide === 'both' || activeSide === 'front') && (
               <View style={styles.cardWrapper}>
-                <Text style={styles.cardSideLabel}>FRONT SIDE</Text>
+                <Text style={styles.cardSideLabel}>{pt('FRONT SIDE')}</Text>
                 {renderFrontCard()}
               </View>
             )}
 
             {(activeSide === 'both' || activeSide === 'back') && (
               <View style={[styles.cardWrapper, activeSide === 'both' && { marginTop: 20 }]}>
-                <Text style={styles.cardSideLabel}>BACK SIDE</Text>
+                <Text style={styles.cardSideLabel}>{pt('BACK SIDE')}</Text>
                 {renderBackCard()}
               </View>
             )}

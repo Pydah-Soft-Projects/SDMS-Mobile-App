@@ -19,6 +19,7 @@ import {
   FlaskConical,
   GraduationCap,
 } from 'lucide-react-native';
+import { useParentTranslation } from '../utils/parentTranslations';
 
 const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 const DAY_FULL_NAMES: { [key: string]: string } = {
@@ -91,6 +92,7 @@ export const StudentTimetableView: React.FC<StudentTimetableViewProps> = ({
   data,
   student,
 }) => {
+  const { isParentTelugu, pt } = useParentTranslation();
   // 1. Determine active day based on current day of week (defaults to today or THU)
   const todayIndex = new Date().getDay(); // 0 is Sunday, 1 is Monday ... 6 is Saturday
   const todayCode = todayIndex >= 1 && todayIndex <= 6 ? DAYS[todayIndex - 1] : 'THU';
@@ -406,9 +408,13 @@ export const StudentTimetableView: React.FC<StudentTimetableViewProps> = ({
     s.subject_name?.toLowerCase().includes('lunch')
   ).length;
 
-  const periodSummarySubtitle = `${academicPeriodsCount} Periods • ${
-    breakPeriodsCount > 0 ? `${breakPeriodsCount} Break • ` : ''
-  }${lunchCount > 0 ? `${lunchCount} Lunch` : '1 Lunch'}`;
+  const periodSummarySubtitle = isParentTelugu
+    ? `${academicPeriodsCount} పిరియడ్లు • ${
+        breakPeriodsCount > 0 ? `${breakPeriodsCount} బ్రేక్ • ` : ''
+      }${lunchCount > 0 ? `${lunchCount} లంచ్` : '1 లంచ్'}`
+    : `${academicPeriodsCount} Periods • ${
+        breakPeriodsCount > 0 ? `${breakPeriodsCount} Break • ` : ''
+      }${lunchCount > 0 ? `${lunchCount} Lunch` : '1 Lunch'}`;
 
   // Date for selected day
   const selectedDateTitle = useMemo(() => {
@@ -427,13 +433,13 @@ export const StudentTimetableView: React.FC<StudentTimetableViewProps> = ({
     const targetDate = new Date(refDate);
     targetDate.setDate(refDate.getDate() + diff);
 
-    const weekdayFull = DAY_FULL_NAMES[selectedDay] || 'Thursday';
-    const monthShort = targetDate.toLocaleDateString('en-US', { month: 'short' });
+    const weekdayFull = pt(DAY_FULL_NAMES[selectedDay] || 'Thursday');
+    const monthShort = pt(targetDate.toLocaleDateString('en-US', { month: 'short' }));
     const dayNumber = targetDate.getDate();
     const year = targetDate.getFullYear();
 
     return `${weekdayFull}, ${monthShort} ${dayNumber}, ${year}`;
-  }, [selectedDay]);
+  }, [selectedDay, pt]);
 
   return (
     <View style={styles.container}>
@@ -454,7 +460,7 @@ export const StudentTimetableView: React.FC<StudentTimetableViewProps> = ({
               activeTab === 'timetable' && styles.segmentBtnTextActive,
             ]}
           >
-            Timetable
+            {pt('Timetable')}
           </Text>
         </TouchableOpacity>
 
@@ -473,7 +479,7 @@ export const StudentTimetableView: React.FC<StudentTimetableViewProps> = ({
               activeTab === 'subjects' && styles.segmentBtnTextActive,
             ]}
           >
-            Your Subjects
+            {pt('Your Subjects')}
           </Text>
         </TouchableOpacity>
       </View>
@@ -498,7 +504,7 @@ export const StudentTimetableView: React.FC<StudentTimetableViewProps> = ({
                       isSelected && styles.dayButtonTextActive,
                     ]}
                   >
-                    {day}
+                    {pt(day)}
                   </Text>
                 </TouchableOpacity>
               );
@@ -574,7 +580,7 @@ export const StudentTimetableView: React.FC<StudentTimetableViewProps> = ({
                     </View>
                     {activeNow && (
                       <View style={styles.nowBadge}>
-                        <Text style={styles.nowBadgeText}>● NOW</Text>
+                        <Text style={styles.nowBadgeText}>● {pt('NOW')}</Text>
                       </View>
                     )}
                   </View>
@@ -617,12 +623,12 @@ export const StudentTimetableView: React.FC<StudentTimetableViewProps> = ({
                           { color: visual.badgeText },
                         ]}
                       >
-                        {visual.badgeLabel}
+                        {pt(visual.badgeLabel)}
                       </Text>
                     </View>
                     {activeNow && (
                       <View style={styles.nowBadge}>
-                        <Text style={styles.nowBadgeText}>● NOW</Text>
+                        <Text style={styles.nowBadgeText}>● {pt('NOW')}</Text>
                       </View>
                     )}
                   </View>
@@ -638,9 +644,11 @@ export const StudentTimetableView: React.FC<StudentTimetableViewProps> = ({
         <View style={styles.subjectsTabContainer}>
           {/* Header Summary */}
           <View style={styles.subjectsHeaderRow}>
-            <Text style={styles.subjectsHeading}>Your Registered Subjects</Text>
+            <Text style={styles.subjectsHeading}>{pt('Your Registered Subjects')}</Text>
             <Text style={styles.subjectsSubheading}>
-              {theorySubjectsCount} Theory • {labSubjectsCount} Labs • {allSubjects.length} Total
+              {isParentTelugu
+                ? `${theorySubjectsCount} థియరీ • ${labSubjectsCount} ల్యాబ్స్ • మొత్తం ${allSubjects.length}`
+                : `${theorySubjectsCount} Theory • ${labSubjectsCount} Labs • ${allSubjects.length} Total`}
             </Text>
           </View>
 
@@ -660,7 +668,7 @@ export const StudentTimetableView: React.FC<StudentTimetableViewProps> = ({
                   subjectFilter === 'all' && styles.subjectFilterTextActive,
                 ]}
               >
-                All ({allSubjects.length})
+                {pt('All')} ({allSubjects.length})
               </Text>
             </TouchableOpacity>
 
@@ -678,7 +686,7 @@ export const StudentTimetableView: React.FC<StudentTimetableViewProps> = ({
                   subjectFilter === 'theory' && styles.subjectFilterTextBlue,
                 ]}
               >
-                Theory ({theorySubjectsCount})
+                {pt('Theory')} ({theorySubjectsCount})
               </Text>
             </TouchableOpacity>
 
@@ -696,7 +704,7 @@ export const StudentTimetableView: React.FC<StudentTimetableViewProps> = ({
                   subjectFilter === 'lab' && styles.subjectFilterTextPurple,
                 ]}
               >
-                Labs ({labSubjectsCount})
+                {pt('Labs')} ({labSubjectsCount})
               </Text>
             </TouchableOpacity>
           </View>

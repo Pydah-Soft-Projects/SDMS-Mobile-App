@@ -36,6 +36,7 @@ import {
 import api, { getStaticFileUrl } from '../config/api';
 import SweetAlert from './SweetAlert';
 import notificationService from '../services/notificationService';
+import { useParentTranslation } from '../utils/parentTranslations';
 
 export interface StudentHostelViewProps {
   hostelData: any;
@@ -81,6 +82,7 @@ export default function StudentHostelView({
   onRefresh,
   user,
 }: StudentHostelViewProps) {
+  const { pt } = useParentTranslation();
   const [activeTab, setActiveTab] = useState<'menu' | 'attendance' | 'leaves'>('menu');
   const [selectedMenuIndex, setSelectedMenuIndex] = useState<number>(0);
   const [refreshing, setRefreshing] = useState<boolean>(false);
@@ -308,25 +310,25 @@ export default function StudentHostelView({
   const handleSubmitLeave = async () => {
     const startIso = parseInputDateToISO(startDate);
     if (!startIso) {
-      SweetAlert.warning('Date Required', 'Please enter a valid date in dd-mm-yyyy format.');
+      SweetAlert.warning(pt('Date Required'), pt('Please enter a valid date in dd-mm-yyyy format.'));
       return;
     }
     let endIso = startIso;
     if (applyType === 'Leave') {
       const parsedEnd = parseInputDateToISO(endDate);
       if (!parsedEnd) {
-        SweetAlert.warning('End Date Required', 'Please enter a valid End Date in dd-mm-yyyy format.');
+        SweetAlert.warning(pt('End Date Required'), pt('Please enter a valid End Date in dd-mm-yyyy format.'));
         return;
       }
       endIso = parsedEnd;
     }
     const isOutingType = applyType === 'Outing' || applyType === 'Permission';
     if (isOutingType && (!outTime.trim() || !inTime.trim())) {
-      SweetAlert.warning('Timings Required', 'Please enter both Out Time and In Time (e.g. 09:30 and 15:00).');
+      SweetAlert.warning(pt('Timings Required'), pt('Please enter both Out Time and In Time (e.g. 09:30 and 15:00).'));
       return;
     }
     if (!reason.trim()) {
-      SweetAlert.warning('Reason Required', 'Please enter your reason for the request.');
+      SweetAlert.warning(pt('Reason Required'), pt('Please enter your reason for the request.'));
       return;
     }
 
@@ -363,8 +365,8 @@ export default function StudentHostelView({
       const res = await api.post('/hostel/apply-leave', payload);
       if (res.data && res.data.success) {
         SweetAlert.success(
-          'Request Submitted',
-          `Your ${applyType} request has been submitted successfully and is pending approval.`
+          pt('Request Submitted'),
+          `${pt('Your')} ${pt(applyType)} ${pt('request has been submitted successfully and is pending approval.')}`
         );
         setShowApplyModal(false);
         if (onRefresh) {
@@ -372,14 +374,14 @@ export default function StudentHostelView({
         }
       } else {
         SweetAlert.error(
-          'Submission Failed',
-          res.data?.message || 'Unable to submit leave request.'
+          pt('Submission Failed'),
+          res.data?.message || pt('Unable to submit leave request.')
         );
       }
     } catch (err: any) {
       SweetAlert.error(
-        'Submission Error',
-        err.response?.data?.message || 'Failed to submit leave application. Please check your connection and try again.'
+        pt('Submission Error'),
+        err.response?.data?.message || pt('Failed to submit leave application. Please check your connection and try again.')
       );
     } finally {
       setSubmittingLeave(false);
@@ -443,7 +445,7 @@ export default function StudentHostelView({
     if (!mealItems || mealItems.length === 0) {
       return (
         <View style={styles.notUpdatedBox}>
-          <Text style={styles.notUpdatedText}>Not Updated</Text>
+          <Text style={styles.notUpdatedText}>{pt('Not Updated')}</Text>
         </View>
       );
     }
@@ -464,22 +466,22 @@ export default function StudentHostelView({
           <View style={styles.emptyIconCircle}>
             <Hotel size={36} color="#0047BA" />
           </View>
-          <Text style={styles.emptyTitle}>No Hostel Account Found</Text>
+          <Text style={styles.emptyTitle}>{pt('No Hostel Account Found')}</Text>
           <Text style={styles.emptyDescription}>
-            There is no active hostel registration or room allocation linked to student ID{' '}
+            {pt('There is no active hostel registration or room allocation linked to student ID')}{' '}
             <Text style={styles.boldText}>
               {student.admissionNumber || user?.admission_number || user?.roll_number || 'N/A'}
             </Text>
-            . If you recently enrolled or applied for accommodation, your registration may still be under processing by the hostel administration.
+            {pt('. If you recently enrolled or applied for accommodation, your registration may still be under processing by the hostel administration.')}
           </Text>
 
           <View style={styles.supportDeskBox}>
             <View style={styles.supportDeskHeader}>
               <Info size={16} color="#0047BA" />
-              <Text style={styles.supportDeskTitle}>Hostel Warden & Support Desk</Text>
+              <Text style={styles.supportDeskTitle}>{pt('Hostel Warden & Support Desk')}</Text>
             </View>
             <Text style={styles.supportDeskText}>
-              For hostel admissions, room vacancy inquiries, or allocation status, please visit the Campus Hostel Office or contact your department coordinator.
+              {pt('For hostel admissions, room vacancy inquiries, or allocation status, please visit the Campus Hostel Office or contact your department coordinator.')}
             </Text>
           </View>
 
@@ -495,7 +497,7 @@ export default function StudentHostelView({
               <RotateCw size={16} color="#0047BA" />
             )}
             <Text style={styles.checkAgainText}>
-              {refreshing ? 'Checking...' : 'Check Again'}
+              {refreshing ? pt('Checking...') : pt('Check Again')}
             </Text>
           </TouchableOpacity>
         </View>
@@ -504,7 +506,7 @@ export default function StudentHostelView({
   }
 
   const isActiveStatus = Boolean(allocation.isActive);
-  const hostelName = allocation.hostelName || data.hostel_name || 'Campus Hostel';
+  const hostelName = allocation.hostelName || data.hostel_name || pt('Campus Hostel');
   const hostelId = allocation.hostelId || student.hostelId || 'N/A';
 
   const SHOW_LEAVES_SECTION = true;
@@ -518,19 +520,19 @@ export default function StudentHostelView({
   }> = [
     {
       id: 'menu',
-      label: 'Menu',
+      label: pt('Menu'),
       icon: Utensils,
     },
     {
       id: 'attendance',
-      label: 'Attendance',
+      label: pt('Attendance'),
       icon: Calendar,
     },
     ...(SHOW_LEAVES_SECTION
       ? [
           {
             id: 'leaves' as const,
-            label: 'Leaves',
+            label: pt('Leaves'),
             icon: ShieldCheck,
             badge: leaves.length ? String(leaves.length) : undefined,
           },
@@ -594,14 +596,14 @@ export default function StudentHostelView({
                       { color: isActiveStatus ? '#15803D' : '#B45309' },
                     ]}
                   >
-                    {allocation.hostelStatus || (isActiveStatus ? 'Active' : 'Inactive')}
+                    {allocation.hostelStatus ? pt(allocation.hostelStatus) : (isActiveStatus ? pt('Active') : pt('Inactive'))}
                   </Text>
                 </View>
               </View>
               <Text style={styles.hostelSubtext}>
-                Hostel ID: <Text style={styles.boldText}>{hostelId}</Text>
+                {pt('Hostel ID')}: <Text style={styles.boldText}>{hostelId}</Text>
                 {allocation.academicYear ? (
-                  <> • AY: <Text style={styles.boldText}>{allocation.academicYear}</Text></>
+                  <> • {pt('AY')}: <Text style={styles.boldText}>{allocation.academicYear}</Text></>
                 ) : null}
               </Text>
             </View>
@@ -628,7 +630,7 @@ export default function StudentHostelView({
           <View style={styles.roomDetailItemHighlight}>
             <View style={styles.roomDetailHeaderRow}>
               <Bed size={13} color="#0047BA" />
-              <Text style={styles.roomDetailLabel}>ROOM NO.</Text>
+              <Text style={styles.roomDetailLabel}>{pt('ROOM NO.')}</Text>
             </View>
             <Text style={styles.roomDetailPrimaryVal}>
               {allocation.roomNumber || data.room_no || 'N/A'}
@@ -636,37 +638,37 @@ export default function StudentHostelView({
           </View>
 
           <View style={styles.roomDetailItem}>
-            <Text style={styles.roomDetailLabel}>BED NO.</Text>
+            <Text style={styles.roomDetailLabel}>{pt('BED NO.')}</Text>
             <Text style={styles.roomDetailVal} numberOfLines={1}>
               {allocation.bedNumber || '—'}
             </Text>
           </View>
 
           <View style={styles.roomDetailItem}>
-            <Text style={styles.roomDetailLabel}>LOCKER NO.</Text>
+            <Text style={styles.roomDetailLabel}>{pt('LOCKER NO.')}</Text>
             <Text style={styles.roomDetailVal} numberOfLines={1}>
               {allocation.lockerNumber || '—'}
             </Text>
           </View>
 
           <View style={styles.roomDetailItem}>
-            <Text style={styles.roomDetailLabel}>CATEGORY</Text>
+            <Text style={styles.roomDetailLabel}>{pt('CATEGORY')}</Text>
             <Text style={styles.roomDetailVal} numberOfLines={1}>
-              {allocation.categoryName || 'Standard'}
+              {allocation.categoryName || pt('Standard')}
             </Text>
           </View>
 
           <View style={styles.roomDetailItem}>
-            <Text style={styles.roomDetailLabel}>HOSTEL CODE</Text>
+            <Text style={styles.roomDetailLabel}>{pt('HOSTEL CODE')}</Text>
             <Text style={styles.roomDetailVal} numberOfLines={1}>
               {allocation.hostelCode || 'GH'}
             </Text>
           </View>
 
           <View style={styles.roomDetailItem}>
-            <Text style={styles.roomDetailLabel}>MEAL DIET</Text>
+            <Text style={styles.roomDetailLabel}>{pt('MEAL DIET')}</Text>
             <Text style={styles.roomDetailVal} numberOfLines={1}>
-              {allocation.mealType === 'non-veg' ? 'Non-Veg 🍗' : 'Veg 🥦'}
+              {allocation.mealType === 'non-veg' ? `${pt('Non-Veg')} 🍗` : `${pt('Veg')} 🥦`}
             </Text>
           </View>
         </View>
@@ -724,11 +726,11 @@ export default function StudentHostelView({
             <View style={styles.tabEmptyCard}>
               <Utensils size={36} color="#94A3B8" />
               <View style={[styles.menuStatusPill, { backgroundColor: '#FEF3C7', marginTop: 12 }]}>
-                <Text style={[styles.menuStatusPillText, { color: '#B45309' }]}>Not Updated</Text>
+                <Text style={[styles.menuStatusPillText, { color: '#B45309' }]}>{pt('Not Updated')}</Text>
               </View>
-              <Text style={styles.tabEmptyTitle}>Mess Menu Not Updated</Text>
+              <Text style={styles.tabEmptyTitle}>{pt('Mess Menu Not Updated')}</Text>
               <Text style={styles.tabEmptySub}>
-                Today and upcoming mess schedules have not been updated yet by hostel administration.
+                {pt('Today and upcoming mess schedules have not been updated yet by hostel administration.')}
               </Text>
             </View>
           ) : (
@@ -747,7 +749,7 @@ export default function StudentHostelView({
                       <View style={{ flex: 1 }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                           <Text style={styles.dayMenuDateHeader}>
-                            Menu for {formatDate(currentMenu?.date)}
+                            {pt('Menu for')} {formatDate(currentMenu?.date)}
                           </Text>
                           <View
                             style={[
@@ -764,12 +766,12 @@ export default function StudentHostelView({
                                 { color: isCurrentUpdated ? '#15803D' : '#B45309' },
                               ]}
                             >
-                              {isCurrentUpdated ? 'Updated' : 'Not Updated'}
+                              {isCurrentUpdated ? pt('Updated') : pt('Not Updated')}
                             </Text>
                           </View>
                         </View>
                         <Text style={styles.dietSubtext}>
-                          Diet: <Text style={styles.boldDarkText}>{allocation.mealType === 'non-veg' ? 'Non-Veg 🍗' : 'Veg 🥦'}</Text>
+                          {pt('Diet')}: <Text style={styles.boldDarkText}>{allocation.mealType === 'non-veg' ? `${pt('Non-Veg')} 🍗` : `${pt('Veg')} 🥦`}</Text>
                         </Text>
                       </View>
 
@@ -820,7 +822,7 @@ export default function StudentHostelView({
                         <View style={styles.mealSessionBoxHeader}>
                           <View style={styles.sessionTitleRow}>
                             <Sun size={15} color="#D97706" />
-                            <Text style={[styles.sessionTitle, { color: '#D97706' }]}>Breakfast</Text>
+                            <Text style={[styles.sessionTitle, { color: '#D97706' }]}>{pt('Breakfast')}</Text>
                           </View>
                         </View>
                         {renderMealList(meals.breakfast)}
@@ -831,7 +833,7 @@ export default function StudentHostelView({
                         <View style={styles.mealSessionBoxHeader}>
                           <View style={styles.sessionTitleRow}>
                             <Coffee size={15} color="#0047BA" />
-                            <Text style={[styles.sessionTitle, { color: '#0047BA' }]}>Lunch</Text>
+                            <Text style={[styles.sessionTitle, { color: '#0047BA' }]}>{pt('Lunch')}</Text>
                           </View>
                         </View>
                         {renderMealList(meals.lunch)}
@@ -842,7 +844,7 @@ export default function StudentHostelView({
                         <View style={styles.mealSessionBoxHeader}>
                           <View style={styles.sessionTitleRow}>
                             <Cookie size={15} color="#7C3AED" />
-                            <Text style={[styles.sessionTitle, { color: '#7C3AED' }]}>Snacks & Tea</Text>
+                            <Text style={[styles.sessionTitle, { color: '#7C3AED' }]}>{pt('Snacks & Tea')}</Text>
                           </View>
                         </View>
                         {renderMealList(meals.snacks)}
@@ -853,7 +855,7 @@ export default function StudentHostelView({
                         <View style={styles.mealSessionBoxHeader}>
                           <View style={styles.sessionTitleRow}>
                             <Moon size={15} color="#0284C7" />
-                            <Text style={[styles.sessionTitle, { color: '#0284C7' }]}>Dinner</Text>
+                            <Text style={[styles.sessionTitle, { color: '#0284C7' }]}>{pt('Dinner')}</Text>
                           </View>
                         </View>
                         {renderMealList(meals.dinner)}
@@ -867,7 +869,7 @@ export default function StudentHostelView({
         </View>
       )}
 
-      {/* TAB 3: Leaves & Gate Pass (Hidden for now) */}
+      {/* TAB 3: Leaves & Gate Pass */}
       {SHOW_LEAVES_SECTION && activeTab === 'leaves' && (
         <View style={styles.tabContentSection}>
           <View style={styles.sectionCard}>
@@ -875,9 +877,9 @@ export default function StudentHostelView({
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
                 <ShieldCheck size={18} color="#0047BA" />
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.sectionCardTitle}>Leave & Gate Pass</Text>
+                  <Text style={styles.sectionCardTitle}>{pt('Leave & Gate Pass')}</Text>
                   <Text style={styles.sectionCardSubtitle}>
-                    Outings and home visits permissions
+                    {pt('Outings and home visits permissions')}
                   </Text>
                 </View>
               </View>
@@ -888,16 +890,16 @@ export default function StudentHostelView({
                 activeOpacity={0.8}
               >
                 <Plus size={14} color="#FFFFFF" />
-                <Text style={styles.applyLeaveTopBtnText}>New Request</Text>
+                <Text style={styles.applyLeaveTopBtnText}>{pt('New Request')}</Text>
               </TouchableOpacity>
             </View>
 
             {leaves.length === 0 ? (
               <View style={styles.innerEmptyBox}>
                 <ShieldCheck size={36} color="#94A3B8" />
-                <Text style={styles.innerEmptyTitle}>No Leave History</Text>
+                <Text style={styles.innerEmptyTitle}>{pt('No Leave History')}</Text>
                 <Text style={styles.innerEmptySub}>
-                  No leave, permission, or hostel stay applications submitted so far.
+                  {pt('No leave, permission, or hostel stay applications submitted so far.')}
                 </Text>
                 <TouchableOpacity
                   style={styles.applyLeaveEmptyBtn}
@@ -905,7 +907,7 @@ export default function StudentHostelView({
                   activeOpacity={0.8}
                 >
                   <Plus size={15} color="#FFFFFF" />
-                  <Text style={styles.applyLeaveEmptyBtnText}>New Request</Text>
+                  <Text style={styles.applyLeaveEmptyBtnText}>{pt('New Request')}</Text>
                 </TouchableOpacity>
               </View>
             ) : (
@@ -938,7 +940,7 @@ export default function StudentHostelView({
                       <View style={styles.recordCardHeader}>
                         <View style={{ flex: 1 }}>
                           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                            <Text style={styles.recordTitle}>{displayType}</Text>
+                            <Text style={styles.recordTitle}>{pt(displayType)}</Text>
                             {!isPermission && (
                               <View style={styles.durationPill}>
                                 <Text style={styles.durationPillText}>{l.numberOfDays || 1}d</Text>
@@ -985,29 +987,29 @@ export default function StudentHostelView({
                               },
                             ]}
                           >
-                            {l.status || 'Pending'}
+                            {l.status ? pt(l.status) : pt('Pending')}
                           </Text>
                         </View>
                       </View>
 
                       {l.reason ? (
                         <Text style={styles.recordReason}>
-                          Reason: <Text style={{ color: '#0F172A', fontWeight: '500' }}>{l.reason}</Text>
+                          {pt('Reason')}: <Text style={{ color: '#0F172A', fontWeight: '500' }}>{l.reason}</Text>
                         </Text>
                       ) : null}
 
                       <View style={styles.recordFooter}>
                         <Text style={styles.recordFooterText}>
                           {isPermission
-                            ? `Out: ${l.outTime || '—'} • In: ${l.inTime || '—'}`
+                            ? `${pt('Out')}: ${l.outTime || '—'} • ${pt('In')}: ${l.inTime || '—'}`
                             : isStay
-                            ? `Verification: ${l.verificationStatus || 'Not Verified'}`
+                            ? `${pt('Verification')}: ${l.verificationStatus ? pt(l.verificationStatus) : pt('Not Verified')}`
                             : l.gatePassDateTime
-                            ? `Gate Pass: ${formatDateTime(l.gatePassDateTime)}`
-                            : `Verification: ${l.verificationStatus || 'Not Verified'}`}
+                            ? `${pt('Gate Pass')}: ${formatDateTime(l.gatePassDateTime)}`
+                            : `${pt('Verification')}: ${l.verificationStatus ? pt(l.verificationStatus) : pt('Not Verified')}`}
                         </Text>
                         <Text style={styles.recordFooterText}>
-                          Submitted: {formatDate(l.createdAt)}
+                          {pt('Submitted')}: {formatDate(l.createdAt)}
                         </Text>
                       </View>
 
@@ -1076,23 +1078,23 @@ export default function StudentHostelView({
           {/* 4 Stat Boxes */}
           <View style={styles.attendanceStatsGrid}>
             <View style={styles.attendanceStatBox}>
-              <Text style={styles.attendanceStatLabel}>TOTAL DAYS</Text>
+              <Text style={styles.attendanceStatLabel}>{pt('TOTAL DAYS')}</Text>
               <Text style={styles.attendanceStatVal}>{attendance.stats?.totalDays || 0}</Text>
             </View>
             <View style={styles.attendanceStatBox}>
-              <Text style={styles.attendanceStatLabel}>MORNING CALLS</Text>
+              <Text style={styles.attendanceStatLabel}>{pt('MORNING CALLS')}</Text>
               <Text style={[styles.attendanceStatVal, { color: '#16A34A' }]}>
                 {attendance.stats?.morningPresent || 0}
               </Text>
             </View>
             <View style={styles.attendanceStatBox}>
-              <Text style={styles.attendanceStatLabel}>EVENING CALLS</Text>
+              <Text style={styles.attendanceStatLabel}>{pt('EVENING CALLS')}</Text>
               <Text style={[styles.attendanceStatVal, { color: '#0047BA' }]}>
                 {attendance.stats?.eveningPresent || 0}
               </Text>
             </View>
             <View style={styles.attendanceStatBox}>
-              <Text style={styles.attendanceStatLabel}>NIGHT CURFEW</Text>
+              <Text style={styles.attendanceStatLabel}>{pt('NIGHT CURFEW')}</Text>
               <Text style={[styles.attendanceStatVal, { color: '#0284C7' }]}>
                 {attendance.stats?.nightPresent || 0}
               </Text>
@@ -1105,9 +1107,9 @@ export default function StudentHostelView({
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <Calendar size={18} color="#0047BA" />
                 <View>
-                  <Text style={styles.sectionCardTitle}>Daily Roll Call Log</Text>
+                  <Text style={styles.sectionCardTitle}>{pt('Daily Roll Call Log')}</Text>
                   <Text style={styles.sectionCardSubtitle}>
-                    Most recent check records
+                    {pt('Most recent check records')}
                   </Text>
                 </View>
               </View>
@@ -1116,9 +1118,9 @@ export default function StudentHostelView({
             {(!attendance.recentRecords || attendance.recentRecords.length === 0) ? (
               <View style={styles.innerEmptyBox}>
                 <Calendar size={32} color="#94A3B8" />
-                <Text style={styles.innerEmptyTitle}>No Attendance Records</Text>
+                <Text style={styles.innerEmptyTitle}>{pt('No Attendance Records')}</Text>
                 <Text style={styles.innerEmptySub}>
-                  No hostel attendance records have been registered yet.
+                  {pt('No hostel attendance records have been registered yet.')}
                 </Text>
               </View>
             ) : (
@@ -1147,17 +1149,17 @@ export default function StudentHostelView({
                             session.present ? styles.attendanceSessionPresent : styles.attendanceSessionAbsent,
                           ]}
                         >
-                          <Text style={styles.attendanceChipLabel}>{session.label}</Text>
+                          <Text style={styles.attendanceChipLabel}>{pt(session.label)}</Text>
                           <View style={styles.attendanceSessionStatusRow}>
                             {session.present ? (
                               <>
                                 <CheckCircle2 size={13} color="#16A34A" />
-                                <Text style={styles.presentText}>Present</Text>
+                                <Text style={styles.presentText}>{pt('Present')}</Text>
                               </>
                             ) : (
                               <>
                                 <XCircle size={13} color="#94A3B8" />
-                                <Text style={styles.absentText}>Absent</Text>
+                                <Text style={styles.absentText}>{pt('Absent')}</Text>
                               </>
                             )}
                           </View>
@@ -1188,7 +1190,7 @@ export default function StudentHostelView({
           <View style={styles.modalContainer}>
             {/* Dialog Header */}
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>New Request</Text>
+              <Text style={styles.modalTitle}>{pt('New Request')}</Text>
               <TouchableOpacity
                 style={styles.modalCloseBtn}
                 onPress={() => setShowApplyModal(false)}
@@ -1206,13 +1208,13 @@ export default function StudentHostelView({
               contentContainerStyle={{ paddingBottom: 12 }}
             >
               {/* 1. Application Type Dropdown */}
-              <Text style={styles.formFieldLabel}>Application Type</Text>
+              <Text style={styles.formFieldLabel}>{pt('Application Type')}</Text>
               <TouchableOpacity
                 style={[styles.dropdownTrigger, showTypeDropdown && styles.dropdownTriggerActive]}
                 onPress={() => setShowTypeDropdown((prev) => !prev)}
                 activeOpacity={0.8}
               >
-                <Text style={styles.dropdownTriggerText}>{applyType}</Text>
+                <Text style={styles.dropdownTriggerText}>{pt(applyType)}</Text>
                 <ChevronDown size={18} color="#475569" />
               </TouchableOpacity>
 
@@ -1231,7 +1233,7 @@ export default function StudentHostelView({
                         activeOpacity={0.75}
                       >
                         <Text style={[styles.dropdownOptionText, active && styles.dropdownOptionTextActive]}>
-                          {typeOption}
+                          {pt(typeOption)}
                         </Text>
                       </TouchableOpacity>
                     );
@@ -1242,7 +1244,7 @@ export default function StudentHostelView({
               {/* 2. Date & Time Inputs */}
               {applyType === 'Leave' ? (
                 <>
-                  <Text style={styles.formFieldLabel}>Start Date</Text>
+                  <Text style={styles.formFieldLabel}>{pt('Start Date')}</Text>
                   <View style={styles.inputWithIconBox}>
                     <TextInput
                       style={styles.inputInsideBox}
@@ -1259,7 +1261,7 @@ export default function StudentHostelView({
                     </TouchableOpacity>
                   </View>
 
-                  <Text style={styles.formFieldLabel}>End Date</Text>
+                  <Text style={styles.formFieldLabel}>{pt('End Date')}</Text>
                   <View style={styles.inputWithIconBox}>
                     <TextInput
                       style={styles.inputInsideBox}
@@ -1276,9 +1278,9 @@ export default function StudentHostelView({
                     </TouchableOpacity>
                   </View>
 
-                  <Text style={styles.formFieldLabel}>Gate Pass Date and Time (Optional)</Text>
+                  <Text style={styles.formFieldLabel}>{pt('Gate Pass Date and Time (Optional)')}</Text>
                   <Text style={styles.fieldHelperNote}>
-                    Optional • Time must be after 4:30 PM for future dates.
+                    {pt('Optional • Time must be after 4:30 PM for future dates.')}
                   </Text>
                   <View style={styles.inputWithIconBox}>
                     <TextInput
@@ -1298,7 +1300,7 @@ export default function StudentHostelView({
                 </>
               ) : applyType === 'Permission' || applyType === 'Outing' ? (
                 <>
-                  <Text style={styles.formFieldLabel}>Outing Date</Text>
+                  <Text style={styles.formFieldLabel}>{pt('Outing Date')}</Text>
                   <View style={styles.inputWithIconBox}>
                     <TextInput
                       style={styles.inputInsideBox}
@@ -1317,7 +1319,7 @@ export default function StudentHostelView({
 
                   <View style={styles.formRow}>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.formFieldLabel}>Out Time</Text>
+                      <Text style={styles.formFieldLabel}>{pt('Out Time')}</Text>
                       <TextInput
                         style={styles.formInput}
                         placeholder="09:30"
@@ -1327,7 +1329,7 @@ export default function StudentHostelView({
                       />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.formFieldLabel}>In Time</Text>
+                      <Text style={styles.formFieldLabel}>{pt('In Time')}</Text>
                       <TextInput
                         style={styles.formInput}
                         placeholder="15:00"
@@ -1340,7 +1342,7 @@ export default function StudentHostelView({
                 </>
               ) : (
                 <>
-                  <Text style={styles.formFieldLabel}>Stay Date</Text>
+                  <Text style={styles.formFieldLabel}>{pt('Stay Date')}</Text>
                   <View style={styles.inputWithIconBox}>
                     <TextInput
                       style={styles.inputInsideBox}
@@ -1360,10 +1362,10 @@ export default function StudentHostelView({
               )}
 
               {/* 3. Reason */}
-              <Text style={styles.formFieldLabel}>Reason</Text>
+              <Text style={styles.formFieldLabel}>{pt('Reason')}</Text>
               <TextInput
                 style={[styles.formInput, styles.formTextArea]}
-                placeholder="Enter your reason for leave (max 100 characters)"
+                placeholder={pt('Enter your reason for leave (max 100 characters)')}
                 placeholderTextColor="#94A3B8"
                 value={reason}
                 onChangeText={setReason}
@@ -1373,7 +1375,7 @@ export default function StudentHostelView({
                 textAlignVertical="top"
               />
               <View style={styles.reasonFooterRow}>
-                <Text style={styles.reasonHelperText}>Keep it brief and specific</Text>
+                <Text style={styles.reasonHelperText}>{pt('Keep it brief and specific')}</Text>
                 <Text style={styles.reasonCounterText}>{reason.length}/100</Text>
               </View>
             </ScrollView>
@@ -1390,7 +1392,7 @@ export default function StudentHostelView({
                   <ActivityIndicator size="small" color="#FFFFFF" />
                 ) : null}
                 <Text style={styles.modalSubmitBtnText}>
-                  {submittingLeave ? 'Submitting...' : 'Submit Request'}
+                  {submittingLeave ? pt('Submitting...') : pt('Submit Request')}
                 </Text>
               </TouchableOpacity>
 
@@ -1399,7 +1401,7 @@ export default function StudentHostelView({
                 onPress={() => setShowApplyModal(false)}
                 disabled={submittingLeave}
               >
-                <Text style={styles.modalCancelBtnText}>Cancel</Text>
+                <Text style={styles.modalCancelBtnText}>{pt('Cancel')}</Text>
               </TouchableOpacity>
             </View>
           </View>

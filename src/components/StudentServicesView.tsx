@@ -27,6 +27,7 @@ import {
 } from 'lucide-react-native';
 import api from '../config/api';
 import logger from '../utils/logger';
+import { useParentTranslation } from '../utils/parentTranslations';
 
 export interface ServiceItem {
   id: number | string;
@@ -100,6 +101,7 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
   admissionNo,
   onRefresh,
 }) => {
+  const { isParentTelugu, pt } = useParentTranslation();
   const [activeTab, setActiveTab] = useState<'catalogs' | 'requests'>('catalogs');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedService, setSelectedService] = useState<ServiceItem | null>(null);
@@ -210,8 +212,8 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
     const purpose = requestPurpose.trim();
     if (!purpose) {
       Alert.alert(
-        'Purpose Required',
-        'Please select or enter the purpose for this certificate request.'
+        pt('Purpose Required'),
+        pt('Please select or enter the purpose for this certificate request.')
       );
       return;
     }
@@ -249,14 +251,16 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
       setActiveTab('requests');
 
       Alert.alert(
-        'Request Submitted',
-        `Your application for "${selectedService.name}" has been successfully recorded. You can track its collection status under Active Requests.`
+        pt('Request Submitted'),
+        isParentTelugu
+          ? `"${selectedService.name}" కోసం మీ దరఖాస్తు విజయవంతంగా నమోదు చేయబడింది. మీరు "యాక్టివ్ రిక్వెస్ట్‌లు" విభాగంలో స్థితిని చూడవచ్చు.`
+          : `Your application for "${selectedService.name}" has been successfully recorded. You can track its collection status under Active Requests.`
       );
     } catch (error: any) {
       logger.warn('STUDENT_SERVICES', 'Submit error', error.message);
       Alert.alert(
-        'Submission Notice',
-        error.response?.data?.message || 'Unable to submit request. Please try again.'
+        pt('Submission Notice'),
+        error.response?.data?.message || pt('Unable to submit request. Please try again.')
       );
     } finally {
       setSubmitting(false);
@@ -273,9 +277,13 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
           resizeMode="cover"
         />
         <View style={styles.heroContentOverlay}>
-          <Text style={styles.heroTitle}>Campus Services</Text>
+          <View style={styles.heroEyebrowPill}>
+            <FileText size={12} color="#93C5FD" />
+            <Text style={styles.heroEyebrowText}>{pt('CAMPUS SERVICES')}</Text>
+          </View>
+          <Text style={styles.heroTitle}>{pt('Campus Services')}</Text>
           <Text style={styles.heroSubtitle}>
-            Certificates, Bonafides{'\n'}&amp; Request Tracking
+            {pt('Certificates, Bonafides')}{'\n'}&amp; {pt('Request Tracking')}
           </Text>
         </View>
       </View>
@@ -296,7 +304,7 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
               activeTab === 'catalogs' && styles.tabButtonTextActive,
             ]}
           >
-            Service Catalogs
+            {pt('Service Catalogs')}
           </Text>
         </TouchableOpacity>
 
@@ -314,7 +322,7 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
               activeTab === 'requests' && styles.tabButtonTextActive,
             ]}
           >
-            Active Requests
+            {pt('Active Requests')}
           </Text>
           <View
             style={[
@@ -342,21 +350,21 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
         <View style={styles.statCard}>
           <View style={styles.statCardTop}>
             <View>
-              <Text style={styles.statLabel}>AVAILABLE</Text>
+              <Text style={styles.statLabel}>{pt('AVAILABLE')}</Text>
               <Text style={styles.statNumber}>{availableCount}</Text>
             </View>
             <View style={[styles.statIconBox, { backgroundColor: '#EFF6FF' }]}>
               <Sparkles size={18} color="#3B82F6" />
             </View>
           </View>
-          <Text style={styles.statSubtext}>Active services</Text>
+          <Text style={styles.statSubtext}>{pt('Active services')}</Text>
         </View>
 
         {/* Card 2: MY REQUESTS */}
         <View style={styles.statCard}>
           <View style={styles.statCardTop}>
             <View>
-              <Text style={styles.statLabel}>MY REQUESTS</Text>
+              <Text style={styles.statLabel}>{pt('MY REQUESTS')}</Text>
               <Text style={styles.statNumber}>{myRequestsCount}</Text>
             </View>
             <View style={[styles.statIconBox, { backgroundColor: '#FEF3C7' }]}>
@@ -364,7 +372,7 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
             </View>
           </View>
           <Text style={[styles.statSubtext, { color: '#D97706', fontWeight: '600' }]}>
-            {pendingPaymentCount} pending payment
+            {isParentTelugu ? `${pendingPaymentCount} పెండింగ్ చెల్లింపు` : `${pendingPaymentCount} pending payment`}
           </Text>
         </View>
 
@@ -372,7 +380,7 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
         <View style={styles.statCard}>
           <View style={styles.statCardTop}>
             <View>
-              <Text style={styles.statLabel}>READY TO COLLECT</Text>
+              <Text style={styles.statLabel}>{pt('READY TO COLLECT')}</Text>
               <Text style={styles.statNumber}>{readyToCollectCount}</Text>
             </View>
             <View style={[styles.statIconBox, { backgroundColor: '#F3E8FF' }]}>
@@ -380,7 +388,7 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
             </View>
           </View>
           <Text style={[styles.statSubtext, { color: '#9333EA', fontWeight: '600' }]}>
-            Ready at office
+            {pt('Ready at office')}
           </Text>
         </View>
 
@@ -388,7 +396,7 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
         <View style={styles.statCard}>
           <View style={styles.statCardTop}>
             <View>
-              <Text style={styles.statLabel}>COMPLETED</Text>
+              <Text style={styles.statLabel}>{pt('COMPLETED')}</Text>
               <Text style={styles.statNumber}>{completedCount}</Text>
             </View>
             <View style={[styles.statIconBox, { backgroundColor: '#DCFCE7' }]}>
@@ -396,7 +404,7 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
             </View>
           </View>
           <Text style={[styles.statSubtext, { color: '#16A34A', fontWeight: '600' }]}>
-            Delivered
+            {pt('Delivered')}
           </Text>
         </View>
       </View>
@@ -409,14 +417,14 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
             <Search size={16} color="#94A3B8" style={{ marginRight: 8 }} />
             <TextInput
               style={styles.searchInput}
-              placeholder="Search certificates & services..."
+              placeholder={pt('Search certificates & services...')}
               placeholderTextColor="#94A3B8"
               value={searchQuery}
               onChangeText={setSearchQuery}
               clearButtonMode="while-editing"
             />
             <Text style={styles.searchItemCount}>
-              Showing {filteredServices.length} item(s)
+              {isParentTelugu ? `${filteredServices.length} సేవలు` : `Showing ${filteredServices.length} item(s)`}
             </Text>
           </View>
 
@@ -434,7 +442,7 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
                   {/* Processing Fee formatted to ₹100.00 */}
                   <View style={styles.feeColumn}>
                     <Text style={styles.feeAmount}>₹{price.toFixed(2)}</Text>
-                    <Text style={styles.feeLabel}>PROCESSING FEE</Text>
+                    <Text style={styles.feeLabel}>{pt('PROCESSING FEE')}</Text>
                   </View>
                 </View>
 
@@ -444,7 +452,7 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
                 {/* Service Description */}
                 <Text style={styles.serviceDesc}>
                   {svc.description ||
-                    'Request this official document through the campus service desk.'}
+                    pt('Request this official document through the campus service desk.')}
                 </Text>
 
                 {/* Dark Blue Full-width Action Button */}
@@ -453,7 +461,7 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
                   onPress={() => handleOpenRequestModal(svc)}
                   activeOpacity={0.85}
                 >
-                  <Text style={styles.requestButtonText}>Request Service</Text>
+                  <Text style={styles.requestButtonText}>{pt('Request Service')}</Text>
                   <ArrowRight size={16} color="#FFFFFF" />
                 </TouchableOpacity>
               </View>
@@ -463,9 +471,11 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
           {filteredServices.length === 0 && (
             <View style={styles.emptyState}>
               <AlertCircle size={32} color="#94A3B8" />
-              <Text style={styles.emptyTitle}>No matching services</Text>
+              <Text style={styles.emptyTitle}>{pt('No matching services')}</Text>
               <Text style={styles.emptySubtitle}>
-                No certificate or application found matching "{searchQuery}".
+                {isParentTelugu
+                  ? `"${searchQuery}" కు సరిపోయే సర్వీసులు ఏవీ లేవు.`
+                  : `No certificate or application found matching "${searchQuery}".`}
               </Text>
             </View>
           )}
@@ -475,7 +485,7 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
         <View style={styles.requestsSection}>
           <View style={styles.requestsHeaderRow}>
             <Text style={styles.requestsHeaderTitle}>
-              My Submitted Requests ({allRequests.length})
+              {pt('My Submitted Requests')} ({allRequests.length})
             </Text>
             <TouchableOpacity
               onPress={handleManualRefresh}
@@ -483,7 +493,7 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
               activeOpacity={0.7}
             >
               <RefreshCw size={14} color="#1E3A8A" />
-              <Text style={styles.refreshText}>Refresh</Text>
+              <Text style={styles.refreshText}>{pt('Refresh')}</Text>
             </TouchableOpacity>
           </View>
 
@@ -542,7 +552,7 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
                             : styles.statusBadgeTextBlue,
                         ]}
                       >
-                        {isReady ? 'READY AT OFFICE' : isDelivered ? 'DELIVERED' : statusRaw}
+                        {isReady ? pt('READY AT OFFICE') : isDelivered ? pt('DELIVERED') : statusRaw}
                       </Text>
                     </View>
                   </View>
@@ -551,17 +561,17 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
                   <View style={styles.requestFeeRow}>
                     <View style={styles.feeTag}>
                       <CreditCard size={12} color="#1E3A8A" />
-                      <Text style={styles.feeTagText}>₹100.00 • Paid Online</Text>
+                      <Text style={styles.feeTagText}>₹100.00 • {pt('Paid Online')}</Text>
                     </View>
                     <View style={styles.docIdTag}>
-                      <Text style={styles.docIdText}>Doc Ref: #{req.id || 1042}</Text>
+                      <Text style={styles.docIdText}>{pt('Doc Ref')}: #{req.id || 1042}</Text>
                     </View>
                   </View>
 
                   {/* Purpose */}
                   {req.purpose ? (
                     <Text style={styles.requestPurposeText}>
-                      <Text style={{ fontWeight: '700', color: '#334155' }}>Purpose: </Text>
+                      <Text style={{ fontWeight: '700', color: '#334155' }}>{pt('Purpose:')} </Text>
                       {req.purpose}
                     </Text>
                   ) : null}
@@ -570,7 +580,7 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
                   <View style={styles.pickupBanner}>
                     <Building size={14} color="#6B21A8" style={{ marginTop: 1 }} />
                     <Text style={styles.pickupBannerText}>
-                      Collect original physical copy from the SDMS Administrative Desk (Room 102) with your Student ID card.
+                      {pt('Collect original physical copy from the SDMS Administrative Desk (Room 102) with your Student ID card.')}
                     </Text>
                   </View>
                 </View>
@@ -579,9 +589,9 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
           ) : (
             <View style={styles.emptyState}>
               <FileText size={32} color="#94A3B8" />
-              <Text style={styles.emptyTitle}>No Active Requests</Text>
+              <Text style={styles.emptyTitle}>{pt('No Active Requests')}</Text>
               <Text style={styles.emptySubtitle}>
-                You haven't requested any certificate or document service yet. Check out Service Catalogs to apply.
+                {pt("You haven't requested any certificate or document service yet. Check out Service Catalogs to apply.")}
               </Text>
             </View>
           )}
@@ -600,7 +610,7 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
             {/* Modal Header */}
             <View style={styles.modalHeader}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.modalTitle}>Request Certificate Service</Text>
+                <Text style={styles.modalTitle}>{pt('Request Certificate Service')}</Text>
                 <Text style={styles.modalSubtitle}>
                   {selectedService?.name || selectedService?.title}
                 </Text>
@@ -619,15 +629,15 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
                 <Text style={styles.modalFeeAmount}>
                   ₹{(Number(selectedService?.price || 100)).toFixed(2)}
                 </Text>
-                <Text style={styles.modalFeeLabel}>OFFICIAL PROCESSING FEE</Text>
+                <Text style={styles.modalFeeLabel}>{pt('OFFICIAL PROCESSING FEE')}</Text>
               </View>
               <Text style={styles.modalFeeNote}>
-                Certificate processed & authenticated by the Examination & Administrative Controller desk.
+                {pt('Certificate processed & authenticated by the Examination & Administrative Controller desk.')}
               </Text>
             </View>
 
             {/* Quick Purpose Selection Chips */}
-            <Text style={styles.inputLabel}>Reason / Purpose of Request *</Text>
+            <Text style={styles.inputLabel}>{pt('Reason / Purpose of Request *')}</Text>
             <View style={styles.purposeChips}>
               {QUICK_PURPOSES.map((p, pIdx) => {
                 const isSelected = requestPurpose === p;
@@ -657,7 +667,7 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
             {/* Custom Purpose Input */}
             <TextInput
               style={styles.purposeInput}
-              placeholder="Or enter custom reason (e.g. Higher studies application)..."
+              placeholder={pt('Or enter custom reason (e.g. Higher studies application)...')}
               placeholderTextColor="#94A3B8"
               value={requestPurpose}
               onChangeText={setRequestPurpose}
@@ -672,7 +682,7 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
                 onPress={() => setSelectedService(null)}
                 disabled={submitting}
               >
-                <Text style={styles.cancelButtonText}>Cancel</Text>
+                <Text style={styles.cancelButtonText}>{pt('Cancel')}</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -685,7 +695,7 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
                   <ActivityIndicator size="small" color="#FFFFFF" />
                 ) : (
                   <Text style={styles.submitButtonText}>
-                    Confirm & Submit (₹{(Number(selectedService?.price || 100)).toFixed(2)})
+                    {pt('Confirm & Submit')} (₹{(Number(selectedService?.price || 100)).toFixed(2)})
                   </Text>
                 )}
               </TouchableOpacity>

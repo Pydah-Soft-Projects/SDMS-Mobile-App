@@ -6,9 +6,10 @@ import {
   StyleSheet,
   Modal,
   Pressable,
-  Dimensions,
+  useWindowDimensions,
 } from 'react-native';
 import { Languages, ChevronDown, Check } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AuthLanguage } from '../utils/loginLanguage';
 
 interface AuthLanguageSelectorProps {
@@ -25,20 +26,38 @@ export const AuthLanguageSelector: React.FC<AuthLanguageSelectorProps> = ({
   language,
   onSelectLanguage,
 }) => {
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const isCompactScreen = screenWidth < 375;
+
   const [dropdownOpen, setDropdownOpen] = useState(false);
-  const [anchorPos, setAnchorPos] = useState({ top: 90, right: 20 });
+  const [anchorPos, setAnchorPos] = useState({
+    top: Math.max(insets.top, 20) + 50,
+    right: 16,
+  });
   const triggerRef = useRef<View>(null);
 
   const selectedLabel =
     LANGUAGE_OPTIONS.find((opt) => opt.code === language)?.label || 'English';
 
+  const menuWidth = Math.min(Math.max(108, Math.round(screenWidth * 0.28)), 122);
+  const estimatedMenuHeight = 72;
+
   const handleOpen = () => {
     if (triggerRef.current) {
       triggerRef.current.measureInWindow((x, y, width, height) => {
-        const screenWidth = Dimensions.get('window').width;
+        const effectiveY = y < insets.top ? y + insets.top : y;
+        const rawTop = effectiveY + height + 6;
+        const maxTop = Math.max(insets.top + 16, screenHeight - estimatedMenuHeight - insets.bottom - 16);
+        const clampedTop = Math.min(Math.max(rawTop, insets.top + 8), maxTop);
+
+        const rawRight = screenWidth - (x + width);
+        const maxRight = Math.max(16, screenWidth - menuWidth - 16);
+        const clampedRight = Math.min(Math.max(16, rawRight), maxRight);
+
         setAnchorPos({
-          top: y + height + 6,
-          right: Math.max(16, screenWidth - (x + width)),
+          top: clampedTop,
+          right: clampedRight,
         });
         setDropdownOpen(true);
       });
@@ -51,19 +70,31 @@ export const AuthLanguageSelector: React.FC<AuthLanguageSelectorProps> = ({
     <>
       <View ref={triggerRef} collapsable={false}>
         <TouchableOpacity
-          style={styles.triggerBtn}
+          style={[
+            styles.triggerBtn,
+            isCompactScreen && styles.triggerBtnCompact,
+          ]}
           onPress={handleOpen}
           activeOpacity={0.85}
         >
-          <Languages size={15} color="#1E3A8A" />
-          <Text style={styles.triggerText}>{selectedLabel}</Text>
-          <ChevronDown size={14} color="#1E3A8A" />
+          <Languages size={isCompactScreen ? 13 : 14} color="#1E3A8A" />
+          <Text
+            style={[
+              styles.triggerText,
+              isCompactScreen && styles.triggerTextCompact,
+            ]}
+            numberOfLines={1}
+          >
+            {selectedLabel}
+          </Text>
+          <ChevronDown size={isCompactScreen ? 12 : 13} color="#1E3A8A" />
         </TouchableOpacity>
       </View>
 
       <Modal
         visible={dropdownOpen}
         transparent
+        statusBarTranslucent
         animationType="fade"
         onRequestClose={() => setDropdownOpen(false)}
       >
@@ -71,20 +102,24 @@ export const AuthLanguageSelector: React.FC<AuthLanguageSelectorProps> = ({
           style={styles.backdrop}
           onPress={() => setDropdownOpen(false)}
         >
-          <View
+          <Pressable
+            onPress={() => {}}
             style={[
               styles.dropdownMenu,
-              { top: anchorPos.top, right: anchorPos.right },
+              {
+                top: anchorPos.top,
+                right: anchorPos.right,
+                width: menuWidth,
+              },
             ]}
           >
-            {LANGUAGE_OPTIONS.map((option, idx) => {
+            {LANGUAGE_OPTIONS.map((option) => {
               const isSelected = language === option.code;
               return (
                 <TouchableOpacity
                   key={option.code}
                   style={[
                     styles.dropdownItem,
-                    idx > 0 && styles.dropdownItemBorder,
                     isSelected && styles.dropdownItemActive,
                   ]}
                   onPress={() => {
@@ -98,14 +133,15 @@ export const AuthLanguageSelector: React.FC<AuthLanguageSelectorProps> = ({
                       styles.dropdownItemText,
                       isSelected && styles.dropdownItemTextActive,
                     ]}
+                    numberOfLines={1}
                   >
                     {option.label}
                   </Text>
-                  {isSelected && <Check size={15} color="#1E3A8A" />}
+                  {isSelected && <Check size={12} color="#1E3A8A" />}
                 </TouchableOpacity>
               );
             })}
-          </View>
+          </Pressable>
         </Pressable>
       </Modal>
     </>
@@ -116,11 +152,11 @@ const styles = StyleSheet.create({
   triggerBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
-    borderRadius: 20,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    gap: 5,
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    borderRadius: 18,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderWidth: 1,
     borderColor: 'rgba(203, 213, 225, 0.95)',
     shadowColor: '#0F172A',
@@ -129,45 +165,55 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 3,
   },
+  triggerBtnCompact: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    gap: 4,
+  },
   triggerText: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: '700',
     color: '#1E3A8A',
   },
+  triggerTextCompact: {
+    fontSize: 11.5,
+  },
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.08)',
+    backgroundColor: 'rgba(15, 23, 42, 0.10)',
   },
   dropdownMenu: {
     position: 'absolute',
-    minWidth: 138,
     backgroundColor: '#FFFFFF',
-    borderRadius: 14,
+    borderRadius: 11,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    paddingVertical: 4,
+    borderColor: '#CBD5E1',
+    padding: 3,
+    gap: 2,
     shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.14,
-    shadowRadius: 12,
+    shadowOpacity: 0.12,
+    shadowRadius: 10,
     elevation: 8,
   },
   dropdownItem: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-  },
-  dropdownItemBorder: {
-    borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
+    gap: 6,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'transparent',
   },
   dropdownItemActive: {
     backgroundColor: '#EFF6FF',
+    borderColor: '#BFDBFE',
   },
   dropdownItemText: {
-    fontSize: 13.5,
+    flex: 1,
+    fontSize: 12,
     fontWeight: '600',
     color: '#334155',
   },

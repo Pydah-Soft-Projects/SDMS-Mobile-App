@@ -372,7 +372,7 @@ export default function LoginScreen() {
 
   return (
     <View style={styles.container}>
-      <StatusBar style="dark" translucent backgroundColor="transparent" />
+      <StatusBar style="dark" />
 
       {/* Background Image: Campo Login BG (WebP format, precisely fit edge-to-edge) */}
       <Image

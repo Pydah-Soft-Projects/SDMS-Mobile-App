@@ -23,6 +23,7 @@
       },
       "package": "com.pydahsoft.campobuddy",
       "googleServicesFile": "./google-services.json",
+      "edgeToEdgeEnabled": true,
       "usesCleartextTraffic": true,
       "intentFilters": [
         {
@@ -57,6 +58,7 @@
     },
     "plugins": [
       "./plugins/withHardwareFeatures",
+      "./plugins/withAndroidBuildFixes",
       "expo-router",
       [
         "expo-font",

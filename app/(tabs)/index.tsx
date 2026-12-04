@@ -749,7 +749,6 @@ export default function DashboardScreen() {
           overScrollMode="never"
           nestedScrollEnabled={true}
         >
-          <OfflineDashboardBanner isOffline={isOffline} onRetry={retryNetwork} />
           {/* 1. STUDENT ACADEMIC INFO BANNER (Web Dashboard Style with Character Illustration) */}
           <TouchableOpacity
             style={styles.banner}
@@ -905,6 +904,8 @@ export default function DashboardScreen() {
               </View>
             </TouchableOpacity>
           </View>
+
+          <OfflineDashboardBanner isOffline={isOffline} onRetry={retryNetwork} />
 
           {/* 3. DYNAMIC SDMS PORTALS & SERVICES (Horizontally Scrollable Carousel) */}
           <View style={styles.sectionHeaderRow}>

@@ -2,6 +2,7 @@ import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_BASE_URL, STATIC_BASE_URL } from './env';
 import logger from '../utils/logger';
+import { reportNetworkStatus } from '../utils/networkStatus';
 
 export const STORAGE_KEYS = {
   TOKEN: 'pydah_auth_token',
@@ -55,11 +56,20 @@ api.interceptors.request.use(
 
 // Response Interceptor: Handle errors and 401 Unauthorized
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    reportNetworkStatus(true);
+    return response;
+  },
   async (error: AxiosError) => {
     if (axios.isCancel(error)) {
       logger.warn('API', 'Request canceled', error.message);
       return Promise.reject(error);
+    }
+
+    if (!error.response) {
+      reportNetworkStatus(false);
+    } else {
+      reportNetworkStatus(true);
     }
 
     const status = error.response?.status;

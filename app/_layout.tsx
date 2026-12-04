@@ -20,6 +20,8 @@ import { SkeletonBox } from '../src/components/SkeletonLoader';
 import NotificationBanner from '../src/components/NotificationBanner';
 import NotificationPermissionModal from '../src/components/NotificationPermissionModal';
 import { SweetAlertContainer } from '../src/components/SweetAlert';
+import { OfflinePageScreen } from '../src/components/OfflineNotice';
+import { useNetworkStatus } from '../src/utils/networkStatus';
 import notificationService, { isExpoGo } from '../src/services/notificationService';
 import AnimatedSplashScreen from '../src/components/AnimatedSplashScreen';
 
@@ -46,6 +48,7 @@ function RootNavigation() {
   const { isAuthenticated, isLoading } = useAuth();
   const segments = useSegments();
   const router = useRouter();
+  const { isOffline, retry: retryNetwork } = useNetworkStatus();
 
   // Load bundled Inter & Cursive fonts
   const [fontsLoaded, fontError] = useFonts({
@@ -293,6 +296,13 @@ function RootNavigation() {
     );
   }
 
+  const segs = segments as string[];
+  const isDashboardOrAuthRoute =
+    segs.length === 0 ||
+    segs[0] === 'index' ||
+    segs[0] === '(auth)' ||
+    (segs[0] === '(tabs)' && (!segs[1] || segs[1] === 'index'));
+
   return (
     <>
       <StatusBar style="dark" />
@@ -305,6 +315,13 @@ function RootNavigation() {
         <Stack.Screen name="payment/webview" options={{ headerShown: false }} />
         <Stack.Screen name="payment/receipt" options={{ headerShown: false }} />
       </Stack>
+
+      {isOffline && !isDashboardOrAuthRoute && (
+        <OfflinePageScreen
+          onRetry={retryNetwork}
+          onGoHome={() => router.replace('/(tabs)' as any)}
+        />
+      )}
 
       {/* In-App Sliding Notification Banner */}
       <NotificationBanner />

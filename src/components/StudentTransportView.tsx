@@ -37,6 +37,10 @@ import {
   User,
   Radio,
   Crosshair,
+  ArrowRight,
+  ArrowLeft,
+  ArrowDown,
+  Check,
 } from 'lucide-react-native';
 import api from '../config/api';
 import SweetAlert from './SweetAlert';
@@ -100,6 +104,84 @@ const getCompassDirection = (deg?: number | null): string => {
   const directions = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
   const index = Math.round(((deg % 360) + 360) % 360 / 45) % 8;
   return directions[index];
+};
+
+const computeBusRouteProgress = (stages: any[], liveLocation: any) => {
+  if (!Array.isArray(stages) || stages.length === 0) {
+    return {
+      hasGps: false,
+      atStageIndex: null as number | null,
+      inTransitAfterIdx: null as number | null,
+      reachedIdx: -1,
+      statusText: '',
+    };
+  }
+  const busLat = Number(liveLocation?.latitude);
+  const busLng = Number(liveLocation?.longitude);
+  if (!Number.isFinite(busLat) || !Number.isFinite(busLng) || (busLat === 0 && busLng === 0)) {
+    return {
+      hasGps: false,
+      atStageIndex: null as number | null,
+      inTransitAfterIdx: null as number | null,
+      reachedIdx: -1,
+      statusText: '',
+    };
+  }
+
+  let nearestIdx = 0;
+  let nearestDist = Infinity;
+  const dists = stages.map((s, idx) => {
+    const d = calculateDistanceKm(busLat, busLng, Number(s.latitude), Number(s.longitude));
+    if (d < nearestDist) {
+      nearestDist = d;
+      nearestIdx = idx;
+    }
+    return d;
+  });
+
+  if (nearestDist <= 0.35) {
+    return {
+      hasGps: true,
+      atStageIndex: nearestIdx,
+      inTransitAfterIdx: null as number | null,
+      reachedIdx: nearestIdx,
+      statusText: `At ${stages[nearestIdx].stageName}`,
+    };
+  }
+
+  if (stages.length === 1) {
+    return {
+      hasGps: true,
+      atStageIndex: 0,
+      inTransitAfterIdx: null as number | null,
+      reachedIdx: 0,
+      statusText: `Near ${stages[0].stageName}`,
+    };
+  }
+
+  let bestSegIdx = Math.min(nearestIdx, stages.length - 2);
+  let bestDetour = Infinity;
+  for (let i = 0; i < stages.length - 1; i++) {
+    const segLen = calculateDistanceKm(
+      Number(stages[i].latitude),
+      Number(stages[i].longitude),
+      Number(stages[i + 1].latitude),
+      Number(stages[i + 1].longitude)
+    );
+    const detour = dists[i] + dists[i + 1] - segLen;
+    if (detour < bestDetour) {
+      bestDetour = detour;
+      bestSegIdx = i;
+    }
+  }
+
+  return {
+    hasGps: true,
+    atStageIndex: null as number | null,
+    inTransitAfterIdx: bestSegIdx,
+    reachedIdx: bestSegIdx,
+    statusText: `Between ${stages[bestSegIdx].stageName} → ${stages[bestSegIdx + 1].stageName}`,
+  };
 };
 
 /* ── Props ──────────────────────────────────────────────────────────── */
@@ -342,6 +424,52 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
     return idx !== -1 ? idx + 1 : null;
   }, [activePass, allRouteStages]);
 
+  const timelineCols = 5;
+
+  const busRouteProgress = useMemo(
+    () => computeBusRouteProgress(allRouteStages, liveBusData?.location),
+    [allRouteStages, liveBusData]
+  );
+
+  const serpentineRows = useMemo(() => {
+    if (!allRouteStages.length) return [];
+    const baseCols = timelineCols;
+    const total = allRouteStages.length;
+    const mergeLastSingle = total > baseCols && total % baseCols === 1;
+    const rowCount = mergeLastSingle ? Math.floor(total / baseCols) : Math.ceil(total / baseCols);
+    const rows: Array<{
+      rowIndex: number;
+      rowCols: number;
+      isReversed: boolean;
+      slots: Array<{ stage: any; index: number } | null>;
+      turnSegStartIdx: number;
+    }> = [];
+    let cursor = 0;
+    for (let r = 0; r < rowCount; r++) {
+      const isLastMerged = mergeLastSingle && r === rowCount - 1;
+      const rowCols = isLastMerged ? baseCols + 1 : baseCols;
+      const count = isLastMerged ? baseCols + 1 : Math.min(baseCols, total - cursor);
+      const slice = allRouteStages.slice(cursor, cursor + count).map((stage, offset) => ({
+        stage,
+        index: cursor + offset,
+      }));
+      const isReversed = r % 2 === 1;
+      const slots: Array<{ stage: any; index: number } | null> = Array(rowCols).fill(null);
+      slice.forEach((entry, offset) => {
+        slots[isReversed ? rowCols - 1 - offset : offset] = entry;
+      });
+      rows.push({
+        rowIndex: r,
+        rowCols,
+        isReversed,
+        slots,
+        turnSegStartIdx: cursor + count - 1,
+      });
+      cursor += count;
+    }
+    return rows;
+  }, [allRouteStages, timelineCols]);
+
   // Coordinates
   const stopCoords = useMemo(() => {
     if (studentStage?.latitude && studentStage?.longitude) {
@@ -439,7 +567,6 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
       webViewRef.current.injectJavaScript(`
         if (window.map) {
           window.map.flyTo([${busCoords.lat}, ${busCoords.lng}], 16, { animate: true });
-          if (window.busMarker) window.busMarker.openPopup();
         }
         true;
       `);
@@ -582,7 +709,7 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
 
           window.busMarker = L.marker([${busLat}, ${busLng}], {
             icon: createBusIcon(${busHeading}, ${isMoving})
-          }).addTo(map).bindPopup('<b>🚌 Live Bus: ${busLabel}</b><br>Speed: ${liveSpeed} km/h<br>Status: ${isMoving ? "In Motion" : "Stationary"}');
+          }).addTo(map);
 
           // Bounds fitter
           window.fitAllBounds = function() {
@@ -595,7 +722,6 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
           setTimeout(function() {
             if (window.busMarker) {
               map.setView([${busLat}, ${busLng}], 16, { animate: true });
-              window.busMarker.openPopup();
             }
           }, 350);
 
@@ -604,7 +730,6 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
             if (window.busMarker) {
               window.busMarker.setLatLng([lat, lng]);
               window.busMarker.setIcon(createBusIcon(heading, moving));
-              window.busMarker.setPopupContent('<b>🚌 Live Bus: ${busLabel}</b><br>Speed: ' + speed + ' km/h<br>Status: ' + (moving ? "In Motion" : "Stationary"));
             }
           };
         </script>
@@ -801,217 +926,242 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
         </View>
       </View>
 
-      {/* ── 1. MINIMAL TRANSIT PASS CARD ── */}
-      <View style={styles.passCard}>
-        <View style={styles.passHeaderRow}>
-          <View style={styles.passBadgeGroup}>
-            {activePass.routeId ? (
-              <View style={styles.routeIdBadge}>
-                <Text style={styles.routeIdText}>{activePass.routeId}</Text>
-              </View>
-            ) : null}
-            <Text style={styles.passTitle} numberOfLines={1}>
-              {pt('Transport Pass')}
+      {/* ── 1. ROUTE STAGES SERPENTINE TIMELINE CARD ── */}
+      <View style={styles.timelineCard}>
+        {/* Live Bus Current Location Pill + Legend */}
+        <View style={styles.timelineMetaBar}>
+          <View style={styles.timelineBusPill}>
+            <Bus size={13} color="#0047BA" />
+            <Text style={styles.timelineBusPillText} numberOfLines={1}>
+              {busRouteProgress.hasGps
+                ? busRouteProgress.statusText
+                : pt('Waiting for live bus GPS...')}
             </Text>
-            <View style={styles.activePill}>
-              <View style={styles.activePillDot} />
-              <Text style={styles.activePillText}>{pt('ACTIVE')}</Text>
+          </View>
+          <View style={styles.timelineLegendRow}>
+            <View style={styles.timelineLegendItem}>
+              <View style={[styles.timelineLegendDot, { backgroundColor: '#10B981' }]} />
+              <Text style={styles.timelineLegendText}>{pt('Passed')}</Text>
             </View>
-          </View>
-
-          <TouchableOpacity
-            style={styles.gpsSignalBadge}
-            onPress={fetchLiveGps}
-            activeOpacity={0.7}
-          >
-            <Radio size={11} color="#059669" />
-            <Text style={styles.gpsPingTime} numberOfLines={1}>
-              {lastPingTime === 'Just now'
-                ? pt('Just now')
-                : lastPingTime.endsWith('s ago')
-                ? `${lastPingTime.replace('s ago', '')}${pt('s ago')}`
-                : lastPingTime}
-            </Text>
-            {isRefreshingGps && <ActivityIndicator size="small" color="#059669" style={{ marginLeft: 2 }} />}
-          </TouchableOpacity>
-        </View>
-
-        {/* Minimal 3-Column Pass Metrics */}
-        <View style={styles.passDetailsTopRow}>
-          <View style={styles.passDetailTopItem}>
-            <Text style={styles.passDetailTopLabel} numberOfLines={1}>
-              {pt('PASS NO.')}
-            </Text>
-            <Text style={styles.passDetailTopVal} numberOfLines={1} adjustsFontSizeToFit>
-              {activePass.applicationNumber || activePass.requestId || `#${activePass.passNumber || 'PASS-01'}`}
-            </Text>
-          </View>
-          <View style={styles.passDetailTopDivider} />
-          <View style={styles.passDetailTopItem}>
-            <Text style={styles.passDetailTopLabel} numberOfLines={1} adjustsFontSizeToFit>
-              {pt('ACADEMIC YEAR')}
-            </Text>
-            <Text style={styles.passDetailTopVal} numberOfLines={1} adjustsFontSizeToFit>
-              {activePass.academicYear || '2024-2025'}
-            </Text>
-          </View>
-          <View style={styles.passDetailTopDivider} />
-          <View style={styles.passDetailTopItem}>
-            <Text style={styles.passDetailTopLabel} numberOfLines={1}>
-              {pt('ANNUAL FARE')}
-            </Text>
-            <Text style={styles.passDetailTopVal} numberOfLines={1} adjustsFontSizeToFit>
-              {activePass.fare ? `₹${Number(activePass.fare).toLocaleString()}` : pt('Allocated')}
-            </Text>
-          </View>
-        </View>
-
-        {/* Minimal Corridor + Stops Row */}
-        <View style={styles.corridorRow}>
-          <View style={styles.corridorPathWrap}>
-            <View style={styles.corridorOriginDot} />
-            <Text style={styles.corridorPoint} numberOfLines={1}>
-              {originDisplayName}
-            </Text>
-            <ChevronRight size={13} color="#94A3B8" />
-            <Text style={styles.corridorPoint} numberOfLines={1}>
-              {destinationDisplayName}
-            </Text>
-          </View>
-
-          <TouchableOpacity
-            style={styles.schedulePillBtn}
-            onPress={() => setShowFullRouteModal(true)}
-            activeOpacity={0.8}
-          >
-            <Navigation size={11} color="#0047BA" />
-            <Text style={styles.schedulePillText} numberOfLines={1}>
-              {allRouteStages.length > 0 ? `${allRouteStages.length} ${pt('Stops')}` : pt('Route')}
-            </Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      {/* ── 2. MINIMAL TWO-COLUMN INFO ROW (BOARDING STOP & ASSIGNED BUS) ── */}
-      <View style={[styles.statGrid, isCompactScreen && styles.statGridCompact]}>
-        <View style={styles.statCardMinimal}>
-          <View style={styles.statCardHeader}>
-            <View style={[styles.statIconCircle, { backgroundColor: '#ECFDF5' }]}>
-              <MapPin size={14} color="#059669" />
+            <View style={styles.timelineLegendItem}>
+              <View style={[styles.timelineLegendDot, { backgroundColor: '#0047BA' }]} />
+              <Text style={styles.timelineLegendText}>{pt('Bus')}</Text>
             </View>
-            <Text style={styles.statCardLabel}>{pt('BOARDING STOP')}</Text>
-          </View>
-          <Text style={styles.statCardTitle} numberOfLines={1}>
-            {stopDisplayName}
-          </Text>
-          <Text style={styles.statCardSub} numberOfLines={1}>
-            {studentStageIndex ? `${pt('Stage')} #${studentStageIndex}` : pt('Your Stop')}
-            {distanceBusToStop ? ` • ~${distanceBusToStop} ${pt('km away')}` : ''}
-          </Text>
-        </View>
-
-        <View style={styles.statCardMinimal}>
-          <View style={styles.statCardHeader}>
-            <View style={[styles.statIconCircle, { backgroundColor: '#EFF6FF' }]}>
-              <Bus size={14} color="#0047BA" />
-            </View>
-            <Text style={styles.statCardLabel}>{pt('ASSIGNED BUS')}</Text>
-          </View>
-          <Text style={styles.statCardTitle} numberOfLines={1}>
-            {busPlateNumber}
-          </Text>
-          <View style={styles.statCardFooter}>
-            <View
-              style={[
-                styles.busMiniStatusBadge,
-                isMoving ? styles.busMiniStatusMoving : styles.busMiniStatusStationary,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.busMiniStatusText,
-                  isMoving ? styles.busMiniTextMoving : styles.busMiniTextStationary,
-                ]}
-                numberOfLines={1}
-              >
-                {isMoving ? `${pt('Moving')} (${liveSpeed} km/h)` : pt('Parked')}
-              </Text>
+            <View style={styles.timelineLegendItem}>
+              <View style={[styles.timelineLegendDot, { backgroundColor: '#F59E0B' }]} />
+              <Text style={styles.timelineLegendText}>{pt('Yours')}</Text>
             </View>
           </View>
         </View>
-      </View>
 
-      {/* ── 3. MINIMAL LIVE TELEMETRY & ETA BAR ── */}
-      <View
-        style={[
-          styles.movementBar,
-          isMoving ? styles.movementBarMoving : styles.movementBarStationary,
-        ]}
-      >
-        <View style={styles.movementLeft}>
-          <View
-            style={[
-              styles.speedCircle,
-              isMoving ? styles.speedCircleMoving : styles.speedCircleStationary,
-            ]}
-          >
-            <Text style={[styles.speedVal, isMoving && styles.speedValMoving]}>
-              {isMoving ? liveSpeed : '0'}
-            </Text>
-            <Text style={styles.speedUnit}>{pt('KM/H')}</Text>
+        {/* Serpentine Timeline Rows (L→R, Down, R→L) */}
+        {serpentineRows.length > 0 && (
+          <View style={styles.serpentineWrap}>
+            {serpentineRows.map((row) => {
+              const isLastRow = row.rowIndex === serpentineRows.length - 1;
+              const turnCol = row.isReversed ? 0 : row.rowCols - 1;
+              const turnPassed =
+                busRouteProgress.hasGps && busRouteProgress.reachedIdx >= row.turnSegStartIdx + 1;
+              const busInTurn =
+                busRouteProgress.hasGps && busRouteProgress.inTransitAfterIdx === row.turnSegStartIdx;
+
+              return (
+                <View key={row.rowIndex}>
+                  <View style={styles.serpentineRow}>
+                    {row.slots.map((entry, colIdx) => {
+                      if (!entry) {
+                        return <View key={`empty-${row.rowIndex}-${colIdx}`} style={styles.serpentineCell} />;
+                      }
+
+                      const { stage, index } = entry;
+                      const isCampus =
+                        Boolean(stage.isCampusDestination) || index === allRouteStages.length - 1;
+                      const isStudentStop =
+                        studentStageIndex != null && index + 1 === studentStageIndex;
+                      const isBusHere =
+                        busRouteProgress.hasGps && busRouteProgress.atStageIndex === index;
+                      const isPassed =
+                        busRouteProgress.hasGps &&
+                        busRouteProgress.reachedIdx > index &&
+                        !isBusHere;
+
+                      const rightEntry = colIdx < row.rowCols - 1 ? row.slots[colIdx + 1] : null;
+                      const hasRightConnector = Boolean(rightEntry);
+                      const segStartIdx = rightEntry ? Math.min(index, rightEntry.index) : -1;
+                      const rightSegPassed =
+                        hasRightConnector &&
+                        busRouteProgress.hasGps &&
+                        busRouteProgress.reachedIdx >= segStartIdx + 1;
+                      const busInRightSeg =
+                        hasRightConnector &&
+                        busRouteProgress.hasGps &&
+                        busRouteProgress.inTransitAfterIdx === segStartIdx;
+
+                      const leftEntry = colIdx > 0 ? row.slots[colIdx - 1] : null;
+                      const hasLeftConnector = Boolean(leftEntry);
+                      const leftSegStartIdx = leftEntry ? Math.min(index, leftEntry.index) : -1;
+                      const leftSegPassed =
+                        hasLeftConnector &&
+                        busRouteProgress.hasGps &&
+                        busRouteProgress.reachedIdx >= leftSegStartIdx + 1;
+
+                      return (
+                        <View key={stage._id || index} style={styles.serpentineCell}>
+                          <View style={styles.serpentineTrackRow}>
+                            {hasLeftConnector && (
+                              <View
+                                style={[
+                                  styles.serpentineLineLeft,
+                                  leftSegPassed && styles.serpentineLinePassed,
+                                ]}
+                              />
+                            )}
+                            {hasRightConnector && (
+                              <View
+                                style={[
+                                  styles.serpentineLineRight,
+                                  rightSegPassed && styles.serpentineLinePassed,
+                                ]}
+                              />
+                            )}
+
+                            {/* Direction arrow or live bus on segment between colIdx and colIdx+1 */}
+                            {hasRightConnector && (
+                              <View style={styles.serpentineEdgeMid} pointerEvents="none">
+                                {busInRightSeg ? (
+                                  <View style={styles.serpentineLiveBusChip}>
+                                    <Bus size={10} color="#FFFFFF" />
+                                    {row.isReversed ? (
+                                      <ArrowLeft size={9} color="#FFFFFF" />
+                                    ) : (
+                                      <ArrowRight size={9} color="#FFFFFF" />
+                                    )}
+                                  </View>
+                                ) : (
+                                  <View
+                                    style={[
+                                      styles.serpentineArrowBadge,
+                                      rightSegPassed && styles.serpentineArrowBadgePassed,
+                                    ]}
+                                  >
+                                    {row.isReversed ? (
+                                      <ArrowLeft size={9} color={rightSegPassed ? '#059669' : '#94A3B8'} />
+                                    ) : (
+                                      <ArrowRight size={9} color={rightSegPassed ? '#059669' : '#94A3B8'} />
+                                    )}
+                                  </View>
+                                )}
+                              </View>
+                            )}
+
+                            <TouchableOpacity
+                              activeOpacity={0.8}
+                              onPress={() => {
+                                if (stage.latitude && stage.longitude && webViewRef.current) {
+                                  webViewRef.current.injectJavaScript(`
+                                    if (window.map) {
+                                      window.map.flyTo([${Number(stage.latitude)}, ${Number(stage.longitude)}], 16, { animate: true });
+                                    }
+                                    true;
+                                  `);
+                                }
+                              }}
+                              style={[
+                                styles.serpentineNode,
+                                isBusHere
+                                  ? styles.serpentineNodeBus
+                                  : isStudentStop
+                                  ? styles.serpentineNodeStudent
+                                  : isPassed
+                                  ? styles.serpentineNodePassed
+                                  : isCampus
+                                  ? styles.serpentineNodeCampus
+                                  : styles.serpentineNodePending,
+                              ]}
+                            >
+                              {isBusHere ? (
+                                <Bus size={13} color="#FFFFFF" />
+                              ) : (
+                                <Text
+                                  style={[
+                                    styles.serpentineNodeNum,
+                                    (isPassed || isStudentStop || isCampus) && { color: '#FFFFFF' },
+                                  ]}
+                                >
+                                  {index + 1}
+                                </Text>
+                              )}
+                            </TouchableOpacity>
+                          </View>
+
+                          <Text
+                            style={[
+                              styles.serpentineStageName,
+                              isBusHere && { color: '#0047BA', fontWeight: '800' },
+                              !isBusHere && isStudentStop && { color: '#B45309', fontWeight: '800' },
+                              !isBusHere && !isStudentStop && isPassed && { color: '#059669' },
+                            ]}
+                            numberOfLines={1}
+                            ellipsizeMode="tail"
+                          >
+                            {stage.stageName}
+                          </Text>
+                          {isBusHere ? (
+                            <View style={styles.serpentineTagBus}>
+                              <Text style={styles.serpentineTagBusText}>{pt('BUS HERE')}</Text>
+                            </View>
+                          ) : isStudentStop ? (
+                            <View style={styles.serpentineTagStudent}>
+                              <Text style={styles.serpentineTagStudentText}>{pt('YOUR STOP')}</Text>
+                            </View>
+                          ) : null}
+                        </View>
+                      );
+                    })}
+                  </View>
+
+                  {/* Vertical Turn Connector between rows */}
+                  {!isLastRow && (
+                    <View style={styles.serpentineTurnRow}>
+                      {Array.from({ length: row.rowCols }).map((_, cIdx) => {
+                        if (cIdx !== turnCol) {
+                          return <View key={`vempty-${row.rowIndex}-${cIdx}`} style={styles.serpentineCell} />;
+                        }
+                        return (
+                          <View key={`vturn-${row.rowIndex}-${cIdx}`} style={styles.serpentineTurnCell}>
+                            <View
+                              style={[
+                                styles.serpentineVertLine,
+                                turnPassed && styles.serpentineLinePassed,
+                              ]}
+                            />
+                            <View style={styles.serpentineTurnMid}>
+                              {busInTurn ? (
+                                <View style={styles.serpentineLiveBusChip}>
+                                  <Bus size={10} color="#FFFFFF" />
+                                  <ArrowDown size={9} color="#FFFFFF" />
+                                </View>
+                              ) : (
+                                <View
+                                  style={[
+                                    styles.serpentineArrowBadge,
+                                    turnPassed && styles.serpentineArrowBadgePassed,
+                                  ]}
+                                >
+                                  <ArrowDown size={9} color={turnPassed ? '#059669' : '#94A3B8'} />
+                                </View>
+                              )}
+                            </View>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  )}
+                </View>
+              );
+            })}
           </View>
-
-          <View style={styles.movementCol}>
-            <View style={styles.motionStatusRow}>
-              <View
-                style={[
-                  styles.motionDot,
-                  isMoving ? styles.motionDotMoving : styles.motionDotStationary,
-                ]}
-              />
-              <Text
-                style={[
-                  styles.motionStatusText,
-                  isMoving ? styles.motionTextMoving : styles.motionTextStationary,
-                ]}
-              >
-                {isMoving ? pt('IN MOTION') : pt('STATIONARY')}
-              </Text>
-              {busHeading > 0 && (
-                <Text style={styles.headingBadge}>
-                  {getCompassDirection(busHeading)} {busHeading}°
-                </Text>
-              )}
-            </View>
-            <Text style={styles.movementSub} numberOfLines={1}>
-              {isMoving
-                ? `${pt('Heading to')} ${stopDisplayName}`
-                : `${pt('Parked')} • ${pt('Engine')} ${ignitionActive ? pt('ON') : pt('OFF')}`}
-            </Text>
-          </View>
-        </View>
-
-        <View style={styles.etaCol}>
-          {etaToStop ? (
-            <>
-              <Text style={[styles.etaClock, isMoving ? styles.etaClockMoving : styles.etaClockIdle]}>
-                {isMoving ? `${pt('ETA')} ~${etaToStop.etaClock}` : `${pt('ETA')} —`}
-              </Text>
-              <Text style={styles.etaDuration} numberOfLines={1}>
-                {isMoving
-                  ? `${etaToStop.formattedTime} (${distanceBusToStop || '—'} km)`
-                  : pt('Bus Stopped')}
-              </Text>
-            </>
-          ) : (
-            <>
-              <Text style={styles.etaClockIdle}>{pt('Tracking')}</Text>
-              <Text style={styles.etaDuration} numberOfLines={1}>
-                {distanceBusToStop ? `~${distanceBusToStop} ${pt('km away')}` : pt('Live Telemetry')}
-              </Text>
-            </>
-          )}
-        </View>
+        )}
       </View>
 
       {/* ── 4. LIVE TRACKING MAP (Responsive height, opens directly on Live Bus option) ── */}
@@ -1124,6 +1274,75 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
             <Text style={styles.noPhoneText}>{pt('Helpline Active')}</Text>
           </View>
         )}
+      </View>
+
+      {/* ── 6. TRANSPORT PASS DETAILS CARD (BOTTOM) ── */}
+      <View style={styles.passCard}>
+        <View style={styles.passHeaderRow}>
+          <View style={styles.passBadgeGroup}>
+            {activePass.routeId ? (
+              <View style={styles.routeIdBadge}>
+                <Text style={styles.routeIdText}>{activePass.routeId}</Text>
+              </View>
+            ) : null}
+            <Text style={styles.passTitle} numberOfLines={1}>
+              {pt('Transport Pass Details')}
+            </Text>
+          </View>
+          <View style={styles.activePill}>
+            <View style={styles.activePillDot} />
+            <Text style={styles.activePillText}>{pt('ACTIVE')}</Text>
+          </View>
+        </View>
+
+        <View style={styles.passDetailsTopRow}>
+          <View style={styles.passDetailTopItem}>
+            <Text style={styles.passDetailTopLabel} numberOfLines={1}>
+              {pt('PASS NO.')}
+            </Text>
+            <Text style={styles.passDetailTopVal} numberOfLines={1} adjustsFontSizeToFit>
+              {activePass.applicationNumber || activePass.requestId || `#${activePass.passNumber || 'PASS-01'}`}
+            </Text>
+          </View>
+          <View style={styles.passDetailTopDivider} />
+          <View style={styles.passDetailTopItem}>
+            <Text style={styles.passDetailTopLabel} numberOfLines={1} adjustsFontSizeToFit>
+              {pt('ACADEMIC YEAR')}
+            </Text>
+            <Text style={styles.passDetailTopVal} numberOfLines={1} adjustsFontSizeToFit>
+              {activePass.academicYear || '2024-2025'}
+            </Text>
+          </View>
+          <View style={styles.passDetailTopDivider} />
+          <View style={styles.passDetailTopItem}>
+            <Text style={styles.passDetailTopLabel} numberOfLines={1}>
+              {pt('ANNUAL FARE')}
+            </Text>
+            <Text style={styles.passDetailTopVal} numberOfLines={1} adjustsFontSizeToFit>
+              {activePass.fare ? `₹${Number(activePass.fare).toLocaleString()}` : pt('Allocated')}
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.passDetailsTopRow}>
+          <View style={styles.passDetailTopItem}>
+            <Text style={styles.passDetailTopLabel} numberOfLines={1}>
+              {pt('BOARDING STOP')}
+            </Text>
+            <Text style={styles.passDetailTopVal} numberOfLines={1} adjustsFontSizeToFit>
+              {stopDisplayName}
+            </Text>
+          </View>
+          <View style={styles.passDetailTopDivider} />
+          <View style={styles.passDetailTopItem}>
+            <Text style={styles.passDetailTopLabel} numberOfLines={1}>
+              {pt('ASSIGNED BUS')}
+            </Text>
+            <Text style={styles.passDetailTopVal} numberOfLines={1} adjustsFontSizeToFit>
+              {busPlateNumber}
+            </Text>
+          </View>
+        </View>
       </View>
 
       {/* ═══════════════════════════════════════════════════════════════════ */}
@@ -1570,6 +1789,235 @@ const styles = StyleSheet.create({
     color: 'rgba(255, 255, 255, 0.88)',
     lineHeight: 16,
     marginTop: 5,
+  },
+
+  /* ── 1. Route Stages Serpentine Timeline Card ──────────────────── */
+  timelineCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    gap: 10,
+  },
+  timelineMetaBar: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingBottom: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  timelineBusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#EFF6FF',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    maxWidth: '100%',
+  },
+  timelineBusPillText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#0047BA',
+    flexShrink: 1,
+  },
+  timelineLegendRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  timelineLegendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  timelineLegendDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  timelineLegendText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  serpentineWrap: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 6,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  serpentineRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  serpentineCell: {
+    flex: 1,
+    alignItems: 'center',
+    paddingHorizontal: 2,
+  },
+  serpentineTrackRow: {
+    width: '100%',
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  serpentineLineLeft: {
+    position: 'absolute',
+    left: 0,
+    right: '50%',
+    height: 3,
+    backgroundColor: '#CBD5E1',
+  },
+  serpentineLineRight: {
+    position: 'absolute',
+    left: '50%',
+    right: 0,
+    height: 3,
+    backgroundColor: '#CBD5E1',
+  },
+  serpentineLinePassed: {
+    backgroundColor: '#10B981',
+  },
+  serpentineEdgeMid: {
+    position: 'absolute',
+    right: -12,
+    zIndex: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  serpentineArrowBadge: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  serpentineArrowBadgePassed: {
+    backgroundColor: '#ECFDF5',
+    borderColor: '#10B981',
+  },
+  serpentineLiveBusChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    backgroundColor: '#0047BA',
+    paddingHorizontal: 5,
+    paddingVertical: 3,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+    elevation: 3,
+  },
+  serpentineNode: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    zIndex: 10,
+  },
+  serpentineNodePending: {
+    backgroundColor: '#FFFFFF',
+    borderColor: '#94A3B8',
+  },
+  serpentineNodePassed: {
+    backgroundColor: '#10B981',
+    borderColor: '#FFFFFF',
+  },
+  serpentineNodeBus: {
+    backgroundColor: '#0047BA',
+    borderColor: '#FFFFFF',
+    transform: [{ scale: 1.12 }],
+  },
+  serpentineNodeStudent: {
+    backgroundColor: '#F59E0B',
+    borderColor: '#FFFFFF',
+  },
+  serpentineNodeCampus: {
+    backgroundColor: '#7C3AED',
+    borderColor: '#FFFFFF',
+  },
+  serpentineNodeNum: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  serpentineStageName: {
+    width: '100%',
+    fontSize: 8.5,
+    fontWeight: '600',
+    color: '#0F172A',
+    textAlign: 'center',
+    lineHeight: 11,
+    marginTop: 4,
+  },
+  serpentineStageTime: {
+    fontSize: 9,
+    fontWeight: '600',
+    color: '#64748B',
+    marginTop: 2,
+  },
+  serpentineTagBus: {
+    marginTop: 3,
+    backgroundColor: '#0047BA',
+    paddingHorizontal: 5,
+    paddingVertical: 1.5,
+    borderRadius: 4,
+  },
+  serpentineTagBusText: {
+    fontSize: 8,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: 0.4,
+  },
+  serpentineTagStudent: {
+    marginTop: 3,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#FCD34D',
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderRadius: 4,
+  },
+  serpentineTagStudentText: {
+    fontSize: 8,
+    fontWeight: '800',
+    color: '#92400E',
+    letterSpacing: 0.3,
+  },
+  serpentineTurnRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  serpentineTurnCell: {
+    flex: 1,
+    height: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  serpentineVertLine: {
+    width: 3,
+    height: '100%',
+    backgroundColor: '#CBD5E1',
+  },
+  serpentineTurnMid: {
+    position: 'absolute',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 
   /* ── 1. Minimal Pass Overview Card ───────────────────────────────── */

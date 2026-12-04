@@ -18,6 +18,7 @@ interface AuthContextType {
   switchChild: (studentId: number | string) => Promise<boolean>;
   logout: () => Promise<void>;
   refreshSession: () => Promise<void>;
+  updateUser: (patch: Record<string, any>) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType>({} as AuthContextType);
@@ -178,12 +179,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const updateUser = async (patch: Record<string, any>) => {
+    setUser((prev) => {
+      if (!prev) return prev;
+      const merged = { ...prev, ...patch } as any;
+      AsyncStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(merged)).catch(() => {});
+      return merged;
+    });
+  };
+
   const refreshSession = async () => {
     try {
       const res = await authService.verifyToken();
       if (res?.token) {
         setToken(res.token);
         await AsyncStorage.setItem(STORAGE_KEYS.TOKEN, res.token);
+      }
+      if (res?.user) {
+        setUser((prev) => {
+          const merged = { ...(prev || {}), ...res.user } as any;
+          AsyncStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(merged)).catch(() => {});
+          return merged;
+        });
       }
     } catch (err: any) {
       if (err?.response?.status === 401) {
@@ -207,6 +224,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         switchChild,
         logout,
         refreshSession,
+        updateUser,
       }}
     >
       {children}

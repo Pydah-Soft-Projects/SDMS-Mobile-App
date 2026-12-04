@@ -15,6 +15,11 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, usePathname } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
+import RegistrationPendingModal from './RegistrationPendingModal';
+import {
+  isAllowedWhenRegistrationPending,
+  isRegistrationPendingForUser,
+} from '../utils/registrationRestriction';
 import {
   X,
   Home,
@@ -330,8 +335,10 @@ export const StudentSidebarDrawer: React.FC<StudentSidebarDrawerProps> = ({
   layoutSettings: externalLayoutSettings,
 }) => {
   const router = useRouter();
-  const { user, logout } = useAuth();
+  const { user, userType, logout } = useAuth();
   const student = user as any;
+  const isRegPending = isRegistrationPendingForUser(user, userType);
+  const [showRestrictionModal, setShowRestrictionModal] = useState(false);
 
   const [internalLayout, setInternalLayout] = useState<Record<string, boolean> | null>(
     externalLayoutSettings || null
@@ -446,6 +453,11 @@ export const StudentSidebarDrawer: React.FC<StudentSidebarDrawerProps> = ({
   };
 
   const handleItemPress = (item: SDMSModuleItem) => {
+    if (isRegPending && !isAllowedWhenRegistrationPending(item.id)) {
+      handleClose();
+      setTimeout(() => setShowRestrictionModal(true), 220);
+      return;
+    }
     handleClose();
     if (item.isTab && item.tabRoute) {
       if (item.tabParam) {
@@ -492,6 +504,7 @@ export const StudentSidebarDrawer: React.FC<StudentSidebarDrawerProps> = ({
   });
 
   return (
+    <>
     <Modal visible={modalVisible} animationType="none" transparent onRequestClose={handleClose}>
       <View style={styles.overlay}>
         {/* Animated backdrop with touch dismiss */}
@@ -626,6 +639,11 @@ export const StudentSidebarDrawer: React.FC<StudentSidebarDrawerProps> = ({
         </Animated.View>
       </View>
     </Modal>
+    <RegistrationPendingModal
+      visible={showRestrictionModal}
+      onClose={() => setShowRestrictionModal(false)}
+    />
+    </>
   );
 };
 

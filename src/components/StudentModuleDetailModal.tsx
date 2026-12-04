@@ -79,6 +79,7 @@ import StudentTransportView from './StudentTransportView';
 import StudentServicesView from './StudentServicesView';
 import StudentHostelView from './StudentHostelView';
 import StudentAcademicsView from './StudentAcademicsView';
+import StudentSemesterRegistrationView from './StudentSemesterRegistrationView';
 import { ModuleContentSkeleton } from './SkeletonLoader';
 import logger from '../utils/logger';
 import studentService from '../services/studentService';
@@ -1003,64 +1004,12 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
 
             {/* 3. Semester Registration Details */}
             {module.id === 'semester-registration' && (
-              <View style={styles.section}>
-                {data?.student ? (
-                  <>
-                    <View style={styles.card}>
-                      <View style={styles.cardHeader}>
-                        <Text style={styles.cardTitle}>{pt('Academic Enrollment Record')}</Text>
-                        <View style={[styles.pillBadge, { backgroundColor: '#DCFCE7' }]}>
-                          <Text style={[styles.pillBadgeText, { color: '#15803D' }]}>
-                            {pt((data.student.registration_status || 'Completed').toUpperCase())}
-                          </Text>
-                        </View>
-                      </View>
-                      <View style={styles.infoRow}>
-                        <Text style={styles.infoLabel}>{pt('Student Name')}:</Text>
-                        <Text style={styles.infoVal}>{data.student.student_name || student?.name || pt('On File')}</Text>
-                      </View>
-                      <View style={styles.infoRow}>
-                        <Text style={styles.infoLabel}>{pt('Admission No')}:</Text>
-                        <Text style={styles.infoVal}>{data.student.admission_number || admissionNo}</Text>
-                      </View>
-                      <View style={styles.infoRow}>
-                        <Text style={styles.infoLabel}>{pt('Branch & Term')}:</Text>
-                        <Text style={styles.infoVal}>
-                          {data.student.branch || branch} • {pt('Sem')} {data.student.current_semester || semester}
-                        </Text>
-                      </View>
-                      <View style={styles.infoRow}>
-                        <Text style={styles.infoLabel}>{pt('Enrollment Quota')}:</Text>
-                        <Text style={styles.infoVal}>{data.student.stud_type || quota || 'CONV'}</Text>
-                      </View>
-                    </View>
-
-                    {data?.scholarship && (
-                      <View style={styles.card}>
-                        <Text style={styles.cardTitle}>{pt('Registration Stage Verification')}</Text>
-                        <View style={styles.infoRow}>
-                          <Text style={styles.infoLabel}>{pt('Scholarship Quota')}:</Text>
-                          <Text style={[styles.infoVal, { color: '#15803D' }]}>
-                            {data.scholarship.student?.scholar_status || pt('Eligible')}
-                          </Text>
-                        </View>
-                        <View style={styles.infoRow}>
-                          <Text style={styles.infoLabel}>{pt('Linked JVD Years')}:</Text>
-                          <Text style={styles.infoVal}>
-                            {data.scholarship.years?.length || 0} {pt('Academic Year(s) Registered')}
-                          </Text>
-                        </View>
-                      </View>
-                    )}
-                  </>
-                ) : (
-                  <View style={styles.emptyCard}>
-                    <ShieldCheck size={28} color="#94A3B8" />
-                    <Text style={styles.emptyTitle}>{pt('Registration Status Regular')}</Text>
-                    <Text style={styles.emptySub}>{pt('Active registered student record for admission #')}{admissionNo}.</Text>
-                  </View>
-                )}
-              </View>
+              <StudentSemesterRegistrationView
+                admissionNo={admissionNo}
+                initialStudent={data?.student || student}
+                initialScholarship={data?.scholarship || null}
+                onOpenScholarship={() => router.push('/student-module/scholarship' as any)}
+              />
             )}
 
             {/* 4. Scholarship (JVD / RTF Live Data) */}

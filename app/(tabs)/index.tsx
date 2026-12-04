@@ -17,6 +17,13 @@ import {
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
+import RegistrationPendingModal from '../../src/components/RegistrationPendingModal';
+import { OfflineDashboardBanner } from '../../src/components/OfflineNotice';
+import { useNetworkStatus } from '../../src/utils/networkStatus';
+import {
+  isAllowedWhenRegistrationPending,
+  isRegistrationPendingForUser,
+} from '../../src/utils/registrationRestriction';
 import {
   CalendarCheck,
   CreditCard,
@@ -146,8 +153,14 @@ export default function DashboardScreen() {
   const contentMaxWidth = Math.min(screenWidth, 720);
   const availableGridWidth = contentMaxWidth - horizontalPadding * 2;
   const portalCardWidth = Math.floor((availableGridWidth - gridGap * (portalColumns - 1)) / portalColumns);
+  const serviceGap = 12;
+  const visibleWholePortals = Math.max(3, Math.floor((availableGridWidth + serviceGap) / (68 + serviceGap)));
+  const serviceActionWidth = Math.floor((availableGridWidth - visibleWholePortals * serviceGap) / (visibleWholePortals + 0.5));
+  const serviceCircleSize = Math.min(Math.max(serviceActionWidth - 6, 52), 68);
+  const serviceImgSize = Math.round(serviceCircleSize * 0.76);
   const horizontalCardWidth = Math.min(Math.max(Math.floor(screenWidth * 0.62), 220), 280);
-  const { user, userType } = useAuth();
+  const { user, userType, updateUser } = useAuth();
+  const { isOffline, retry: retryNetwork } = useNetworkStatus();
 
   // If staff or admin user, render Staff Management Dashboard
   if (userType === 'staff' || userType === 'admin') {
@@ -210,6 +223,14 @@ export default function DashboardScreen() {
 
       if (profRes.status === 'fulfilled' && profRes.value) {
         setProfile(profRes.value);
+        const liveRegStatus = profRes.value?.registration_status;
+        if (
+          liveRegStatus &&
+          String(liveRegStatus).trim().toLowerCase() !==
+            String((user as any)?.registration_status || '').trim().toLowerCase()
+        ) {
+          updateUser({ registration_status: liveRegStatus });
+        }
       }
       if (attRes.status === 'fulfilled' && attRes.value) {
         setAttendance(attRes.value);
@@ -447,8 +468,23 @@ export default function DashboardScreen() {
   // Registration status check matching web version
   const isRegistrationCompleted = useMemo(() => {
     const reg = String(student?.registration_status || '').toLowerCase();
-    return reg === 'completed' || reg === 'regular';
+    return reg === 'completed' || reg === 'regular' || reg === 'temporary';
   }, [student]);
+
+  const isRegPending = useMemo(
+    () => isRegistrationPendingForUser(user, userType, student),
+    [user, userType, student]
+  );
+  const [showRestrictionModal, setShowRestrictionModal] = useState(false);
+
+  const navigateGuarded = (target: any) => {
+    const routePath = typeof target === 'string' ? target : target?.pathname;
+    if (isRegPending && !isAllowedWhenRegistrationPending(routePath)) {
+      setShowRestrictionModal(true);
+      return;
+    }
+    router.push(target as any);
+  };
 
   // Profile verified percentage check matching web version
   const isProfileVerified = useMemo(() => {
@@ -713,10 +749,11 @@ export default function DashboardScreen() {
           overScrollMode="never"
           nestedScrollEnabled={true}
         >
+          <OfflineDashboardBanner isOffline={isOffline} onRetry={retryNetwork} />
           {/* 1. STUDENT ACADEMIC INFO BANNER (Web Dashboard Style with Character Illustration) */}
           <TouchableOpacity
             style={styles.banner}
-            onPress={() => router.push('/(tabs)/profile' as any)}
+            onPress={() => navigateGuarded('/(tabs)/profile')}
             activeOpacity={0.92}
           >
             {/* Character Illustration Layered on Right (Exact Web Match) */}
@@ -790,7 +827,7 @@ export default function DashboardScreen() {
                 styles.metricCard,
                 { backgroundColor: todayAttendance.bg, borderColor: todayAttendance.border },
               ]}
-              onPress={() => router.push('/(tabs)/attendance' as any)}
+              onPress={() => navigateGuarded('/(tabs)/attendance')}
               activeOpacity={0.8}
             >
               <View style={styles.metricCardHeader}>
@@ -832,7 +869,7 @@ export default function DashboardScreen() {
                 styles.metricCard,
                 { backgroundColor: '#F6F5FF', borderColor: '#EDE9FE' },
               ]}
-              onPress={() => router.push('/(tabs)/attendance' as any)}
+              onPress={() => navigateGuarded('/(tabs)/attendance')}
               activeOpacity={0.8}
             >
               <View style={styles.metricCardHeader}>
@@ -888,20 +925,29 @@ export default function DashboardScreen() {
               return (
                 <TouchableOpacity
                   key={action.key}
-                  style={styles.serviceActionItem}
+                  style={[styles.serviceActionItem, { width: serviceActionWidth }]}
                   onPress={() => {
-                    router.push(action.route as any);
+                    navigateGuarded(action.route);
                   }}
                   activeOpacity={0.75}
                 >
                   <View
                     style={[
                       styles.serviceRoundedCard,
+                      {
+                        width: serviceCircleSize,
+                        height: serviceCircleSize,
+                        borderRadius: serviceCircleSize / 2,
+                      },
                       !imageSrc && { backgroundColor: action.iconBg },
                     ]}
                   >
                     {imageSrc ? (
-                      <Image source={imageSrc} style={styles.serviceImg} resizeMode="contain" />
+                      <Image
+                        source={imageSrc}
+                        style={{ width: serviceImgSize, height: serviceImgSize }}
+                        resizeMode="contain"
+                      />
                     ) : (
                       renderActionIcon(action.iconName, action.iconColor, 24)
                     )}
@@ -920,7 +966,7 @@ export default function DashboardScreen() {
               <View style={styles.sectionHeaderRow}>
                 <Text style={styles.sectionTitle}>Campus Events</Text>
                 <TouchableOpacity
-                  onPress={() => router.push({ pathname: '/(tabs)/announcements', params: { tab: 'events' } } as any)}
+                  onPress={() => navigateGuarded({ pathname: '/(tabs)/announcements', params: { tab: 'events' } })}
                   style={styles.viewAllRow}
                 >
                   <Text style={styles.viewAllText}>View All</Text>
@@ -941,7 +987,7 @@ export default function DashboardScreen() {
                     key={item.id}
                     style={[styles.eventCard, { width: horizontalCardWidth }]}
                     onPress={() =>
-                      router.push({
+                      navigateGuarded({
                         pathname: '/(tabs)/announcements',
                         params: {
                           tab: item.type === 'event' ? 'events' : 'announcements',
@@ -949,7 +995,7 @@ export default function DashboardScreen() {
                           type: item.type,
                           _t: String(Date.now()),
                         },
-                      } as any)
+                      })
                     }
                     activeOpacity={0.85}
                   >
@@ -1004,7 +1050,7 @@ export default function DashboardScreen() {
           {/* 5. EXPLORE LEARN BUILD BANNER (Full Card Background) */}
           <TouchableOpacity
             style={styles.exploreBannerContainer}
-            onPress={() => router.push('/student-module/clubs' as any)}
+            onPress={() => navigateGuarded('/student-module/clubs')}
             activeOpacity={0.88}
           >
             <ImageBackground
@@ -1046,7 +1092,7 @@ export default function DashboardScreen() {
                   )}
                 </View>
                 <TouchableOpacity
-                  onPress={() => router.push('/student-module/clubs' as any)}
+                  onPress={() => navigateGuarded('/student-module/clubs')}
                   style={styles.viewAllRow}
                 >
                   <Text style={styles.viewAllText}>View All</Text>
@@ -1068,10 +1114,10 @@ export default function DashboardScreen() {
                       key={club.id}
                       style={[styles.clubCard, { width: horizontalCardWidth }]}
                       onPress={() =>
-                        router.push({
+                        navigateGuarded({
                           pathname: '/student-module/clubs',
                           params: { clubId: String(club.id) },
-                        } as any)
+                        })
                       }
                       activeOpacity={0.85}
                     >
@@ -1143,7 +1189,7 @@ export default function DashboardScreen() {
             <View style={styles.sectionContainer}>
               <TouchableOpacity
                 style={styles.reportProblemCard}
-                onPress={() => router.push('/student-module/my-tickets' as any)}
+                onPress={() => navigateGuarded('/student-module/my-tickets')}
                 activeOpacity={0.88}
               >
                 <View style={styles.reportProblemBannerContainer}>
@@ -1175,9 +1221,10 @@ export default function DashboardScreen() {
         </ScrollView>
       )}
 
-
-
-
+      <RegistrationPendingModal
+        visible={showRestrictionModal}
+        onClose={() => setShowRestrictionModal(false)}
+      />
     </View>
   );
 }

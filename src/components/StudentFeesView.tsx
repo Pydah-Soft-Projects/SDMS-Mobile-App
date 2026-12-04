@@ -18,6 +18,7 @@ import {
   CheckCircle2,
   Clock,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   AlertCircle,
   X,
@@ -207,6 +208,7 @@ export default function StudentFeesView({
   const [paymentTarget, setPaymentTarget] = useState<any>(null);
   const [payAmountInput, setPayAmountInput] = useState('');
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
+  const [selectedFeeHead, setSelectedFeeHead] = useState<any>(null);
 
   const targetAdmissionNo =
     admissionNo ||
@@ -420,6 +422,7 @@ export default function StudentFeesView({
           t2Due !== '—' && t2Due !== '- - -'
             ? Number(String(t2Due).replace(/,/g, ''))
             : 0,
+        isInstallmentBased,
         paid,
         concession,
         balance,
@@ -453,6 +456,7 @@ export default function StudentFeesView({
       paid,
       concession,
       balance,
+      currentDue: t1Bal > 0 ? t1Bal : balance,
       t1Due: t1Bal > 0 ? formatNumber(t1Bal) : '—',
       t2Due: t2Bal > 0 ? formatNumber(t2Bal) : '—',
     };
@@ -797,111 +801,159 @@ export default function StudentFeesView({
                   </View>
                 </TouchableOpacity>
 
-                {/* Accordion Body */}
+                {/* Accordion Body: Unified Fee Heads List + Total Outstanding + Current Due + Pay Now */}
                 {isExpanded && (
                   <View style={styles.accordionBody}>
                     {yrInvoices.length > 0 ? (
-                      yrInvoices.map((row: any) => (
-                        <View key={row.rowKey} style={styles.invoiceCard}>
-                          {/* Invoice Card Top Row */}
-                          <View style={styles.invoiceTopRow}>
-                            <View style={{ flex: 1, paddingRight: 8 }}>
-                              <AppText style={styles.invoiceHeadTitle}>
-                                {row.headTitle}
+                      <>
+                        <View style={styles.yearHeadsCard}>
+                          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                            <View style={{ minWidth: '100%' }}>
+                              {/* Table Header */}
+                              <View style={styles.feeTableHeaderRow}>
+                                <AppText style={[styles.feeTableHeaderCell, { width: 130 }]}>
+                                  {pt('FEE HEAD')}
+                                </AppText>
+                                <AppText style={[styles.feeTableHeaderCell, { width: 66, textAlign: 'right' }]}>
+                                  {pt('TOTAL')}
+                                </AppText>
+                                <AppText style={[styles.feeTableHeaderCell, { width: 62, textAlign: 'right' }]}>
+                                  {pt('T1 DUE')}
+                                </AppText>
+                                <AppText style={[styles.feeTableHeaderCell, { width: 62, textAlign: 'right' }]}>
+                                  {pt('T2 DUE')}
+                                </AppText>
+                                <AppText style={[styles.feeTableHeaderCell, { width: 66, textAlign: 'right' }]}>
+                                  {pt('PAID')}
+                                </AppText>
+                                <AppText style={[styles.feeTableHeaderCell, { width: 66, textAlign: 'right' }]}>
+                                  {pt('DUE')}
+                                </AppText>
+                              </View>
+
+                              {/* Table Body Rows */}
+                              {yrInvoices.map((row: any, rowIdx: number) => (
+                                <TouchableOpacity
+                                  key={row.rowKey}
+                                  activeOpacity={0.75}
+                                  onPress={() => setSelectedFeeHead(row)}
+                                  style={[
+                                    styles.feeTableRow,
+                                    rowIdx % 2 === 1 && styles.feeTableRowAlt,
+                                  ]}
+                                >
+                                  <View style={{ width: 130, paddingRight: 6 }}>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                                      <AppText style={[styles.feeTableHeadName, { flexShrink: 1 }]} numberOfLines={2}>
+                                        {row.headTitle}
+                                      </AppText>
+                                      <ChevronRight size={12} color="#64748B" />
+                                    </View>
+                                    <AppText style={styles.feeTableHeadSub} numberOfLines={1}>
+                                      S{row.semester || 1} • {pt(row.status)}
+                                    </AppText>
+                                  </View>
+                                  <AppText style={[styles.feeTableCellVal, { width: 66, textAlign: 'right' }]} numberOfLines={1} adjustsFontSizeToFit>
+                                    ₹{formatNumber(row.totalFee)}
+                                  </AppText>
+                                  <AppText
+                                    style={[
+                                      styles.feeTableCellVal,
+                                      {
+                                        width: 62,
+                                        textAlign: 'right',
+                                        color: row.t1Due !== '—' && row.t1Due !== '- - -' ? '#DC2626' : '#64748B',
+                                      },
+                                    ]}
+                                    numberOfLines={1}
+                                    adjustsFontSizeToFit
+                                  >
+                                    {row.t1Due !== '—' && row.t1Due !== '- - -' ? `₹${row.t1Due}` : row.t1Due}
+                                  </AppText>
+                                  <AppText
+                                    style={[
+                                      styles.feeTableCellVal,
+                                      {
+                                        width: 62,
+                                        textAlign: 'right',
+                                        color: row.t2Due !== '—' && row.t2Due !== '- - -' ? '#DC2626' : '#64748B',
+                                      },
+                                    ]}
+                                    numberOfLines={1}
+                                    adjustsFontSizeToFit
+                                  >
+                                    {row.t2Due !== '—' && row.t2Due !== '- - -' ? `₹${row.t2Due}` : row.t2Due}
+                                  </AppText>
+                                  <AppText style={[styles.feeTableCellVal, { width: 66, textAlign: 'right', color: '#059669' }]} numberOfLines={1} adjustsFontSizeToFit>
+                                    ₹{formatNumber(row.paid)}
+                                  </AppText>
+                                  <AppText
+                                    style={[
+                                      styles.feeTableCellVal,
+                                      {
+                                        width: 66,
+                                        textAlign: 'right',
+                                        fontFamily: FontFamily.bold,
+                                        color: row.balance > 0 ? '#DC2626' : '#059669',
+                                      },
+                                    ]}
+                                    numberOfLines={1}
+                                    adjustsFontSizeToFit
+                                  >
+                                    ₹{formatNumber(row.balance)}
+                                  </AppText>
+                                </TouchableOpacity>
+                              ))}
+                            </View>
+                          </ScrollView>
+                        </View>
+
+                        {/* Year Summary: Total Outstanding, Current Due & Pay Now */}
+                        <View style={styles.yearDueSummaryBox}>
+                          <View style={styles.yearDueStatsRow}>
+                            <View style={styles.yearDueStatCol}>
+                              <AppText style={styles.yearDueStatLabel}>
+                                {pt('Total Outstanding')}
                               </AppText>
-                              <AppText style={styles.invoiceYearSem}>
-                                {row.yearSemLabel}
+                              <AppText
+                                style={[
+                                  styles.yearDueStatVal,
+                                  { color: yrTotals.balance > 0 ? '#DC2626' : '#059669' },
+                                ]}
+                              >
+                                ₹{formatNumber(yrTotals.balance)}
                               </AppText>
                             </View>
-
-                            <View>
-                              {row.status === 'Paid' && (
-                                <View style={styles.statusPaidBadge}>
-                                  <AppText style={styles.statusPaidText}>{pt('Paid')}</AppText>
-                                </View>
-                              )}
-                              {row.status === 'Unpaid' && (
-                                <View style={styles.statusUnpaidBadge}>
-                                  <AppText style={styles.statusUnpaidText}>{pt('Unpaid')}</AppText>
-                                </View>
-                              )}
-                              {row.status === 'Partial' && (
-                                <View style={styles.statusPartialBadge}>
-                                  <AppText style={styles.statusPartialText}>{pt('Partial')}</AppText>
-                                </View>
-                              )}
+                            <View style={styles.summarySplitDivider} />
+                            <View style={styles.yearDueStatCol}>
+                              <AppText style={styles.yearDueStatLabel}>
+                                {pt('Current Due')}
+                              </AppText>
+                              <AppText
+                                style={[
+                                  styles.yearDueStatVal,
+                                  { color: yrTotals.currentDue > 0 ? '#0F172A' : '#059669' },
+                                ]}
+                              >
+                                ₹{formatNumber(yrTotals.currentDue)}
+                              </AppText>
                             </View>
                           </View>
 
-                          {/* 6-Grid Breakdown Box */}
-                          <View style={styles.metricGrid}>
-                            <View style={styles.gridCell}>
-                              <AppText style={styles.gridCellLabel}>{pt('Total Fee')}</AppText>
-                              <AppText style={styles.gridCellVal}>
-                                ₹{formatNumber(row.totalFee)}
-                              </AppText>
-                            </View>
-                            <View style={styles.gridCell}>
-                              <AppText style={styles.gridCellLabel}>{pt('Paid')}</AppText>
-                              <AppText style={[styles.gridCellVal, { color: '#059669' }]}>
-                                ₹{formatNumber(row.paid)}
-                              </AppText>
-                            </View>
-                            <View style={styles.gridCell}>
-                              <AppText style={styles.gridCellLabel}>{pt('Concession')}</AppText>
-                              <AppText style={[styles.gridCellVal, { color: '#7C3AED' }]}>
-                                ₹{formatNumber(row.concession)}
-                              </AppText>
-                            </View>
-                            <View style={[styles.gridCell, styles.gridCellSecondRow]}>
-                              <AppText style={styles.gridCellLabel}>{pt('T1 Due')}</AppText>
-                              <AppText
-                                style={[
-                                  styles.gridCellVal,
-                                  row.t1Due !== '—' && row.t1Due !== '- - -'
-                                    ? { color: '#DC2626' }
-                                    : { color: '#64748B' },
-                                ]}
-                              >
-                                {row.t1Due}
-                              </AppText>
-                            </View>
-                            <View style={[styles.gridCell, styles.gridCellSecondRow]}>
-                              <AppText style={styles.gridCellLabel}>{pt('T2 Due')}</AppText>
-                              <AppText
-                                style={[
-                                  styles.gridCellVal,
-                                  row.t2Due !== '—' && row.t2Due !== '- - -'
-                                    ? { color: '#DC2626' }
-                                    : { color: '#64748B' },
-                                ]}
-                              >
-                                {row.t2Due}
-                              </AppText>
-                            </View>
-                            <View style={[styles.gridCell, styles.gridCellSecondRow]}>
-                              <AppText style={styles.gridCellLabel}>{pt('Balance')}</AppText>
-                              <AppText
-                                style={[
-                                  styles.gridCellVal,
-                                  { color: '#DC2626', fontFamily: FontFamily.bold },
-                                ]}
-                              >
-                                ₹{formatNumber(row.balance)}
-                              </AppText>
-                            </View>
-                          </View>
+                          <AppText style={styles.yearTotalsSub}>
+                            {pt('Total Fee')}: ₹{formatNumber(yrTotals.totalFee)} • {pt('Paid')}: ₹{formatNumber(yrTotals.paid)}
+                            {yrTotals.concession > 0 ? ` • ${pt('Concession')}: ₹${formatNumber(yrTotals.concession)}` : ''}
+                          </AppText>
 
-                          {/* Pay Now Button */}
-                          {row.balance > 0 ? (
+                          {yrTotals.balance > 0 ? (
                             <TouchableOpacity
                               style={styles.payNowBtn}
-                              onPress={() => openPaymentModal(row)}
-                              activeOpacity={0.8}
+                              onPress={() => openYearPaymentModal(yr, yrTotals, yrInvoices)}
+                              activeOpacity={0.85}
                             >
                               <CreditCard size={14} color="#FFFFFF" />
                               <AppText style={styles.payNowBtnText}>
-                                {pt('Pay Now')} (₹{formatNumber(row.balance)})
+                                {pt('Pay Now')} (₹{formatNumber(yrTotals.balance)})
                               </AppText>
                             </TouchableOpacity>
                           ) : (
@@ -911,7 +963,7 @@ export default function StudentFeesView({
                             </View>
                           )}
                         </View>
-                      ))
+                      </>
                     ) : (
                       <View style={styles.emptyAccordion}>
                         <AppText style={styles.emptyAccordionText}>
@@ -919,36 +971,6 @@ export default function StudentFeesView({
                             ? `${yr}వ సంవత్సరానికి ఫీజు వివరాలు లేవు.`
                             : `No fee records found for Year ${yr}.`}
                         </AppText>
-                      </View>
-                    )}
-
-                    {/* Year Total Summary Bar */}
-                    {yrInvoices.length > 0 && (
-                      <View style={styles.yearTotalsBar}>
-                        <View style={styles.yearTotalsInfo}>
-                          <AppText style={styles.yearTotalsTitle}>
-                            {isParentTelugu ? `మొత్తం (Y${yr})` : `TOTAL (Y${yr})`}
-                          </AppText>
-                          <AppText style={styles.yearTotalsSub}>
-                            {pt('Fee')}: ₹{formatNumber(yrTotals.totalFee)} • {pt('Paid')}: ₹{formatNumber(yrTotals.paid)}
-                          </AppText>
-                          <AppText style={styles.yearTotalsBal}>
-                            {pt('Due')}: ₹{formatNumber(yrTotals.balance)}
-                          </AppText>
-                        </View>
-
-                        {yrTotals.balance > 0 && (
-                          <TouchableOpacity
-                            style={styles.payAllDueBtn}
-                            onPress={() =>
-                              openYearPaymentModal(yr, yrTotals, yrInvoices)
-                            }
-                            activeOpacity={0.85}
-                          >
-                            <CreditCard size={13} color="#FFFFFF" />
-                            <AppText style={styles.payAllDueBtnText}>{pt('Pay All Due')}</AppText>
-                          </TouchableOpacity>
-                        )}
                       </View>
                     )}
                   </View>
@@ -1171,6 +1193,243 @@ export default function StudentFeesView({
           {renderContent()}
         </ScrollView>
       )}
+
+      {/* Term-wise Separation Modal on Fee Head Tap */}
+      {selectedFeeHead && (() => {
+        const formatShortDate = (dateVal: any) => {
+          if (!dateVal) return '—';
+          const d = new Date(dateVal);
+          if (isNaN(d.getTime())) return '—';
+          return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+        };
+
+        const totalFee = Number(selectedFeeHead.totalFee) || 0;
+        const paid = Number(selectedFeeHead.paid) || 0;
+        const isInstallment = Boolean(selectedFeeHead.isInstallmentBased) && totalFee > 0;
+        const terms = Array.isArray(selectedFeeHead.terms) && selectedFeeHead.terms.length > 0
+          ? selectedFeeHead.terms.map((t: any, idx: number) => ({
+              label: t.label || t.termName || `Term ${idx + 1}`,
+              date: formatShortDate(t.dueDate || t.date || selectedFeeHead.dueDate || selectedFeeHead.createdAt),
+              amount: Number(t.amount) || 0,
+              paid: Number(t.paid) || 0,
+              due: Math.max(0, (Number(t.amount) || 0) - (Number(t.paid) || 0)),
+            }))
+          : isInstallment
+          ? (() => {
+              const term1Target = Math.round(totalFee / 2);
+              const term2Target = totalFee - term1Target;
+              const t1Paid = Math.min(term1Target, paid);
+              const t1Due = Math.max(0, term1Target - paid);
+              const t2Paid = Math.max(0, Math.min(term2Target, paid - term1Target));
+              const t2Due = Math.max(0, term2Target - t2Paid);
+              return [
+                {
+                  label: 'Term 1 (T1)',
+                  date: formatShortDate(selectedFeeHead.term1DueDate || selectedFeeHead.dueDate || selectedFeeHead.createdAt),
+                  amount: term1Target,
+                  paid: t1Paid,
+                  due: t1Due,
+                },
+                {
+                  label: 'Term 2 (T2)',
+                  date: formatShortDate(selectedFeeHead.term2DueDate || selectedFeeHead.dueDate || selectedFeeHead.updatedAt || selectedFeeHead.createdAt),
+                  amount: term2Target,
+                  paid: t2Paid,
+                  due: t2Due,
+                },
+              ];
+            })()
+          : [
+              {
+                label: 'Term 1 (Full)',
+                date: formatShortDate(selectedFeeHead.dueDate || selectedFeeHead.createdAt),
+                amount: totalFee,
+                paid,
+                due: Math.max(0, Number(selectedFeeHead.balance) || 0),
+              },
+            ];
+
+        const headId = selectedFeeHead.feeHead?._id || selectedFeeHead.feeHead;
+        const headName = (selectedFeeHead.feeHead?.name || '').toLowerCase();
+        const headCode = (selectedFeeHead.feeHead?.code || '').toUpperCase();
+        const headTxs = (transactions || []).filter((tx: any) => {
+          if (tx.status && tx.status !== 'active') return false;
+          const txHeadId = tx.feeHead?._id || tx.feeHead;
+          const txHeadName = (tx.feeHead?.name || '').toLowerCase();
+          const txHeadCode = (tx.feeHead?.code || '').toUpperCase();
+          const sameHead =
+            (headId && txHeadId && String(headId) === String(txHeadId)) ||
+            (headName && txHeadName && headName === txHeadName) ||
+            (headCode && txHeadCode && headCode === txHeadCode);
+          const sameYear =
+            !tx.studentYear ||
+            !selectedFeeHead.studentYear ||
+            String(tx.studentYear) === String(selectedFeeHead.studentYear);
+          return sameHead && sameYear;
+        });
+
+        return (
+          <Modal
+            visible={Boolean(selectedFeeHead)}
+            transparent
+            animationType="fade"
+            onRequestClose={() => setSelectedFeeHead(null)}
+          >
+            <View style={styles.modalOverlay}>
+              <View style={[styles.modalCard, { maxHeight: '82%' }]}>
+                <View style={styles.modalHeader}>
+                  <View style={styles.modalHeaderIcon}>
+                    <FileText size={18} color="#FFFFFF" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <AppText style={styles.modalTitle} numberOfLines={1}>
+                      {selectedFeeHead.headTitle}
+                    </AppText>
+                    <AppText style={styles.modalSub}>
+                      {pt('Term-wise Breakdown')} • {selectedFeeHead.yearSemLabel}
+                    </AppText>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => setSelectedFeeHead(null)}
+                    style={styles.modalCloseBtn}
+                  >
+                    <X size={18} color="#FFFFFF" />
+                  </TouchableOpacity>
+                </View>
+
+                <ScrollView style={{ padding: 16 }} contentContainerStyle={{ gap: 14 }}>
+                  <View style={styles.yearHeadsCard}>
+                    <View style={styles.feeTableHeaderRow}>
+                      <AppText style={[styles.feeTableHeaderCell, { flex: 1 }]}>{pt('DETAILS')}</AppText>
+                      {terms.map((t: any, idx: number) => (
+                        <AppText
+                          key={idx}
+                          style={[styles.feeTableHeaderCell, { flex: 1.1, textAlign: 'right' }]}
+                          numberOfLines={1}
+                        >
+                          {t.label}
+                        </AppText>
+                      ))}
+                    </View>
+                    <View style={styles.feeTableRow}>
+                      <AppText style={[styles.feeTableHeadName, { flex: 1 }]}>{pt('Date')}</AppText>
+                      {terms.map((t: any, idx: number) => (
+                        <AppText key={idx} style={[styles.feeTableCellVal, { flex: 1.1, textAlign: 'right', fontSize: 10, color: '#64748B' }]}>
+                          {t.date}
+                        </AppText>
+                      ))}
+                    </View>
+                    <View style={[styles.feeTableRow, styles.feeTableRowAlt]}>
+                      <AppText style={[styles.feeTableHeadName, { flex: 1 }]}>{pt('Amount')}</AppText>
+                      {terms.map((t: any, idx: number) => (
+                        <AppText key={idx} style={[styles.feeTableCellVal, { flex: 1.1, textAlign: 'right' }]} numberOfLines={1} adjustsFontSizeToFit>
+                          ₹{formatNumber(t.amount)}
+                        </AppText>
+                      ))}
+                    </View>
+                    <View style={styles.feeTableRow}>
+                      <AppText style={[styles.feeTableHeadName, { flex: 1 }]}>{pt('Paid')}</AppText>
+                      {terms.map((t: any, idx: number) => (
+                        <AppText key={idx} style={[styles.feeTableCellVal, { flex: 1.1, textAlign: 'right', color: '#059669' }]} numberOfLines={1} adjustsFontSizeToFit>
+                          ₹{formatNumber(t.paid)}
+                        </AppText>
+                      ))}
+                    </View>
+                    <View style={[styles.feeTableRow, styles.feeTableRowAlt]}>
+                      <AppText style={[styles.feeTableHeadName, { flex: 1, fontFamily: FontFamily.bold }]}>{pt('Due')}</AppText>
+                      {terms.map((t: any, idx: number) => (
+                        <AppText
+                          key={idx}
+                          style={[
+                            styles.feeTableCellVal,
+                            {
+                              flex: 1.1,
+                              textAlign: 'right',
+                              fontFamily: FontFamily.bold,
+                              color: t.due > 0 ? '#DC2626' : '#059669',
+                            },
+                          ]}
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                        >
+                          ₹{formatNumber(t.due)}
+                        </AppText>
+                      ))}
+                    </View>
+                  </View>
+
+                  {headTxs.length > 0 && (
+                    <View style={{ gap: 6 }}>
+                      <AppText style={[styles.feeTableHeaderCell, { marginLeft: 2 }]}>
+                        {pt('Payment Dates')} ({headTxs.length})
+                      </AppText>
+                      <View style={styles.yearHeadsCard}>
+                        {headTxs.map((tx: any, idx: number) => (
+                          <View
+                            key={tx._id || idx}
+                            style={[
+                              styles.feeTableRow,
+                              { justifyContent: 'space-between' },
+                              idx % 2 === 1 && styles.feeTableRowAlt,
+                            ]}
+                          >
+                            <View>
+                              <AppText style={styles.feeTableHeadName}>
+                                {formatShortDate(tx.paymentDate || tx.createdAt)}
+                              </AppText>
+                              <AppText style={styles.feeTableHeadSub}>
+                                {tx.paymentMode || 'Cash'}{tx.receiptNumber ? ` • ${tx.receiptNumber}` : ''}
+                              </AppText>
+                            </View>
+                            <AppText style={[styles.feeTableCellVal, { color: '#059669', fontFamily: FontFamily.bold }]}>
+                              ₹{formatNumber(tx.amount)}
+                            </AppText>
+                          </View>
+                        ))}
+                      </View>
+                    </View>
+                  )}
+
+                  <View style={{ flexDirection: 'row', gap: 10, paddingTop: 4 }}>
+                    <TouchableOpacity
+                      style={{
+                        flex: 1,
+                        borderWidth: 1,
+                        borderColor: '#CBD5E1',
+                        borderRadius: 10,
+                        paddingVertical: 11,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        backgroundColor: '#FFFFFF',
+                      }}
+                      onPress={() => setSelectedFeeHead(null)}
+                    >
+                      <AppText style={{ fontSize: 13, fontFamily: FontFamily.bold, color: '#334155' }}>
+                        {pt('Close')}
+                      </AppText>
+                    </TouchableOpacity>
+                    {selectedFeeHead.balance > 0 && (
+                      <TouchableOpacity
+                        style={[styles.confirmPayBtn, { flex: 1.5 }]}
+                        onPress={() => {
+                          const target = selectedFeeHead;
+                          setSelectedFeeHead(null);
+                          openPaymentModal(target);
+                        }}
+                      >
+                        <CreditCard size={14} color="#FFFFFF" />
+                        <AppText style={styles.confirmPayBtnText}>
+                          {pt('Pay Now')} (₹{formatNumber(selectedFeeHead.balance)})
+                        </AppText>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                </ScrollView>
+              </View>
+            </View>
+          </Modal>
+        );
+      })()}
 
       {/* Online Payment Modal */}
       {paymentModalOpen && paymentTarget && (
@@ -1772,7 +2031,109 @@ const styles = StyleSheet.create({
     color: '#059669',
   },
 
-  // Year Totals Bar
+  // Year Totals Bar & Unified Fee Heads Table
+  yearHeadsCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    overflow: 'hidden',
+  },
+  feeTableHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+  },
+  feeTableHeaderCell: {
+    fontSize: 9.5,
+    fontFamily: FontFamily.bold,
+    color: '#64748B',
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
+  },
+  feeTableRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+  },
+  feeTableRowAlt: {
+    backgroundColor: '#FAFCFF',
+  },
+  feeTableHeadName: {
+    fontSize: 11.5,
+    fontFamily: FontFamily.bold,
+    color: '#0F172A',
+    lineHeight: 15,
+  },
+  feeTableHeadSub: {
+    fontSize: 9.5,
+    color: '#64748B',
+    marginTop: 1,
+  },
+  feeTableCellVal: {
+    fontSize: 11,
+    fontFamily: FontFamily.semiBold,
+    color: '#0F172A',
+  },
+  yearHeadRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  yearHeadRowBorder: {
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+  },
+  yearHeadTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  yearHeadDueCol: {
+    alignItems: 'flex-end',
+  },
+  yearHeadDueVal: {
+    fontSize: 13,
+    fontFamily: FontFamily.bold,
+    marginTop: 1,
+  },
+  yearDueSummaryBox: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    gap: 8,
+  },
+  yearDueStatsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  yearDueStatCol: {
+    flex: 1,
+  },
+  yearDueStatLabel: {
+    fontSize: 10,
+    fontFamily: FontFamily.bold,
+    color: '#64748B',
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  yearDueStatVal: {
+    fontSize: 16,
+    fontFamily: FontFamily.bold,
+    marginTop: 2,
+  },
   yearTotalsBar: {
     flexDirection: 'row',
     alignItems: 'center',

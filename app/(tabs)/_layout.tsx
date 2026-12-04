@@ -22,6 +22,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../src/context/AuthContext';
 import notificationService from '../../src/services/notificationService';
 import { useParentTranslation } from '../../src/utils/parentTranslations';
+import RegistrationPendingModal from '../../src/components/RegistrationPendingModal';
+import {
+  isAllowedWhenRegistrationPending,
+  isRegistrationPendingForUser,
+} from '../../src/utils/registrationRestriction';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 
 const THEME_COLOR = '#1E3A8A';
@@ -34,7 +39,15 @@ function SlidingTabBar({
   insets,
   unreadCount,
   isStaff,
-}: BottomTabBarProps & { insets: any; unreadCount: number; isStaff: boolean }) {
+  isRegPending,
+  onRestrictedPress,
+}: BottomTabBarProps & {
+  insets: any;
+  unreadCount: number;
+  isStaff: boolean;
+  isRegPending: boolean;
+  onRestrictedPress: () => void;
+}) {
   const totalTabs = state.routes.length || 5;
   const [tabBarWidth, setTabBarWidth] = useState(Dimensions.get('window').width);
   const tabWidth = tabBarWidth / totalTabs;
@@ -84,6 +97,11 @@ function SlidingTabBar({
         const inactiveTextColor = '#64748B';
 
         const onPress = () => {
+          if (isRegPending && !isAllowedWhenRegistrationPending(route.name)) {
+            onRestrictedPress();
+            return;
+          }
+
           const event = navigation.emit({
             type: 'tabPress',
             target: route.key,
@@ -175,11 +193,13 @@ function SlidingTabBar({
 
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
-  const { userType } = useAuth();
+  const { user, userType } = useAuth();
   const { pt } = useParentTranslation();
   const isStaff = userType === 'staff' || userType === 'admin';
   const isStudent = userType === 'student';
+  const isRegPending = isRegistrationPendingForUser(user, userType);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [showRestrictionModal, setShowRestrictionModal] = useState(false);
 
   useEffect(() => {
     notificationService.getUnreadCount().then(setUnreadCount);
@@ -188,15 +208,18 @@ export default function TabLayout() {
   }, []);
 
   return (
-    <Tabs
-      tabBar={(props) => (
-        <SlidingTabBar
-          {...props}
-          insets={insets}
-          unreadCount={unreadCount}
-          isStaff={isStaff}
-        />
-      )}
+    <>
+      <Tabs
+        tabBar={(props) => (
+          <SlidingTabBar
+            {...props}
+            insets={insets}
+            unreadCount={unreadCount}
+            isStaff={isStaff}
+            isRegPending={isRegPending}
+            onRestrictedPress={() => setShowRestrictionModal(true)}
+          />
+        )}
       screenOptions={{
         headerShown: false,
       }}
@@ -232,6 +255,11 @@ export default function TabLayout() {
         }}
       />
     </Tabs>
+    <RegistrationPendingModal
+      visible={showRestrictionModal}
+      onClose={() => setShowRestrictionModal(false)}
+    />
+    </>
   );
 }
 

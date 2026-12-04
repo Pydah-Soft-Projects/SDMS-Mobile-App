@@ -16,10 +16,11 @@ const ICON_SIZE = 180;
 
 interface Props {
   isAppReady: boolean;
+  fontsReady?: boolean;
   onFinish: () => void;
 }
 
-export default function AnimatedSplashScreen({ isAppReady, onFinish }: Props) {
+export default function AnimatedSplashScreen({ isAppReady, fontsReady = true, onFinish }: Props) {
   // Phase 1: Droplet & Ripple
   const dropY = useRef(new Animated.Value(-120)).current;
   const dropOpacity = useRef(new Animated.Value(0)).current;
@@ -502,13 +503,23 @@ export default function AnimatedSplashScreen({ isAppReady, onFinish }: Props) {
           },
         ]}
       >
-        <AppText style={styles.brandTitle}>Campo</AppText>
+        <AppText
+          key={fontsReady ? 'brand-title-ready' : 'brand-title-loading'}
+          style={styles.brandTitle}
+        >
+          Campo
+        </AppText>
 
         {/* Tagline */}
         <Animated.View style={[styles.taglineWrapper, { opacity: subtitleOpacity }]}>
           <View style={styles.taglineRow}>
             <View style={styles.taglineDot} />
-            <AppText style={styles.taglineText}>SMART CAMPUS COMPANION</AppText>
+            <AppText
+              key={fontsReady ? 'tagline-ready' : 'tagline-loading'}
+              style={styles.taglineText}
+            >
+              SMART CAMPUS COMPANION
+            </AppText>
             <View style={styles.taglineDot} />
           </View>
         </Animated.View>
@@ -648,14 +659,19 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.45)',
   },
   brandBlock: {
+    width: '100%',
     alignItems: 'center',
+    paddingHorizontal: 24,
     marginTop: 22,
   },
   brandTitle: {
+    width: '100%',
+    textAlign: 'center',
     fontSize: 34,
     fontFamily: FontFamily.bold,
     color: '#061B45',
     letterSpacing: -0.8,
+    paddingHorizontal: 8,
   },
   taglineWrapper: {
     marginTop: 8,
@@ -677,6 +693,7 @@ const styles = StyleSheet.create({
     letterSpacing: 2.8,
     color: '#64748B',
     textTransform: 'uppercase',
+    paddingHorizontal: 2,
   },
   bottomAccentLine: {
     position: 'absolute',

@@ -290,6 +290,7 @@ function RootNavigation() {
         <StatusBar style="dark" />
         <AnimatedSplashScreen
           isAppReady={isAppReady}
+          fontsReady={fontsLoaded || Boolean(fontError)}
           onFinish={() => setSplashAnimationDone(true)}
         />
       </View>

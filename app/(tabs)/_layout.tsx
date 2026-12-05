@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View,
   TouchableOpacity,
@@ -7,6 +7,7 @@ import {
   Dimensions,
   Platform,
   Text,
+  AppState,
 } from 'react-native';
 import { Tabs } from 'expo-router';
 import {
@@ -21,6 +22,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../src/context/AuthContext';
 import notificationService from '../../src/services/notificationService';
+import studentService from '../../src/services/studentService';
 import { useParentTranslation } from '../../src/utils/parentTranslations';
 import RegistrationPendingModal from '../../src/components/RegistrationPendingModal';
 import {
@@ -41,29 +43,46 @@ function SlidingTabBar({
   isStaff,
   isRegPending,
   onRestrictedPress,
+  isTabVisible,
 }: BottomTabBarProps & {
   insets: any;
   unreadCount: number;
   isStaff: boolean;
   isRegPending: boolean;
   onRestrictedPress: () => void;
+  isTabVisible: (routeName: string) => boolean;
 }) {
-  const totalTabs = state.routes.length || 5;
+  const visibleRoutes = state.routes.filter((route) => isTabVisible(route.name));
+  const totalTabs = Math.max(visibleRoutes.length, 1);
   const [tabBarWidth, setTabBarWidth] = useState(Dimensions.get('window').width);
   const tabWidth = tabBarWidth / totalTabs;
+
+  const activeRoute = state.routes[state.index];
+  const visibleActiveIndex = visibleRoutes.findIndex((r) => r.key === activeRoute?.key);
 
   // Animated horizontal translation for the sliding top indicator bar
   const indicatorX = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    const targetX = state.index * tabWidth + (tabWidth - INDICATOR_WIDTH) / 2;
+    if (visibleActiveIndex < 0) return;
+    const targetX = visibleActiveIndex * tabWidth + (tabWidth - INDICATOR_WIDTH) / 2;
     Animated.spring(indicatorX, {
       toValue: targetX,
       friction: 8,
       tension: 70,
       useNativeDriver: true,
     }).start();
-  }, [state.index, tabWidth]);
+  }, [visibleActiveIndex, tabWidth]);
+
+  useEffect(() => {
+    if (activeRoute && !isTabVisible(activeRoute.name) && visibleRoutes.length > 0) {
+      navigation.navigate(visibleRoutes[0].name);
+    }
+  }, [activeRoute?.name, visibleRoutes.length, isTabVisible, navigation]);
+
+  if (visibleRoutes.length === 0) {
+    return null;
+  }
 
   return (
     <View
@@ -80,19 +99,21 @@ function SlidingTabBar({
       ]}
     >
       {/* Animated Sliding Top Indicator Bar in Theme Royal Navy Blue */}
-      <Animated.View
-        style={[
-          styles.animatedTopBar,
-          {
-            width: INDICATOR_WIDTH,
-            transform: [{ translateX: indicatorX }],
-          },
-        ]}
-      />
+      {visibleActiveIndex >= 0 && (
+        <Animated.View
+          style={[
+            styles.animatedTopBar,
+            {
+              width: INDICATOR_WIDTH,
+              transform: [{ translateX: indicatorX }],
+            },
+          ]}
+        />
+      )}
 
-      {state.routes.map((route, index) => {
+      {visibleRoutes.map((route) => {
         const { options } = descriptors[route.key];
-        const isFocused = state.index === index;
+        const isFocused = activeRoute?.key === route.key;
         const activeTextColor = THEME_COLOR;
         const inactiveTextColor = '#64748B';
 
@@ -200,12 +221,64 @@ export default function TabLayout() {
   const isRegPending = isRegistrationPendingForUser(user, userType);
   const [unreadCount, setUnreadCount] = useState(0);
   const [showRestrictionModal, setShowRestrictionModal] = useState(false);
+  const [layoutSettings, setLayoutSettings] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     notificationService.getUnreadCount().then(setUnreadCount);
     const unsubscribe = notificationService.subscribeBadge(setUnreadCount);
     return unsubscribe;
   }, []);
+
+  useEffect(() => {
+    if (isStaff || !user) {
+      setLayoutSettings({});
+      return;
+    }
+
+    const unsubscribe = studentService.subscribeLayoutSettings((settings) => {
+      setLayoutSettings(settings || {});
+    });
+
+    studentService.getLayoutSettings().then((settings) => {
+      if (settings) setLayoutSettings(settings);
+    });
+
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        studentService.getLayoutSettings().then((settings) => {
+          if (settings) setLayoutSettings(settings);
+        });
+      }
+    });
+
+    return () => {
+      unsubscribe();
+      appStateSub.remove();
+    };
+  }, [isStaff, user]);
+
+  const isTabVisible = useCallback(
+    (routeName: string): boolean => {
+      if (isStaff) return true;
+      switch (routeName) {
+        case 'index':
+          return layoutSettings.dashboard !== false;
+        case 'attendance':
+          return layoutSettings.attendance !== false;
+        case 'fees':
+          return layoutSettings.fees !== false;
+        case 'announcements':
+          return isStudent
+            ? layoutSettings.events !== false
+            : layoutSettings.announcements !== false;
+        case 'profile':
+          return layoutSettings.profile !== false;
+        default:
+          return true;
+      }
+    },
+    [isStaff, isStudent, layoutSettings]
+  );
 
   return (
     <>
@@ -218,6 +291,7 @@ export default function TabLayout() {
             isStaff={isStaff}
             isRegPending={isRegPending}
             onRestrictedPress={() => setShowRestrictionModal(true)}
+            isTabVisible={isTabVisible}
           />
         )}
       screenOptions={{
@@ -228,30 +302,35 @@ export default function TabLayout() {
         name="index"
         options={{
           title: isStaff ? 'Console' : pt('Home'),
+          href: isTabVisible('index') ? undefined : null,
         }}
       />
       <Tabs.Screen
         name="attendance"
         options={{
           title: pt('Attendance'),
+          href: isTabVisible('attendance') ? undefined : null,
         }}
       />
       <Tabs.Screen
         name="fees"
         options={{
           title: isStaff ? 'Accounts' : pt('Fees'),
+          href: isTabVisible('fees') ? undefined : null,
         }}
       />
       <Tabs.Screen
         name="announcements"
         options={{
           title: isStudent ? 'Events' : pt('Notifications'),
+          href: isTabVisible('announcements') ? undefined : null,
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
           title: isStaff ? 'Staff Profile' : pt('Profile'),
+          href: isTabVisible('profile') ? undefined : null,
         }}
       />
     </Tabs>

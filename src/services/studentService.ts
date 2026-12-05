@@ -8,6 +8,10 @@ import {
   Announcement,
 } from '../types';
 
+type LayoutSettingsListener = (settings: Record<string, boolean>) => void;
+const layoutSettingsListeners = new Set<LayoutSettingsListener>();
+let latestLayoutSettings: Record<string, boolean> | null = null;
+
 export const studentService = {
   /**
    * Fetch complete student profile from SDMS database
@@ -194,6 +198,12 @@ export const studentService = {
     try {
       const response = await api.get('/settings/student-layout');
       if (response.data?.success && response.data?.data) {
+        latestLayoutSettings = response.data.data;
+        layoutSettingsListeners.forEach((listener) => {
+          try {
+            listener(response.data.data);
+          } catch {}
+        });
         return response.data.data;
       }
     } catch {}
@@ -216,6 +226,18 @@ export const studentService = {
       library: false,
       'my-documents': true,
       crt: true,
+    };
+  },
+
+  subscribeLayoutSettings(listener: LayoutSettingsListener): () => void {
+    layoutSettingsListeners.add(listener);
+    if (latestLayoutSettings) {
+      try {
+        listener(latestLayoutSettings);
+      } catch {}
+    }
+    return () => {
+      layoutSettingsListeners.delete(listener);
     };
   },
 

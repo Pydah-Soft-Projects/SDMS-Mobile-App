@@ -42,6 +42,9 @@ interface StudentFeesViewProps {
   nested?: boolean; // if true, does not wrap in its own ScrollView
 }
 
+const SHOW_TRANSACTION_HISTORY: boolean = false;
+const SHOW_FEE_STATUS_FILTER: boolean = false;
+
 const isClubFeeInvoice = (invoice: any) => {
   const feeHeadName = String(
     typeof invoice?.feeHead === 'object' ? invoice.feeHead?.name || '' : ''
@@ -71,7 +74,8 @@ const getClubNameFromInvoice = (invoice: any) =>
 const calculateInvoicePaid = (
   invoice: any,
   transactions: any[] = [],
-  allInvoices: any[] = []
+  allInvoices: any[] = [],
+  fallbackYear?: number
 ) => {
   if (isClubFeeInvoice(invoice) && invoice.status === 'cancelled') return 0;
 
@@ -125,12 +129,18 @@ const calculateInvoicePaid = (
       (invoice.feeHead?.code &&
         transaction.feeHead?.code &&
         invoice.feeHead.code.toUpperCase() ===
-          transaction.feeHead.code.toUpperCase());
+        transaction.feeHead.code.toUpperCase());
 
+    const txYearResolved =
+      transaction.studentYear != null && String(transaction.studentYear).trim() !== ''
+        ? String(transaction.studentYear)
+        : fallbackYear != null
+          ? String(fallbackYear)
+          : '';
     const sameYear =
-      !transaction.studentYear ||
       !invoice.studentYear ||
-      transaction.studentYear?.toString() === invoice.studentYear?.toString();
+      !txYearResolved ||
+      txYearResolved === invoice.studentYear?.toString();
 
     let sameSemester = true;
     if (hasMultipleSemInvoices && transaction.semester && invoice.semester) {
@@ -196,6 +206,7 @@ export default function StudentFeesView({
 
   // Filters matching web
   const [selectedYear, setSelectedYear] = useState<number | 'All'>('All');
+  const [selectedBreakdownYear, setSelectedBreakdownYear] = useState<number | null>(null);
   const [feeStatusFilter, setFeeStatusFilter] = useState<'Active Fees' | 'All Fees' | 'Cancelled Fees'>('Active Fees');
   const [txModeFilter, setTxModeFilter] = useState('All');
   const [txHeadFilter, setTxHeadFilter] = useState('All');
@@ -218,6 +229,10 @@ export default function StudentFeesView({
     (user as any)?.studentId ||
     (user as any)?.id;
 
+  useEffect(() => {
+    setSelectedBreakdownYear(null);
+  }, [targetAdmissionNo]);
+
   const fetchFeeDetails = useCallback(async () => {
     if (!targetAdmissionNo) {
       setLoading(false);
@@ -230,9 +245,18 @@ export default function StudentFeesView({
 
       if (response?.data?.success) {
         setFeeData(response.data);
-        const currYear = response.data.studentDetails?.currentYear;
-        if (currYear && selectedYear === 'All') {
-          setSelectedYear(Number(currYear));
+        const currYear = Number(response.data.studentDetails?.currentYear || 0);
+        const totalYrs = Number(
+          response.data.studentDetails?.totalYears ||
+            response.data.studentDetails?.courseDuration ||
+            0
+        );
+        if (currYear > 0) {
+          const clampedCurr = totalYrs > 0 ? Math.min(Math.max(1, currYear), totalYrs) : currYear;
+          setSelectedBreakdownYear((prev) => (prev === null ? clampedCurr : prev));
+          if (selectedYear === 'All') {
+            setSelectedYear(clampedCurr);
+          }
         }
       } else {
         setError(response?.data?.message || 'Failed to load fee details');
@@ -266,20 +290,59 @@ export default function StudentFeesView({
 
   const { fees = [], transactions = [], studentDetails } = feeData || {};
 
-  // Determine available academic years
+  // Dynamically resolve course duration (total years) and active academic year (no hardcoded course names)
+  const totalCourseYears = useMemo(() => {
+    const rawDuration =
+      Number(studentDetails?.totalYears) ||
+      Number(studentDetails?.courseDuration) ||
+      Number((user as any)?.total_years) ||
+      Number((user as any)?.totalYears) ||
+      0;
+    const maxObservedYear = Math.max(
+      0,
+      Number(studentDetails?.currentYear || 0),
+      Number((user as any)?.current_year || (user as any)?.currentYear || 0),
+      ...(fees || []).map((f: any) => Number(f.studentYear) || 0),
+      ...(transactions || []).map((t: any) => Number(t.studentYear) || 0)
+    );
+    return Math.max(1, rawDuration || maxObservedYear || 4);
+  }, [studentDetails, user, fees, transactions]);
+
+  const activeStudentYear = useMemo(() => {
+    const curr =
+      Number(studentDetails?.currentYear) ||
+      Number((user as any)?.current_year) ||
+      Number((user as any)?.currentYear) ||
+      1;
+    return Math.min(Math.max(1, curr), totalCourseYears);
+  }, [studentDetails, user, totalCourseYears]);
+
+  // Determine available academic years dynamically from 1..totalCourseYears (plus any data years)
   const availableYears = useMemo(() => {
-    const set = new Set<number>([1, 2, 3, 4]);
+    const set = new Set<number>();
+    for (let y = 1; y <= totalCourseYears; y += 1) {
+      set.add(y);
+    }
     (fees || []).forEach((f: any) => {
-      if (f.studentYear) set.add(Number(f.studentYear));
+      const yr = Number(f.studentYear);
+      if (yr > 0) set.add(yr);
     });
     (transactions || []).forEach((t: any) => {
-      if (t.studentYear) set.add(Number(t.studentYear));
+      const yr = Number(t.studentYear);
+      if (yr > 0) set.add(yr);
     });
-    if (studentDetails?.currentYear) {
-      set.add(Number(studentDetails.currentYear));
-    }
     return Array.from(set).sort((a, b) => a - b);
-  }, [fees, transactions, studentDetails]);
+  }, [totalCourseYears, fees, transactions]);
+
+  const activeBreakdownYear = useMemo(() => {
+    if (selectedBreakdownYear !== null && availableYears.includes(selectedBreakdownYear)) {
+      return selectedBreakdownYear;
+    }
+    if (availableYears.includes(activeStudentYear)) {
+      return activeStudentYear;
+    }
+    return availableYears[availableYears.length - 1] || 1;
+  }, [selectedBreakdownYear, availableYears, activeStudentYear]);
 
   // Year Stats Map
   const yearStatsMap = useMemo(() => {
@@ -300,7 +363,8 @@ export default function StudentFeesView({
       (transactions || []).forEach((tx: any) => {
         if (tx.status && tx.status !== 'active') return;
         const txYr = Number(tx.studentYear);
-        if (txYr && txYr !== Number(yr)) return;
+        const resolvedTxYr = txYr > 0 ? txYr : activeStudentYear;
+        if (resolvedTxYr !== Number(yr)) return;
 
         const amt = Number(tx.amount) || 0;
         if (tx.transactionType === 'CREDIT' || isCredit(tx)) {
@@ -320,7 +384,7 @@ export default function StudentFeesView({
       };
     });
     return map;
-  }, [availableYears, fees, transactions]);
+  }, [availableYears, fees, transactions, activeStudentYear]);
 
   // Overall totals across all active fees
   const overallStats = useMemo(() => {
@@ -349,7 +413,7 @@ export default function StudentFeesView({
     }
 
     return list.map((inv: any, index: number) => {
-      const paid = calculateInvoicePaid(inv, transactions, fees || []);
+      const paid = calculateInvoicePaid(inv, transactions, fees || [], activeStudentYear);
       const concession = 0;
       const totalFee = Number(inv.amount) || 0;
       const balance = Math.max(0, totalFee - paid - concession);
@@ -467,8 +531,8 @@ export default function StudentFeesView({
     const parsedServiceId =
       row.feeHead?.code === 'SSF' && row.remarks
         ? row.remarks.match(/\(Ref:\s*(\d+)\)/)?.[1] ||
-          row.remarks.match(/SR-(\d+)/)?.[1] ||
-          null
+        row.remarks.match(/SR-(\d+)/)?.[1] ||
+        null
         : null;
 
     setPaymentTarget({
@@ -494,9 +558,8 @@ export default function StudentFeesView({
     const firstPending = pendingInvoices[0];
 
     setPaymentTarget({
-      title: `Year ${yr} Dues (${
-        pendingInvoices.map((i: any) => i.headTitle).join(', ') || 'Academic Fees'
-      })`,
+      title: `Year ${yr} Dues (${pendingInvoices.map((i: any) => i.headTitle).join(', ') || 'Academic Fees'
+        })`,
       feeHeadId: firstPending?.feeHead?._id || firstPending?.feeHead,
       studentYear: yr,
       semester: firstPending?.semester || 1,
@@ -526,8 +589,8 @@ export default function StudentFeesView({
         isParentTelugu
           ? `చెల్లించాల్సిన బకాయి ₹${formatNumber(paymentTarget.balance)} కంటే ఎక్కువ మొత్తం చెల్లించడం కుదరదు.`
           : `Payment amount cannot exceed the balance due of ₹${formatNumber(
-              paymentTarget.balance
-            )}.`
+            paymentTarget.balance
+          )}.`
       );
       return;
     }
@@ -583,9 +646,9 @@ export default function StudentFeesView({
       SweetAlert.error(
         pt('Payment Gateway Notice'),
         err.response?.data?.error ||
-          err.response?.data?.message ||
-          err.message ||
-          pt('Failed to initialize checkout gateway.')
+        err.response?.data?.message ||
+        err.message ||
+        pt('Failed to initialize checkout gateway.')
       );
     } finally {
       setIsProcessingPayment(false);
@@ -712,40 +775,75 @@ export default function StudentFeesView({
 
       {/* SECTION 1: FEE DUES BREAKDOWN */}
       <View style={styles.sectionHeaderRow}>
-        <View style={styles.sectionTitleWithIcon}>
+        <View style={[styles.sectionTitleWithIcon, { flexShrink: 0 }]}>
           <FileText size={17} color="#1E3A8A" />
           <AppText style={styles.sectionTitle}>{pt('Fee Dues Breakdown')}</AppText>
         </View>
 
-        {/* Status Filter Segmented Control */}
-        <View style={styles.filterPillGroup}>
-          {(['Active Fees', 'All Fees', 'Cancelled Fees'] as const).map((filter) => (
-            <TouchableOpacity
-              key={filter}
-              style={[
-                styles.filterPill,
-                feeStatusFilter === filter && styles.filterPillActive,
-              ]}
-              onPress={() => setFeeStatusFilter(filter)}
-            >
-              <AppText
+        {/* Status Filter Segmented Control (Hidden — underlying state/logic preserved) */}
+        {SHOW_FEE_STATUS_FILTER && (
+          <View style={styles.filterPillGroup}>
+            {(['Active Fees', 'All Fees', 'Cancelled Fees'] as const).map((filter) => (
+              <TouchableOpacity
+                key={filter}
                 style={[
-                  styles.filterPillText,
-                  feeStatusFilter === filter && styles.filterPillTextActive,
+                  styles.filterPill,
+                  feeStatusFilter === filter && styles.filterPillActive,
                 ]}
+                onPress={() => setFeeStatusFilter(filter)}
               >
-                {filter === 'Active Fees' ? pt('Active') : filter === 'All Fees' ? pt('All') : pt('Cancelled')}
-              </AppText>
-            </TouchableOpacity>
-          ))}
-        </View>
+                <AppText
+                  style={[
+                    styles.filterPillText,
+                    feeStatusFilter === filter && styles.filterPillTextActive,
+                  ]}
+                >
+                  {filter === 'Active Fees' ? pt('Active') : filter === 'All Fees' ? pt('All') : pt('Cancelled')}
+                </AppText>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
+
+        {/* Dynamic Year Tabs (Y1..Yn) */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.yearTabsScroll}
+          contentContainerStyle={styles.filterPillGroup}
+        >
+          {availableYears.map((yr) => {
+            const isSelectedTab = activeBreakdownYear === yr;
+            return (
+              <TouchableOpacity
+                key={yr}
+                style={[
+                  styles.filterPill,
+                  isSelectedTab && styles.filterPillActive,
+                ]}
+                onPress={() => {
+                  setSelectedBreakdownYear(yr);
+                  setExpandedYears((prev) => ({ ...prev, [yr]: true }));
+                }}
+                activeOpacity={0.75}
+              >
+                <AppText
+                  style={[
+                    styles.filterPillText,
+                    isSelectedTab && styles.filterPillTextActive,
+                  ]}
+                >
+                  Y{yr}
+                </AppText>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
       </View>
 
-      {/* Accordions Container */}
+      {/* Accordions Container (Selected Year Breakdown) */}
       <View style={styles.accordionsCard}>
-        {[...availableYears]
-          .sort((a, b) => b - a)
-          .map((yr, idx) => {
+        {[activeBreakdownYear].map((yr, idx) => {
             const yrInvoices = getInvoicesForYear(yr);
             const yrTotals = getYearTotals(yrInvoices);
             const yrStats = yearStatsMap[yr] || {
@@ -981,197 +1079,201 @@ export default function StudentFeesView({
       </View>
 
       {/* SECTION 2: TRANSACTION HISTORY */}
-      <View style={[styles.sectionHeaderRow, { marginTop: 24 }]}>
-        <View style={styles.sectionTitleWithIcon}>
-          <Clock size={17} color="#059669" />
-          <AppText style={styles.sectionTitle}>{pt('Transaction History')}</AppText>
-        </View>
+      {SHOW_TRANSACTION_HISTORY && (
+        <>
+          <View style={[styles.sectionHeaderRow, { marginTop: 24 }]}>
+            <View style={styles.sectionTitleWithIcon}>
+              <Clock size={17} color="#059669" />
+              <AppText style={styles.sectionTitle}>{pt('Transaction History')}</AppText>
+            </View>
 
-        <View style={styles.txYearBadge}>
-          <AppText style={styles.txYearBadgeText}>
-            {selectedYear === 'All' ? pt('All Years') : pt(`Year ${selectedYear}`)}
-          </AppText>
-        </View>
-      </View>
+            <View style={styles.txYearBadge}>
+              <AppText style={styles.txYearBadgeText}>
+                {selectedYear === 'All' ? pt('All Years') : pt(`Year ${selectedYear}`)}
+              </AppText>
+            </View>
+          </View>
 
-      {/* Transactions Container */}
-      <View style={styles.txCardContainer}>
-        {/* Year Filter Tabs */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filterScroll}
-        >
-          <TouchableOpacity
-            style={[
-              styles.txTab,
-              selectedYear === 'All' && styles.txTabActive,
-            ]}
-            onPress={() => setSelectedYear('All')}
-          >
-            <AppText
-              style={[
-                styles.txTabText,
-                selectedYear === 'All' && styles.txTabTextActive,
-              ]}
+          {/* Transactions Container */}
+          <View style={styles.txCardContainer}>
+            {/* Year Filter Tabs */}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.filterScroll}
             >
-              {pt('All Years')}
-            </AppText>
-          </TouchableOpacity>
-          {[...availableYears]
-            .sort((a, b) => b - a)
-            .map((yr) => (
               <TouchableOpacity
-                key={yr}
                 style={[
                   styles.txTab,
-                  selectedYear === yr && styles.txTabActive,
+                  selectedYear === 'All' && styles.txTabActive,
                 ]}
-                onPress={() => setSelectedYear(yr)}
+                onPress={() => setSelectedYear('All')}
               >
                 <AppText
                   style={[
                     styles.txTabText,
-                    selectedYear === yr && styles.txTabTextActive,
+                    selectedYear === 'All' && styles.txTabTextActive,
                   ]}
                 >
-                  {pt(`Year ${yr}`)}
+                  {pt('All Years')}
                 </AppText>
               </TouchableOpacity>
-            ))}
-        </ScrollView>
-
-        {/* Mode Filter Horizontal Scroll */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={[styles.filterScroll, { paddingTop: 4 }]}
-        >
-          {['All', 'Cash', 'UPI', 'Net Banking', 'Online', 'Cheque'].map(
-            (mode) => (
-              <TouchableOpacity
-                key={mode}
-                style={[
-                  styles.modeFilterPill,
-                  txModeFilter === mode && styles.modeFilterPillActive,
-                ]}
-                onPress={() => setTxModeFilter(mode)}
-              >
-                <AppText
-                  style={[
-                    styles.modeFilterPillText,
-                    txModeFilter === mode && styles.modeFilterPillTextActive,
-                  ]}
-                >
-                  {mode === 'All' ? pt('All Modes') : mode}
-                </AppText>
-              </TouchableOpacity>
-            )
-          )}
-        </ScrollView>
-
-        {/* Transactions List */}
-        <View style={styles.txList}>
-          {filteredTransactions.length > 0 ? (
-            filteredTransactions.map((tx: any, idx: number) => {
-              const txDate = tx.paymentDate || tx.date ? new Date(tx.paymentDate || tx.date) : null;
-              const dateStr = txDate
-                ? txDate.toLocaleDateString('en-GB', {
-                    day: '2-digit',
-                    month: 'short',
-                    year: 'numeric',
-                  })
-                : '—';
-              const timeStr = txDate
-                ? txDate.toLocaleTimeString('en-US', {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                    hour12: true,
-                  })
-                : '';
-              const isCon = tx.transactionType === 'CREDIT' || isCredit(tx);
-
-              return (
-                <View
-                  key={tx._id || tx.id || idx}
-                  style={[
-                    styles.txItem,
-                    idx > 0 && styles.txItemBorder,
-                  ]}
-                >
-                  {/* Top line: Fee Head title & Amount */}
-                  <View style={styles.txItemTop}>
-                    <View style={{ flex: 1, paddingRight: 8 }}>
-                      <AppText style={styles.txHeadName}>
-                        {tx.feeHead?.name ||
-                          (isCon
-                            ? 'Scholarship / Concession'
-                            : 'Fee Payment')}
-                      </AppText>
-                      <AppText style={styles.txDateTime}>
-                        {dateStr} {timeStr ? `• ${timeStr}` : ''}
-                      </AppText>
-                    </View>
-
+              {[...availableYears]
+                .sort((a, b) => b - a)
+                .map((yr) => (
+                  <TouchableOpacity
+                    key={yr}
+                    style={[
+                      styles.txTab,
+                      selectedYear === yr && styles.txTabActive,
+                    ]}
+                    onPress={() => setSelectedYear(yr)}
+                  >
                     <AppText
                       style={[
-                        styles.txAmountText,
-                        { color: isCon ? '#7C3AED' : '#059669' },
+                        styles.txTabText,
+                        selectedYear === yr && styles.txTabTextActive,
                       ]}
                     >
-                      ₹{formatNumber(tx.amount)}
+                      {pt(`Year ${yr}`)}
                     </AppText>
-                  </View>
+                  </TouchableOpacity>
+                ))}
+            </ScrollView>
 
-                  {/* Pills row */}
-                  <View style={styles.txBadgeRow}>
-                    <View style={styles.txModePill}>
-                      <AppText style={styles.txModePillText}>
-                        {tx.paymentMode || 'Cash'}
-                      </AppText>
-                    </View>
+            {/* Mode Filter Horizontal Scroll */}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={[styles.filterScroll, { paddingTop: 4 }]}
+            >
+              {['All', 'Cash', 'UPI', 'Net Banking', 'Online', 'Cheque'].map(
+                (mode) => (
+                  <TouchableOpacity
+                    key={mode}
+                    style={[
+                      styles.modeFilterPill,
+                      txModeFilter === mode && styles.modeFilterPillActive,
+                    ]}
+                    onPress={() => setTxModeFilter(mode)}
+                  >
+                    <AppText
+                      style={[
+                        styles.modeFilterPillText,
+                        txModeFilter === mode && styles.modeFilterPillTextActive,
+                      ]}
+                    >
+                      {mode === 'All' ? pt('All Modes') : mode}
+                    </AppText>
+                  </TouchableOpacity>
+                )
+              )}
+            </ScrollView>
 
-                    {tx.receiptNumber && (
-                      <View style={styles.txReceiptPill}>
-                        <Receipt size={11} color="#1E3A8A" style={{ marginRight: 3 }} />
-                        <AppText style={styles.txReceiptPillText}>
-                          {tx.receiptNumber}
+            {/* Transactions List */}
+            <View style={styles.txList}>
+              {filteredTransactions.length > 0 ? (
+                filteredTransactions.map((tx: any, idx: number) => {
+                  const txDate = tx.paymentDate || tx.date ? new Date(tx.paymentDate || tx.date) : null;
+                  const dateStr = txDate
+                    ? txDate.toLocaleDateString('en-GB', {
+                      day: '2-digit',
+                      month: 'short',
+                      year: 'numeric',
+                    })
+                    : '—';
+                  const timeStr = txDate
+                    ? txDate.toLocaleTimeString('en-US', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                      hour12: true,
+                    })
+                    : '';
+                  const isCon = tx.transactionType === 'CREDIT' || isCredit(tx);
+
+                  return (
+                    <View
+                      key={tx._id || tx.id || idx}
+                      style={[
+                        styles.txItem,
+                        idx > 0 && styles.txItemBorder,
+                      ]}
+                    >
+                      {/* Top line: Fee Head title & Amount */}
+                      <View style={styles.txItemTop}>
+                        <View style={{ flex: 1, paddingRight: 8 }}>
+                          <AppText style={styles.txHeadName}>
+                            {tx.feeHead?.name ||
+                              (isCon
+                                ? 'Scholarship / Concession'
+                                : 'Fee Payment')}
+                          </AppText>
+                          <AppText style={styles.txDateTime}>
+                            {dateStr} {timeStr ? `• ${timeStr}` : ''}
+                          </AppText>
+                        </View>
+
+                        <AppText
+                          style={[
+                            styles.txAmountText,
+                            { color: isCon ? '#7C3AED' : '#059669' },
+                          ]}
+                        >
+                          ₹{formatNumber(tx.amount)}
                         </AppText>
                       </View>
-                    )}
 
-                    <View style={styles.txYearSemPill}>
-                      <AppText style={styles.txYearSemPillText}>
-                        Y{tx.studentYear || selectedYear} • S{tx.semester || '1'}
-                      </AppText>
+                      {/* Pills row */}
+                      <View style={styles.txBadgeRow}>
+                        <View style={styles.txModePill}>
+                          <AppText style={styles.txModePillText}>
+                            {tx.paymentMode || 'Cash'}
+                          </AppText>
+                        </View>
+
+                        {tx.receiptNumber && (
+                          <View style={styles.txReceiptPill}>
+                            <Receipt size={11} color="#1E3A8A" style={{ marginRight: 3 }} />
+                            <AppText style={styles.txReceiptPillText}>
+                              {tx.receiptNumber}
+                            </AppText>
+                          </View>
+                        )}
+
+                        <View style={styles.txYearSemPill}>
+                          <AppText style={styles.txYearSemPillText}>
+                            Y{tx.studentYear || selectedYear} • S{tx.semester || '1'}
+                          </AppText>
+                        </View>
+                      </View>
+
+                      {/* Reference number if present */}
+                      {(tx.referenceNo || tx.gatewayPaymentId) && (
+                        <AppText style={styles.txRefText}>
+                          Ref: {tx.referenceNo || tx.gatewayPaymentId}
+                        </AppText>
+                      )}
+
+                      {/* Remarks note if present */}
+                      {tx.remarks && (
+                        <View style={styles.txRemarksBox}>
+                          <AppText style={styles.txRemarksText}>"{tx.remarks}"</AppText>
+                        </View>
+                      )}
                     </View>
-                  </View>
-
-                  {/* Reference number if present */}
-                  {(tx.referenceNo || tx.gatewayPaymentId) && (
-                    <AppText style={styles.txRefText}>
-                      Ref: {tx.referenceNo || tx.gatewayPaymentId}
-                    </AppText>
-                  )}
-
-                  {/* Remarks note if present */}
-                  {tx.remarks && (
-                    <View style={styles.txRemarksBox}>
-                      <AppText style={styles.txRemarksText}>"{tx.remarks}"</AppText>
-                    </View>
-                  )}
+                  );
+                })
+              ) : (
+                <View style={styles.emptyTxBox}>
+                  <AppText style={styles.emptyTxText}>
+                    {pt('No transaction records found for the selected filter.')}
+                  </AppText>
                 </View>
-              );
-            })
-          ) : (
-            <View style={styles.emptyTxBox}>
-              <AppText style={styles.emptyTxText}>
-                {pt('No transaction records found for the selected filter.')}
-              </AppText>
+              )}
             </View>
-          )}
-        </View>
-      </View>
+          </View>
+        </>
+      )}
     </View>
   );
 
@@ -1208,14 +1310,14 @@ export default function StudentFeesView({
         const isInstallment = Boolean(selectedFeeHead.isInstallmentBased) && totalFee > 0;
         const terms = Array.isArray(selectedFeeHead.terms) && selectedFeeHead.terms.length > 0
           ? selectedFeeHead.terms.map((t: any, idx: number) => ({
-              label: t.label || t.termName || `Term ${idx + 1}`,
-              date: formatShortDate(t.dueDate || t.date || selectedFeeHead.dueDate || selectedFeeHead.createdAt),
-              amount: Number(t.amount) || 0,
-              paid: Number(t.paid) || 0,
-              due: Math.max(0, (Number(t.amount) || 0) - (Number(t.paid) || 0)),
-            }))
+            label: t.label || t.termName || `Term ${idx + 1}`,
+            date: formatShortDate(t.dueDate || t.date || selectedFeeHead.dueDate || selectedFeeHead.createdAt),
+            amount: Number(t.amount) || 0,
+            paid: Number(t.paid) || 0,
+            due: Math.max(0, (Number(t.amount) || 0) - (Number(t.paid) || 0)),
+          }))
           : isInstallment
-          ? (() => {
+            ? (() => {
               const term1Target = Math.round(totalFee / 2);
               const term2Target = totalFee - term1Target;
               const t1Paid = Math.min(term1Target, paid);
@@ -1239,7 +1341,7 @@ export default function StudentFeesView({
                 },
               ];
             })()
-          : [
+            : [
               {
                 label: 'Term 1 (Full)',
                 date: formatShortDate(selectedFeeHead.dueDate || selectedFeeHead.createdAt),
@@ -1582,7 +1684,7 @@ export default function StudentFeesView({
                     (!payAmountInput ||
                       Number(payAmountInput) <= 0 ||
                       isProcessingPayment) &&
-                      styles.confirmPayBtnDisabled,
+                    styles.confirmPayBtnDisabled,
                   ]}
                   onPress={handleConfirmPayment}
                   disabled={
@@ -1779,6 +1881,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#E2E8F0',
     borderRadius: 10,
     padding: 2,
+  },
+  yearTabsScroll: {
+    flexGrow: 0,
+    flexShrink: 1,
+    marginLeft: 8,
   },
   filterPill: {
     paddingHorizontal: 8,

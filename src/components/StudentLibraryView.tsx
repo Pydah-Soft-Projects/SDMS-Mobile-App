@@ -43,7 +43,42 @@ export interface BookItem {
   accession?: string;
   barcode?: string;
   isbn?: string;
+  status?: string;
+  issuedAt?: string | null;
+  dueDate?: string | null;
+  returnedAt?: string | null;
+  fine?: number;
 }
+
+const formatLibraryDate = (val?: string | null): string => {
+  if (!val) return '';
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+};
+
+const renderHighlightedText = (
+  text: string,
+  query: string,
+  highlightStyle: any
+): React.ReactNode => {
+  const trimmed = query.trim();
+  if (!trimmed || !text) return text;
+  const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const regex = new RegExp(`(${escaped})`, 'gi');
+  const parts = text.split(regex);
+  if (parts.length <= 1) return text;
+  const lowerQuery = trimmed.toLowerCase();
+  return parts.map((part, index) =>
+    part.toLowerCase() === lowerQuery ? (
+      <Text key={`hl_${index}`} style={highlightStyle}>
+        {part}
+      </Text>
+    ) : (
+      <React.Fragment key={`txt_${index}`}>{part}</React.Fragment>
+    )
+  );
+};
 
 interface StudentLibraryViewProps {
   data: any;
@@ -86,74 +121,8 @@ const PRIMARY_CATEGORIES = [
   },
 ];
 
-// Fallback institutional library books matching reference image
-const DEFAULT_RECENT_BOOKS: BookItem[] = [
-  {
-    id: 'book_1',
-    title: '100 Tips to get a good Rank',
-    author: 'Saraswathi Vidy',
-    category: 'General',
-    shelf: 'Rack A-2 • General Section',
-    total: 3,
-    available: 3,
-    publisher: 'Saraswathi Publications',
-    edition: '4th Edition',
-    accession: 'ACC-8921',
-    barcode: 'PYD-LIB-08921',
-  },
-  {
-    id: 'book_2',
-    title: '151 ESSAYS',
-    author: 'ARIHANTPUBLICAT',
-    category: 'General',
-    shelf: 'Rack B-1 • Language & Essays',
-    total: 1,
-    available: 1,
-    publisher: 'Arihant Publications India',
-    edition: 'Latest Edition',
-    accession: 'ACC-3412',
-    barcode: 'PYD-LIB-03412',
-  },
-  {
-    id: 'book_3',
-    title: 'Higher Engineering Mathematics',
-    author: 'B. S. Grewal',
-    category: 'Science',
-    shelf: 'Rack M-4 • Mathematics Section',
-    total: 6,
-    available: 5,
-    publisher: 'Khanna Publishers',
-    edition: '44th Edition',
-    accession: 'ACC-5120',
-    barcode: 'PYD-LIB-05120',
-  },
-  {
-    id: 'book_4',
-    title: 'Computer Networking: A Top-Down Approach',
-    author: 'James F. Kurose & Keith W. Ross',
-    category: 'Computers',
-    shelf: 'Rack CS-3 • Networking',
-    total: 4,
-    available: 2,
-    publisher: 'Pearson Education',
-    edition: '8th Global Edition',
-    accession: 'ACC-7741',
-    barcode: 'PYD-LIB-07741',
-  },
-  {
-    id: 'book_5',
-    title: 'Diploma Engineering Mechanics & Dynamics',
-    author: 'R. K. Bansal',
-    category: 'Diploma',
-    shelf: 'Rack D-2 • Mechanical Core',
-    total: 5,
-    available: 4,
-    publisher: 'Laxmi Publications',
-    edition: '3rd Edition',
-    accession: 'ACC-6209',
-    barcode: 'PYD-LIB-06209',
-  },
-];
+const SHOW_SUMMARY_METRICS: boolean = false;
+const SHOW_CATEGORIES: boolean = false;
 
 export default function StudentLibraryView({ data }: StudentLibraryViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -162,34 +131,22 @@ export default function StudentLibraryView({ data }: StudentLibraryViewProps) {
   const [selectedBook, setSelectedBook] = useState<BookItem | null>(null);
   const [showAllCategoriesModal, setShowAllCategoriesModal] = useState(false);
 
-  // 1. Normalize books list from raw API response or fallback catalog
+  // 1. Normalize catalog books list (used for search suggestions only)
   const books: BookItem[] = useMemo(() => {
-    let apiBooks: BookItem[] = [];
-    if (data) {
-      if (Array.isArray(data)) apiBooks = data;
-      else if (Array.isArray(data.books)) apiBooks = data.books;
-      else if (data.data && Array.isArray(data.data.books)) apiBooks = data.data.books;
-      else if (data.data && Array.isArray(data.data)) apiBooks = data.data;
-    }
+    if (!data) return [];
+    if (Array.isArray(data)) return data;
+    if (Array.isArray(data.books)) return data.books;
+    if (data.data && Array.isArray(data.data.books)) return data.data.books;
+    if (data.data && Array.isArray(data.data)) return data.data;
+    return [];
+  }, [data]);
 
-    if (apiBooks.length === 0) {
-      return DEFAULT_RECENT_BOOKS;
-    }
-
-    // Merge default reference books to guarantee matching items
-    const merged = [...apiBooks];
-    DEFAULT_RECENT_BOOKS.forEach((defBook) => {
-      const exists = merged.some(
-        (b) =>
-          b.title?.toLowerCase().trim() === defBook.title.toLowerCase().trim() ||
-          (b.accession && b.accession === defBook.accession)
-      );
-      if (!exists) {
-        merged.push(defBook);
-      }
-    });
-
-    return merged;
+  // 1b. Logged-in student's taken books history only (no fallback sample data)
+  const booksHistory: BookItem[] = useMemo(() => {
+    if (!data) return [];
+    if (Array.isArray(data.history)) return data.history;
+    if (data.data && Array.isArray(data.data.history)) return data.data.history;
+    return [];
   }, [data]);
 
   // 2. Metrics (Total Books, Available, Issued)
@@ -227,18 +184,16 @@ export default function StudentLibraryView({ data }: StudentLibraryViewProps) {
     return Array.from(catSet);
   }, [data, books]);
 
-  // 4. Filtered books based on Search Query and Category
+  // 4. Filtered student books history based on Search Query
   const filteredBooks = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
 
-    return books.filter((book) => {
-      // Category filter
+    return booksHistory.filter((book) => {
       if (selectedCategory !== 'all') {
         const bookCat = (book.category || '').toLowerCase();
         if (!bookCat.includes(selectedCategory.toLowerCase())) return false;
       }
 
-      // Search query filter
       if (query) {
         const matchTitle = (book.title || '').toLowerCase().includes(query);
         const matchAuthor = (book.author || '').toLowerCase().includes(query);
@@ -247,6 +202,7 @@ export default function StudentLibraryView({ data }: StudentLibraryViewProps) {
         const matchBarcode = (book.barcode || '').toLowerCase().includes(query);
         const matchAccession = (book.accession || '').toLowerCase().includes(query);
         const matchIsbn = (book.isbn || '').toLowerCase().includes(query);
+        const matchStatus = (book.status || '').toLowerCase().includes(query);
         return (
           matchTitle ||
           matchAuthor ||
@@ -254,20 +210,22 @@ export default function StudentLibraryView({ data }: StudentLibraryViewProps) {
           matchShelf ||
           matchBarcode ||
           matchAccession ||
-          matchIsbn
+          matchIsbn ||
+          matchStatus
         );
       }
 
       return true;
     });
-  }, [books, searchQuery, selectedCategory]);
+  }, [booksHistory, searchQuery, selectedCategory]);
 
   const searchSuggestions = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     if (!query) return [];
 
+    const sourceList = books.length > 0 ? books : booksHistory;
     const scored: Array<{ book: BookItem; score: number }> = [];
-    for (const book of books) {
+    for (const book of sourceList) {
       const title = (book.title || '').toLowerCase();
       const author = (book.author || '').toLowerCase();
       const category = (book.category || '').toLowerCase();
@@ -295,7 +253,7 @@ export default function StudentLibraryView({ data }: StudentLibraryViewProps) {
 
     scored.sort((a, b) => b.score - a.score);
     return scored.slice(0, 6).map((item) => item.book);
-  }, [books, searchQuery]);
+  }, [books, booksHistory, searchQuery]);
 
   const resetFilters = () => {
     setSearchQuery('');
@@ -390,6 +348,19 @@ export default function StudentLibraryView({ data }: StudentLibraryViewProps) {
               {searchSuggestions.length > 0 ? (
                 searchSuggestions.map((book, sIdx) => {
                   const isAvail = (book.available ?? 0) > 0;
+                  const trimmedQuery = searchQuery.trim();
+                  const qLower = trimmedQuery.toLowerCase();
+                  const matchedMeta =
+                    trimmedQuery.length > 0
+                      ? book.barcode && book.barcode.toLowerCase().includes(qLower)
+                        ? { label: 'Barcode', value: book.barcode }
+                        : book.accession && book.accession.toLowerCase().includes(qLower)
+                          ? { label: 'Accession', value: book.accession }
+                          : book.isbn && book.isbn.toLowerCase().includes(qLower)
+                            ? { label: 'ISBN', value: book.isbn }
+                            : null
+                      : null;
+
                   return (
                     <TouchableOpacity
                       key={book._id || book.id || `${book.title}_${sIdx}`}
@@ -399,19 +370,36 @@ export default function StudentLibraryView({ data }: StudentLibraryViewProps) {
                       ]}
                       activeOpacity={0.75}
                       onPress={() => {
-                        setSearchQuery(book.title);
+                        setSelectedBook(book);
                         setShowSuggestions(false);
                       }}
                     >
-                      <BookOpen size={15} color="#0047BA" style={{ marginRight: 10 }} />
+                      <BookOpen size={15} color="#0047BA" style={{ marginRight: 10, marginTop: 2 }} />
                       <View style={{ flex: 1 }}>
-                        <Text style={styles.suggestionTitle} numberOfLines={1}>
-                          {book.title}
+                        <Text style={styles.suggestionTitle}>
+                          {renderHighlightedText(book.title || '', trimmedQuery, styles.searchHighlight)}
                         </Text>
-                        <Text style={styles.suggestionSub} numberOfLines={1}>
-                          {book.author || 'Central Library'}
-                          {book.category ? ` • ${book.category}` : ''}
+                        <Text style={styles.suggestionSub}>
+                          {renderHighlightedText(
+                            book.author || 'Central Library',
+                            trimmedQuery,
+                            styles.searchHighlight
+                          )}
+                          {book.category ? ' • ' : ''}
+                          {book.category
+                            ? renderHighlightedText(book.category, trimmedQuery, styles.searchHighlight)
+                            : null}
                         </Text>
+                        {matchedMeta ? (
+                          <Text style={styles.suggestionMatchMeta}>
+                            {matchedMeta.label}:{' '}
+                            {renderHighlightedText(
+                              matchedMeta.value,
+                              trimmedQuery,
+                              styles.searchHighlight
+                            )}
+                          </Text>
+                        ) : null}
                       </View>
                       <View
                         style={[
@@ -444,81 +432,85 @@ export default function StudentLibraryView({ data }: StudentLibraryViewProps) {
       </View>
 
       {/* 2. THREE SUMMARY METRIC CARDS (Total Books, Available, Issued) */}
-      <View style={styles.metricsRow}>
-        {/* Card 1: Total Books */}
-        <View style={[styles.metricCard, styles.metricCardBlue]}>
-          <View style={styles.metricIconWrap}>
-            <BookOpen size={22} color="#0047BA" />
+      {SHOW_SUMMARY_METRICS && (
+        <View style={styles.metricsRow}>
+          {/* Card 1: Total Books */}
+          <View style={[styles.metricCard, styles.metricCardBlue]}>
+            <View style={styles.metricIconWrap}>
+              <BookOpen size={22} color="#0047BA" />
+            </View>
+            <Text style={styles.metricNumber}>{totalBooksCount.toLocaleString()}</Text>
+            <Text style={styles.metricLabel}>Total Books</Text>
           </View>
-          <Text style={styles.metricNumber}>{totalBooksCount.toLocaleString()}</Text>
-          <Text style={styles.metricLabel}>Total Books</Text>
-        </View>
 
-        {/* Card 2: Available */}
-        <View style={[styles.metricCard, styles.metricCardGreen]}>
-          <View style={styles.metricIconWrap}>
-            <Layers size={22} color="#16A34A" />
+          {/* Card 2: Available */}
+          <View style={[styles.metricCard, styles.metricCardGreen]}>
+            <View style={styles.metricIconWrap}>
+              <Layers size={22} color="#16A34A" />
+            </View>
+            <Text style={styles.metricNumber}>{availableBooksCount.toLocaleString()}</Text>
+            <Text style={styles.metricLabel}>Available</Text>
           </View>
-          <Text style={styles.metricNumber}>{availableBooksCount.toLocaleString()}</Text>
-          <Text style={styles.metricLabel}>Available</Text>
-        </View>
 
-        {/* Card 3: Issued */}
-        <View style={[styles.metricCard, styles.metricCardOrange]}>
-          <View style={styles.metricIconWrap}>
-            <User size={22} color="#EA580C" />
+          {/* Card 3: Issued */}
+          <View style={[styles.metricCard, styles.metricCardOrange]}>
+            <View style={styles.metricIconWrap}>
+              <User size={22} color="#EA580C" />
+            </View>
+            <Text style={styles.metricNumber}>{issuedBooksCount.toLocaleString()}</Text>
+            <Text style={styles.metricLabel}>Issued</Text>
           </View>
-          <Text style={styles.metricNumber}>{issuedBooksCount.toLocaleString()}</Text>
-          <Text style={styles.metricLabel}>Issued</Text>
         </View>
-      </View>
+      )}
 
       {/* 3. CATEGORIES SECTION */}
-      <View style={styles.categoriesSection}>
-        <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionTitle}>Categories</Text>
-          <TouchableOpacity
-            onPress={() => setShowAllCategoriesModal(true)}
-            activeOpacity={0.7}
-            style={styles.viewAllBtn}
-          >
-            <Text style={styles.viewAllText}>View All →</Text>
-          </TouchableOpacity>
-        </View>
+      {SHOW_CATEGORIES && (
+        <View style={styles.categoriesSection}>
+          <View style={styles.sectionHeaderRow}>
+            <Text style={styles.sectionTitle}>Categories</Text>
+            <TouchableOpacity
+              onPress={() => setShowAllCategoriesModal(true)}
+              activeOpacity={0.7}
+              style={styles.viewAllBtn}
+            >
+              <Text style={styles.viewAllText}>View All →</Text>
+            </TouchableOpacity>
+          </View>
 
-        {/* 4 Category Tiles Row */}
-        <View style={styles.categoryTilesRow}>
-          {PRIMARY_CATEGORIES.map((cat) => {
-            const isSelected = selectedCategory.toLowerCase() === cat.id.toLowerCase();
-            const IconComp = cat.icon;
-            return (
-              <TouchableOpacity
-                key={cat.id}
-                style={[
-                  styles.categoryTile,
-                  { backgroundColor: cat.bgColor },
-                  isSelected && styles.categoryTileSelected,
-                ]}
-                onPress={() => handleCategoryPress(cat.id)}
-                activeOpacity={0.8}
-              >
-                <View style={styles.categoryTileIconBox}>
-                  <IconComp size={24} color={cat.iconColor} />
-                </View>
-                <Text
+          {/* 4 Category Tiles Row */}
+          <View style={styles.categoryTilesRow}>
+            {PRIMARY_CATEGORIES.map((cat) => {
+              const isSelected = selectedCategory.toLowerCase() === cat.id.toLowerCase();
+              const IconComp = cat.icon;
+              return (
+                <TouchableOpacity
+                  key={cat.id}
                   style={[
-                    styles.categoryTileLabel,
-                    isSelected && styles.categoryTileLabelSelected,
+                    styles.categoryTile,
+                    { backgroundColor: cat.bgColor },
+                    isSelected && styles.categoryTileSelected,
                   ]}
-                  numberOfLines={1}
+                  onPress={() => handleCategoryPress(cat.id)}
+                  activeOpacity={0.8}
                 >
-                  {cat.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
+                  <View style={styles.categoryTileIconBox}>
+                    <IconComp size={24} color={cat.iconColor} />
+                  </View>
+                  <Text
+                    style={[
+                      styles.categoryTileLabel,
+                      isSelected && styles.categoryTileLabelSelected,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {cat.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
         </View>
-      </View>
+      )}
 
       {/* ACTIVE FILTER RESET ROW (when searching or category selected) */}
       {(searchQuery.trim().length > 0 || selectedCategory !== 'all') && (
@@ -533,21 +525,21 @@ export default function StudentLibraryView({ data }: StudentLibraryViewProps) {
         </View>
       )}
 
-      {/* 4. RECENT BOOKS SECTION */}
+      {/* 4. BOOKS HISTORY SECTION (Student-specific taken books only) */}
       <View style={styles.recentBooksSection}>
-        <Text style={styles.sectionTitle}>Recent Books</Text>
+        <Text style={styles.sectionTitle}>Books History</Text>
 
         {filteredBooks.length > 0 ? (
           <View style={styles.booksList}>
             {filteredBooks.map((book, idx) => {
-              const avail = book.available ?? book.available_copies ?? 0;
-              const inStock = avail > 0;
-              const copiesText = inStock
-                ? `${avail} ${avail === 1 ? 'Copy' : 'Copies'}`
-                : 'Issued';
-
-              // Alternate left icon illustration
+              const rawStatus = String(book.status || (book.returnedAt ? 'Returned' : 'Issued')).trim();
+              const lowerStatus = rawStatus.toLowerCase();
+              const isReturned = lowerStatus.includes('return');
+              const isOverdue = lowerStatus.includes('overdue');
               const isEven = idx % 2 === 0;
+              const takenLabel = formatLibraryDate(book.issuedAt);
+              const returnedLabel = formatLibraryDate(book.returnedAt);
+              const dueLabel = formatLibraryDate(book.dueDate);
 
               return (
                 <TouchableOpacity
@@ -572,126 +564,162 @@ export default function StudentLibraryView({ data }: StudentLibraryViewProps) {
 
                   {/* Center Info Column */}
                   <View style={styles.bookInfoCol}>
-                    <Text style={styles.bookTitle} numberOfLines={2}>
-                      {book.title}
+                    <Text style={styles.bookTitle}>
+                      {renderHighlightedText(book.title || '', searchQuery, styles.searchHighlight)}
                     </Text>
                     <Text style={styles.bookAuthor} numberOfLines={1}>
-                      by <Text style={styles.authorName}>{book.author || 'Author'}</Text>
+                      by{' '}
+                      <Text style={styles.authorName}>
+                        {renderHighlightedText(
+                          book.author || 'Author',
+                          searchQuery,
+                          styles.searchHighlight
+                        )}
+                      </Text>
                     </Text>
+                    {(takenLabel || returnedLabel || dueLabel) ? (
+                      <Text style={styles.historyDateText} numberOfLines={1}>
+                        {takenLabel ? `Taken: ${takenLabel}` : ''}
+                        {takenLabel && (returnedLabel || dueLabel) ? ' • ' : ''}
+                        {isReturned && returnedLabel
+                          ? `Returned: ${returnedLabel}`
+                          : !isReturned && dueLabel
+                            ? `Due: ${dueLabel}`
+                            : ''}
+                      </Text>
+                    ) : null}
                   </View>
 
-                  {/* Right Copies Available Pill */}
+                  {/* Right Status Pill */}
                   <View
                     style={[
                       styles.copiesPill,
-                      inStock ? styles.copiesPillGreen : styles.copiesPillRed,
+                      isReturned
+                        ? styles.copiesPillGreen
+                        : isOverdue
+                          ? styles.copiesPillRed
+                          : styles.copiesPillAmber,
                     ]}
                   >
                     <Text
                       style={[
                         styles.copiesPillText,
-                        inStock ? styles.copiesPillTextGreen : styles.copiesPillTextRed,
+                        isReturned
+                          ? styles.copiesPillTextGreen
+                          : isOverdue
+                            ? styles.copiesPillTextRed
+                            : styles.copiesPillTextAmber,
                       ]}
                     >
-                      {copiesText}
+                      {rawStatus}
                     </Text>
                   </View>
                 </TouchableOpacity>
               );
             })}
           </View>
+        ) : booksHistory.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <BookOpen size={36} color="#94A3B8" />
+            <Text style={styles.emptyTitle}>No books taken</Text>
+            <Text style={styles.emptySub}>
+              You have not taken any books from the library yet.
+            </Text>
+          </View>
         ) : (
           <View style={styles.emptyCard}>
             <BookOpen size={36} color="#94A3B8" />
             <Text style={styles.emptyTitle}>No Matching Books Found</Text>
             <Text style={styles.emptySub}>
-              No volumes matched &ldquo;{searchQuery || selectedCategory}&rdquo;. Try another search keyword.
+              No taken books matched &ldquo;{searchQuery || selectedCategory}&rdquo;. Try another search keyword.
             </Text>
             <TouchableOpacity
               style={styles.resetBtn}
               onPress={resetFilters}
               activeOpacity={0.8}
             >
-              <Text style={styles.resetBtnText}>Clear Search & Filters</Text>
+              <Text style={styles.resetBtnText}>Clear Search</Text>
             </TouchableOpacity>
           </View>
         )}
       </View>
 
       {/* 5. VIEW ALL CATEGORIES MODAL */}
-      <Modal
-        visible={showAllCategoriesModal}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowAllCategoriesModal(false)}
-      >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <View style={styles.modalHeaderRow}>
-              <Text style={styles.modalHeading}>Library Categories</Text>
-              <TouchableOpacity
-                style={styles.modalCloseIconBtn}
-                onPress={() => setShowAllCategoriesModal(false)}
-                hitSlop={8}
-              >
-                <X size={18} color="#64748B" />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.categoryModalList}>
-              <TouchableOpacity
-                style={[
-                  styles.categoryModalItem,
-                  selectedCategory === 'all' && styles.categoryModalItemActive,
-                ]}
-                onPress={() => {
-                  setSelectedCategory('all');
-                  setShowAllCategoriesModal(false);
-                }}
-              >
-                <Text
-                  style={[
-                    styles.categoryModalItemText,
-                    selectedCategory === 'all' && styles.categoryModalItemTextActive,
-                  ]}
+      {SHOW_CATEGORIES && (
+        <Modal
+          visible={showAllCategoriesModal}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setShowAllCategoriesModal(false)}
+        >
+          <View style={styles.modalBackdrop}>
+            <View style={styles.modalCard}>
+              <View style={styles.modalHeaderRow}>
+                <Text style={styles.modalHeading}>Library Categories</Text>
+                <TouchableOpacity
+                  style={styles.modalCloseIconBtn}
+                  onPress={() => setShowAllCategoriesModal(false)}
+                  hitSlop={8}
                 >
-                  All Categories ({books.length} Books)
-                </Text>
-              </TouchableOpacity>
+                  <X size={18} color="#64748B" />
+                </TouchableOpacity>
+              </View>
 
-              {allCategoriesList.map((cat) => {
-                const count = books.filter(
-                  (b) => (b.category || '').toLowerCase().includes(cat.toLowerCase())
-                ).length;
-                const isSelected = selectedCategory.toLowerCase() === cat.toLowerCase();
-
-                return (
-                  <TouchableOpacity
-                    key={cat}
+              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.categoryModalList}>
+                <TouchableOpacity
+                  style={[
+                    styles.categoryModalItem,
+                    selectedCategory === 'all' && styles.categoryModalItemActive,
+                  ]}
+                  onPress={() => {
+                    setSelectedCategory('all');
+                    setShowAllCategoriesModal(false);
+                  }}
+                >
+                  <Text
                     style={[
-                      styles.categoryModalItem,
-                      isSelected && styles.categoryModalItemActive,
+                      styles.categoryModalItemText,
+                      selectedCategory === 'all' && styles.categoryModalItemTextActive,
                     ]}
-                    onPress={() => {
-                      setSelectedCategory(cat);
-                      setShowAllCategoriesModal(false);
-                    }}
                   >
-                    <Text
+                    All Categories ({books.length} Books)
+                  </Text>
+                </TouchableOpacity>
+
+                {allCategoriesList.map((cat) => {
+                  const count = books.filter(
+                    (b) => (b.category || '').toLowerCase().includes(cat.toLowerCase())
+                  ).length;
+                  const isSelected = selectedCategory.toLowerCase() === cat.toLowerCase();
+
+                  return (
+                    <TouchableOpacity
+                      key={cat}
                       style={[
-                        styles.categoryModalItemText,
-                        isSelected && styles.categoryModalItemTextActive,
+                        styles.categoryModalItem,
+                        isSelected && styles.categoryModalItemActive,
                       ]}
+                      onPress={() => {
+                        setSelectedCategory(cat);
+                        setShowAllCategoriesModal(false);
+                      }}
                     >
-                      {cat} ({count})
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
+                      <Text
+                        style={[
+                          styles.categoryModalItemText,
+                          isSelected && styles.categoryModalItemTextActive,
+                        ]}
+                      >
+                        {cat} ({count})
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            </View>
           </View>
-        </View>
-      </Modal>
+        </Modal>
+      )}
 
       {/* 6. BOOK DETAILS MODAL */}
       <Modal
@@ -725,50 +753,107 @@ export default function StudentLibraryView({ data }: StudentLibraryViewProps) {
                   </Text>
                 </View>
 
-                {/* Availability Callout */}
-                <View
-                  style={[
-                    styles.modalStockCallout,
-                    {
-                      backgroundColor:
-                        (selectedBook.available ?? 0) > 0 ? '#ECFDF5' : '#FEE2E2',
-                      borderColor:
-                        (selectedBook.available ?? 0) > 0 ? '#A7F3D0' : '#FECACA',
-                    },
-                  ]}
-                >
-                  {(selectedBook.available ?? 0) > 0 ? (
-                    <CheckCircle2 size={18} color="#059669" />
-                  ) : (
-                    <AlertCircle size={18} color="#DC2626" />
-                  )}
-                  <View style={{ flex: 1 }}>
-                    <Text
-                      style={[
-                        styles.modalStockTitle,
-                        {
-                          color: (selectedBook.available ?? 0) > 0 ? '#065F46' : '#991B1B',
-                        },
-                      ]}
-                    >
-                      {(selectedBook.available ?? 0) > 0
-                        ? `${selectedBook.available} of ${selectedBook.total || selectedBook.available} Copies Available`
-                        : 'Currently Checked Out (0 Available)'}
-                    </Text>
-                    <Text
-                      style={[
-                        styles.modalStockSub,
-                        {
-                          color: (selectedBook.available ?? 0) > 0 ? '#047857' : '#B91C1C',
-                        },
-                      ]}
-                    >
-                      {(selectedBook.available ?? 0) > 0
-                        ? 'Ready for issue at the Central Library Circulation Desk'
-                        : 'Please check back or request a reservation from the librarian.'}
-                    </Text>
+                {/* Status / Availability Callout */}
+                {selectedBook.status || selectedBook.issuedAt || selectedBook.returnedAt || selectedBook.dueDate ? (
+                  (() => {
+                    const st = String(selectedBook.status || (selectedBook.returnedAt ? 'Returned' : 'Issued'));
+                    const isRet = st.toLowerCase().includes('return');
+                    const isOvd = st.toLowerCase().includes('overdue');
+                    const takenStr = formatLibraryDate(selectedBook.issuedAt);
+                    const dueStr = formatLibraryDate(selectedBook.dueDate);
+                    const retStr = formatLibraryDate(selectedBook.returnedAt);
+                    const parts: string[] = [];
+                    if (takenStr) parts.push(`Taken: ${takenStr}`);
+                    if (dueStr && !isRet) parts.push(`Due: ${dueStr}`);
+                    if (retStr && isRet) parts.push(`Returned: ${retStr}`);
+
+                    return (
+                      <View
+                        style={[
+                          styles.modalStockCallout,
+                          {
+                            backgroundColor: isRet ? '#ECFDF5' : isOvd ? '#FEE2E2' : '#FFFBEB',
+                            borderColor: isRet ? '#A7F3D0' : isOvd ? '#FECACA' : '#FDE68A',
+                          },
+                        ]}
+                      >
+                        {isRet ? (
+                          <CheckCircle2 size={18} color="#059669" />
+                        ) : (
+                          <AlertCircle size={18} color={isOvd ? '#DC2626' : '#D97706'} />
+                        )}
+                        <View style={{ flex: 1 }}>
+                          <Text
+                            style={[
+                              styles.modalStockTitle,
+                              {
+                                color: isRet ? '#065F46' : isOvd ? '#991B1B' : '#92400E',
+                              },
+                            ]}
+                          >
+                            Status: {st}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.modalStockSub,
+                              {
+                                color: isRet ? '#047857' : isOvd ? '#B91C1C' : '#B45309',
+                              },
+                            ]}
+                          >
+                            {parts.length > 0
+                              ? parts.join(' • ')
+                              : 'Issued to your student library account'}
+                          </Text>
+                        </View>
+                      </View>
+                    );
+                  })()
+                ) : (
+                  <View
+                    style={[
+                      styles.modalStockCallout,
+                      {
+                        backgroundColor:
+                          (selectedBook.available ?? 0) > 0 ? '#ECFDF5' : '#FEE2E2',
+                        borderColor:
+                          (selectedBook.available ?? 0) > 0 ? '#A7F3D0' : '#FECACA',
+                      },
+                    ]}
+                  >
+                    {(selectedBook.available ?? 0) > 0 ? (
+                      <CheckCircle2 size={18} color="#059669" />
+                    ) : (
+                      <AlertCircle size={18} color="#DC2626" />
+                    )}
+                    <View style={{ flex: 1 }}>
+                      <Text
+                        style={[
+                          styles.modalStockTitle,
+                          {
+                            color: (selectedBook.available ?? 0) > 0 ? '#065F46' : '#991B1B',
+                          },
+                        ]}
+                      >
+                        {(selectedBook.available ?? 0) > 0
+                          ? `${selectedBook.available} of ${selectedBook.total || selectedBook.available} Copies Available`
+                          : 'Currently Checked Out (0 Available)'}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.modalStockSub,
+                          {
+                            color: (selectedBook.available ?? 0) > 0 ? '#047857' : '#B91C1C',
+                          },
+                        ]}
+                      >
+                        {(selectedBook.available ?? 0) > 0
+                          ? 'Ready for issue at the Central Library Circulation Desk'
+                          : 'Please check back or request a reservation from the librarian.'}
+                      </Text>
+                    </View>
                   </View>
-                </View>
+                )}
 
                 {/* Details Grid */}
                 <View style={styles.detailGrid}>
@@ -947,7 +1032,7 @@ const styles = StyleSheet.create({
   },
   suggestionRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderBottomWidth: 1,
@@ -960,17 +1045,31 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     color: '#0F172A',
+    lineHeight: 18,
   },
   suggestionSub: {
     fontSize: 11,
     color: '#64748B',
-    marginTop: 1,
+    marginTop: 2,
+    lineHeight: 15,
+  },
+  suggestionMatchMeta: {
+    fontSize: 10.5,
+    color: '#475569',
+    marginTop: 2,
+    fontWeight: '500',
+  },
+  searchHighlight: {
+    backgroundColor: '#FEF08A',
+    color: '#0F172A',
+    fontWeight: '800',
   },
   suggestionBadge: {
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 8,
     marginLeft: 8,
+    marginTop: 1,
   },
   suggestionBadgeText: {
     fontSize: 10,
@@ -1153,6 +1252,12 @@ const styles = StyleSheet.create({
     color: '#475569',
     fontWeight: '600',
   },
+  historyDateText: {
+    fontSize: 11,
+    color: '#64748B',
+    marginTop: 3,
+    fontWeight: '500',
+  },
   copiesPill: {
     paddingHorizontal: 10,
     paddingVertical: 4.5,
@@ -1160,6 +1265,9 @@ const styles = StyleSheet.create({
   },
   copiesPillGreen: {
     backgroundColor: '#DCFCE7',
+  },
+  copiesPillAmber: {
+    backgroundColor: '#FEF3C7',
   },
   copiesPillRed: {
     backgroundColor: '#FEE2E2',
@@ -1170,6 +1278,9 @@ const styles = StyleSheet.create({
   },
   copiesPillTextGreen: {
     color: '#16A34A',
+  },
+  copiesPillTextAmber: {
+    color: '#B45309',
   },
   copiesPillTextRed: {
     color: '#DC2626',

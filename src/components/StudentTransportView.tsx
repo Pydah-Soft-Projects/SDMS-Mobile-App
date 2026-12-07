@@ -48,6 +48,7 @@ import { ModuleContentSkeleton } from './SkeletonLoader';
 import { useParentTranslation } from '../utils/parentTranslations';
 
 const RNWebView = WebView as any;
+const SHOW_TRANSPORT_PASS_DETAILS: boolean = false;
 
 /* ── Scheduled Commencement & Terminus Timing Constants ─────────────── */
 const MORNING_ORIGIN_START_TIME = '07:00 AM';
@@ -1277,73 +1278,75 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
       </View>
 
       {/* ── 6. TRANSPORT PASS DETAILS CARD (BOTTOM) ── */}
-      <View style={styles.passCard}>
-        <View style={styles.passHeaderRow}>
-          <View style={styles.passBadgeGroup}>
-            {activePass.routeId ? (
-              <View style={styles.routeIdBadge}>
-                <Text style={styles.routeIdText}>{activePass.routeId}</Text>
-              </View>
-            ) : null}
-            <Text style={styles.passTitle} numberOfLines={1}>
-              {pt('Transport Pass Details')}
-            </Text>
+      {SHOW_TRANSPORT_PASS_DETAILS && (
+        <View style={styles.passCard}>
+          <View style={styles.passHeaderRow}>
+            <View style={styles.passBadgeGroup}>
+              {activePass.routeId ? (
+                <View style={styles.routeIdBadge}>
+                  <Text style={styles.routeIdText}>{activePass.routeId}</Text>
+                </View>
+              ) : null}
+              <Text style={styles.passTitle} numberOfLines={1}>
+                {pt('Transport Pass Details')}
+              </Text>
+            </View>
+            <View style={styles.activePill}>
+              <View style={styles.activePillDot} />
+              <Text style={styles.activePillText}>{pt('ACTIVE')}</Text>
+            </View>
           </View>
-          <View style={styles.activePill}>
-            <View style={styles.activePillDot} />
-            <Text style={styles.activePillText}>{pt('ACTIVE')}</Text>
-          </View>
-        </View>
 
-        <View style={styles.passDetailsTopRow}>
-          <View style={styles.passDetailTopItem}>
-            <Text style={styles.passDetailTopLabel} numberOfLines={1}>
-              {pt('PASS NO.')}
-            </Text>
-            <Text style={styles.passDetailTopVal} numberOfLines={1} adjustsFontSizeToFit>
-              {activePass.applicationNumber || activePass.requestId || `#${activePass.passNumber || 'PASS-01'}`}
-            </Text>
+          <View style={styles.passDetailsTopRow}>
+            <View style={styles.passDetailTopItem}>
+              <Text style={styles.passDetailTopLabel} numberOfLines={1}>
+                {pt('PASS NO.')}
+              </Text>
+              <Text style={styles.passDetailTopVal} numberOfLines={1} adjustsFontSizeToFit>
+                {activePass.applicationNumber || activePass.requestId || `#${activePass.passNumber || 'PASS-01'}`}
+              </Text>
+            </View>
+            <View style={styles.passDetailTopDivider} />
+            <View style={styles.passDetailTopItem}>
+              <Text style={styles.passDetailTopLabel} numberOfLines={1} adjustsFontSizeToFit>
+                {pt('ACADEMIC YEAR')}
+              </Text>
+              <Text style={styles.passDetailTopVal} numberOfLines={1} adjustsFontSizeToFit>
+                {activePass.academicYear || '2024-2025'}
+              </Text>
+            </View>
+            <View style={styles.passDetailTopDivider} />
+            <View style={styles.passDetailTopItem}>
+              <Text style={styles.passDetailTopLabel} numberOfLines={1}>
+                {pt('ANNUAL FARE')}
+              </Text>
+              <Text style={styles.passDetailTopVal} numberOfLines={1} adjustsFontSizeToFit>
+                {activePass.fare ? `₹${Number(activePass.fare).toLocaleString()}` : pt('Allocated')}
+              </Text>
+            </View>
           </View>
-          <View style={styles.passDetailTopDivider} />
-          <View style={styles.passDetailTopItem}>
-            <Text style={styles.passDetailTopLabel} numberOfLines={1} adjustsFontSizeToFit>
-              {pt('ACADEMIC YEAR')}
-            </Text>
-            <Text style={styles.passDetailTopVal} numberOfLines={1} adjustsFontSizeToFit>
-              {activePass.academicYear || '2024-2025'}
-            </Text>
-          </View>
-          <View style={styles.passDetailTopDivider} />
-          <View style={styles.passDetailTopItem}>
-            <Text style={styles.passDetailTopLabel} numberOfLines={1}>
-              {pt('ANNUAL FARE')}
-            </Text>
-            <Text style={styles.passDetailTopVal} numberOfLines={1} adjustsFontSizeToFit>
-              {activePass.fare ? `₹${Number(activePass.fare).toLocaleString()}` : pt('Allocated')}
-            </Text>
-          </View>
-        </View>
 
-        <View style={styles.passDetailsTopRow}>
-          <View style={styles.passDetailTopItem}>
-            <Text style={styles.passDetailTopLabel} numberOfLines={1}>
-              {pt('BOARDING STOP')}
-            </Text>
-            <Text style={styles.passDetailTopVal} numberOfLines={1} adjustsFontSizeToFit>
-              {stopDisplayName}
-            </Text>
-          </View>
-          <View style={styles.passDetailTopDivider} />
-          <View style={styles.passDetailTopItem}>
-            <Text style={styles.passDetailTopLabel} numberOfLines={1}>
-              {pt('ASSIGNED BUS')}
-            </Text>
-            <Text style={styles.passDetailTopVal} numberOfLines={1} adjustsFontSizeToFit>
-              {busPlateNumber}
-            </Text>
+          <View style={styles.passDetailsTopRow}>
+            <View style={styles.passDetailTopItem}>
+              <Text style={styles.passDetailTopLabel} numberOfLines={1}>
+                {pt('BOARDING STOP')}
+              </Text>
+              <Text style={styles.passDetailTopVal} numberOfLines={1} adjustsFontSizeToFit>
+                {stopDisplayName}
+              </Text>
+            </View>
+            <View style={styles.passDetailTopDivider} />
+            <View style={styles.passDetailTopItem}>
+              <Text style={styles.passDetailTopLabel} numberOfLines={1}>
+                {pt('ASSIGNED BUS')}
+              </Text>
+              <Text style={styles.passDetailTopVal} numberOfLines={1} adjustsFontSizeToFit>
+                {busPlateNumber}
+              </Text>
+            </View>
           </View>
         </View>
-      </View>
+      )}
 
       {/* ═══════════════════════════════════════════════════════════════════ */}
       {/* MODAL: FULL BUS ROUTE SCHEDULE & STOP FINDER                       */}

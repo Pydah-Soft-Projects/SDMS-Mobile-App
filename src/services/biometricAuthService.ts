@@ -169,12 +169,14 @@ export const biometricAuthService = {
     }
 
     try {
-      const result = await LocalAuthentication.authenticateAsync({
-        promptMessage,
+      const safePrompt = String(promptMessage || '').trim() || 'Verify your fingerprint to sign in';
+      const authOptions: LocalAuthentication.LocalAuthenticationOptions = {
+        promptMessage: safePrompt,
         cancelLabel: 'Use Password',
-        fallbackLabel: 'Use Device Passcode',
         disableDeviceFallback: false,
-      });
+        ...(Platform.OS === 'ios' ? { fallbackLabel: 'Use Device Passcode' } : {}),
+      };
+      const result = await LocalAuthentication.authenticateAsync(authOptions);
 
       if (result.success) {
         return { success: true };

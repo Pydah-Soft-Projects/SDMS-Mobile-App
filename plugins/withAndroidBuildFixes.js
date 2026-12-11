@@ -89,6 +89,23 @@ const withAndroidBuildFixes = (config) => {
     public <init>(...);
 }
 
+# Preserve Kotlin metadata, annotations, and Expo Record/Field reflection (needed by expo-local-authentication AuthOptions)
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+-keep class kotlin.Metadata { *; }
+-keep @interface expo.modules.kotlin.records.Field { *; }
+-keep @interface expo.modules.kotlin.records.Required { *; }
+-keep class * implements expo.modules.kotlin.records.Record { *; }
+-keepclassmembers class * implements expo.modules.kotlin.records.Record {
+    <fields>;
+    <methods>;
+}
+-keepclassmembers class * {
+    @expo.modules.kotlin.records.Field *;
+}
+-keep enum * implements expo.modules.kotlin.types.Enumerable { *; }
+-keep class expo.modules.localauthentication.** { *; }
+-keep class expo.modules.kotlin.records.** { *; }
+
 # Suppress harmless missing-class warnings from OkHttp/Okio/Conscrypt
 -dontwarn okhttp3.**
 -dontwarn okio.**

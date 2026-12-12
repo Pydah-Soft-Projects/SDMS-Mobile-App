@@ -212,12 +212,23 @@ export const authService = {
   },
 
   /**
-   * Request Password Reset via Registered Mobile Number
+   * Lookup student full name & masked registered mobile by PIN Number before password reset
+   * Endpoint: POST /api/students/forgot-password/lookup
+   */
+  async lookupStudentForForgotPassword(pinNumber: string) {
+    const response = await api.post('/students/forgot-password/lookup', {
+      pinNumber: pinNumber.trim(),
+    });
+    return response.data;
+  },
+
+  /**
+   * Request Password Reset via Student PIN Number (sends new password SMS to registered mobile)
    * Endpoint: POST /api/students/forgot-password
    */
-  async forgotPassword(mobileNumber: string) {
+  async forgotPassword(pinNumber: string) {
     const response = await api.post('/students/forgot-password', {
-      mobileNumber: mobileNumber.trim(),
+      pinNumber: pinNumber.trim(),
     });
     return response.data;
   },

@@ -144,6 +144,22 @@ const SERVICE_IMAGES: Record<string, any> = {
 };
 
 export default function DashboardScreen() {
+  const { userType } = useAuth();
+
+  // If staff or admin user, render Staff Management Dashboard
+  if (userType === 'staff' || userType === 'admin') {
+    return <StaffDashboard />;
+  }
+
+  // If parent user, render Parent Portal Dashboard
+  if (userType === 'parent') {
+    return <ParentDashboardView />;
+  }
+
+  return <StudentDashboardView />;
+}
+
+function StudentDashboardView() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
@@ -161,16 +177,6 @@ export default function DashboardScreen() {
   const horizontalCardWidth = Math.min(Math.max(Math.floor(screenWidth * 0.62), 220), 280);
   const { user, userType, updateUser } = useAuth();
   const { isOffline, retry: retryNetwork } = useNetworkStatus();
-
-  // If staff or admin user, render Staff Management Dashboard
-  if (userType === 'staff' || userType === 'admin') {
-    return <StaffDashboard />;
-  }
-
-  // If parent user, render Parent Portal Dashboard
-  if (userType === 'parent') {
-    return <ParentDashboardView />;
-  }
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -282,6 +288,7 @@ export default function DashboardScreen() {
   };
 
   useEffect(() => {
+    if (!user) return;
     loadAllStudentData();
   }, [user]);
 

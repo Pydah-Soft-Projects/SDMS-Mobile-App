@@ -1,5 +1,6 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 import { API_BASE_URL, STATIC_BASE_URL } from './env';
 import logger from '../utils/logger';
 import { reportNetworkStatus } from '../utils/networkStatus';
@@ -16,7 +17,7 @@ export const api = axios.create({
   timeout: 30000,
   headers: {
     'Content-Type': 'application/json',
-    'X-Client-Type': 'mobile',
+    ...(Platform.OS !== 'web' ? { 'X-Client-Type': 'mobile' } : {}),
   },
 });
 
@@ -35,7 +36,7 @@ api.interceptors.request.use(
     config.baseURL = API_BASE_URL;
 
     try {
-      if (config.headers) {
+      if (config.headers && Platform.OS !== 'web') {
         config.headers['X-Client-Type'] = 'mobile';
       }
       const token = await AsyncStorage.getItem(STORAGE_KEYS.TOKEN);

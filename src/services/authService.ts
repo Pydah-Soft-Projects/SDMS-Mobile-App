@@ -42,6 +42,130 @@ export interface ParentVerifyResponse {
   students?: any[];
 }
 
+export interface ForgotPasswordVerifyResult {
+  studentName: string;
+  pinNumber: string;
+  maskedPhone: string;
+}
+
+export interface ForgotPasswordSendResult {
+  success: boolean;
+  message?: string;
+  attemptsRemaining?: number;
+  retryAfterMs?: number;
+  data?: any;
+}
+
+export interface ForgotPasswordRateLimitState {
+  attemptsRemaining: number | null;
+  retryUntil: number | null;
+}
+
+let trackedForgotIdentity = '';
+let trackedAttemptsRemaining: number | null = null;
+let trackedRetryUntil: number | null = null;
+
+export const getForgotPasswordIdentityKey = (pinNumber: string): string => {
+  const clean = String(pinNumber || '').trim().toLowerCase();
+  return clean ? `pin:${clean}` : '';
+};
+
+export const getForgotPasswordRateLimit = (pinNumber: string): ForgotPasswordRateLimitState => {
+  const key = getForgotPasswordIdentityKey(pinNumber);
+  if (!key || key !== trackedForgotIdentity) {
+    return { attemptsRemaining: null, retryUntil: null };
+  }
+  return {
+    attemptsRemaining: trackedAttemptsRemaining,
+    retryUntil: trackedRetryUntil,
+  };
+};
+
+export const recordForgotPasswordRateLimit = (
+  pinNumber: string,
+  payload?: { attemptsRemaining?: unknown; retryAfterMs?: unknown } | null
+): ForgotPasswordRateLimitState => {
+  const key = getForgotPasswordIdentityKey(pinNumber);
+  if (!key || !payload) {
+    return getForgotPasswordRateLimit(pinNumber);
+  }
+
+  const hasAttempts = Number.isInteger(payload.attemptsRemaining);
+  const retryAfterMs = Number(payload.retryAfterMs);
+  const hasRetry = Number.isFinite(retryAfterMs) && retryAfterMs > 0;
+
+  if (hasAttempts) {
+    trackedForgotIdentity = key;
+    trackedAttemptsRemaining = Number(payload.attemptsRemaining);
+  }
+
+  if (hasRetry) {
+    trackedForgotIdentity = key;
+    trackedRetryUntil = Date.now() + retryAfterMs;
+  } else if (hasAttempts) {
+    trackedRetryUntil = null;
+  }
+
+  return getForgotPasswordRateLimit(pinNumber);
+};
+
+export const maskPhoneNumber = (rawPhone?: string | null): string => {
+  const clean = String(rawPhone || '').trim();
+  if (!clean) return 'Not available';
+  // Normalize existing masked strings (e.g. ******9992 or XXXXXX9992) to lowercase x
+  if (/[*xX]/.test(clean) && /\d{2,4}$/.test(clean)) {
+    return clean.replace(/[*X]/g, 'x');
+  }
+  const digits = clean.replace(/\D/g, '');
+  if (digits.length >= 10) {
+    const last10 = digits.slice(-10);
+    return `${'x'.repeat(6)}${last10.slice(-4)}`;
+  }
+  if (digits.length > 4) {
+    return `${'x'.repeat(digits.length - 4)}${digits.slice(-4)}`;
+  }
+  if (clean.length <= 4) return 'x'.repeat(clean.length);
+  return `${'x'.repeat(clean.length - 4)}${clean.slice(-4)}`;
+};
+
+export const getReadableAuthErrorMessage = (err: any, fallback: string): string => {
+  const serverMsg = err?.response?.data?.message || err?.response?.data?.error;
+  if (serverMsg) return String(serverMsg);
+
+  const isNetworkFailure =
+    (Boolean(err?.isAxiosError) && !err?.response) ||
+    err?.code === 'ERR_NETWORK' ||
+    err?.code === 'ECONNABORTED' ||
+    /^network error$/i.test(String(err?.message || '').trim());
+
+  if (isNetworkFailure) {
+    return 'Unable to connect to the server. Please check your internet connection and try again.';
+  }
+
+  return err?.message ? String(err.message) : fallback;
+};
+
+const isMissingRouteError = (err: any): boolean => {
+  const status = err?.response?.status;
+  if (status === 405) return true;
+  if (status !== 404) return false;
+
+  const data = err?.response?.data;
+  if (typeof data === 'string') {
+    return (
+      /cannot\s+(get|post|put|patch|delete)|route\s+not\s+found|endpoint\s+not\s+found/i.test(data) ||
+      /^not\s+found$/i.test(data.trim())
+    );
+  }
+
+  const msg = String(data?.message || data?.error || '').trim();
+  if (!msg) return true;
+  if (/route\s+not\s+found|endpoint\s+not\s+found|cannot\s+(get|post)/i.test(msg)) {
+    return true;
+  }
+  return /^not\s+found$/i.test(msg);
+};
+
 export const authService = {
   /**
    * Student Login - uses unified login matching web frontend
@@ -92,6 +216,15 @@ export const authService = {
 
     if (!token) {
       throw new Error(data.message || 'Authentication token missing in server response');
+    }
+
+    const resolvedRole = String(rawUser.role || data.role || data.userType || 'student')
+      .toLowerCase()
+      .trim();
+    if (resolvedRole !== 'student') {
+      throw new Error(
+        'Employee credentials cannot be used for Student login. Please use the Staff login tab.'
+      );
     }
 
     const admissionNumber =
@@ -164,7 +297,15 @@ export const authService = {
     }
 
     const rawUser = data.user || data;
-    const role = (rawUser.role || data.role || 'staff').toLowerCase();
+    if (!data.token) {
+      throw new Error(data.message || 'Authentication token missing in server response');
+    }
+    const role = String(rawUser.role || data.role || 'staff').toLowerCase().trim();
+    if (role === 'student') {
+      throw new Error(
+        'Student credentials cannot be used for Employee login. Please use the Student login tab.'
+      );
+    }
     const isAdmin = ['admin', 'super_admin', 'superadmin'].includes(role);
 
     const staffUser: StaffUser = {
@@ -212,25 +353,114 @@ export const authService = {
   },
 
   /**
-   * Lookup student full name & masked registered mobile by PIN Number before password reset
-   * Endpoint: POST /api/students/forgot-password/lookup
+   * Verify Student Account Details by PIN Number before sending password/OTP SMS.
+   * Primary website endpoint: POST /api/students/forgot-password/lookup
    */
-  async lookupStudentForForgotPassword(pinNumber: string) {
-    const response = await api.post('/students/forgot-password/lookup', {
-      pinNumber: pinNumber.trim(),
-    });
-    return response.data;
+  async verifyForgotPasswordDetails(pinNumber: string): Promise<ForgotPasswordVerifyResult> {
+    const cleanPin = pinNumber.trim();
+    logger.info('AUTH', `Verifying forgot-password details for PIN: "${cleanPin}"`);
+
+    const candidates: Array<{ method: 'post' | 'get'; path: string }> = [
+      { method: 'post', path: '/students/forgot-password/lookup' },
+      { method: 'post', path: '/students/forgot-password/verify-details' },
+      { method: 'post', path: '/students/forgot-password/verify' },
+      { method: 'post', path: '/students/forgot-password/details' },
+      { method: 'get', path: '/students/forgot-password/lookup' },
+      { method: 'get', path: '/students/forgot-password/verify-details' },
+    ];
+
+    let response: any = null;
+    let lastError: any = null;
+
+    for (const candidate of candidates) {
+      try {
+        response =
+          candidate.method === 'post'
+            ? await api.post(candidate.path, { pinNumber: cleanPin })
+            : await api.get(candidate.path, { params: { pinNumber: cleanPin } });
+        break;
+      } catch (err: any) {
+        lastError = err;
+        if (!isMissingRouteError(err)) {
+          throw err;
+        }
+      }
+    }
+
+    if (!response) {
+      if (lastError && isMissingRouteError(lastError)) {
+        throw new Error(
+          'Account verification endpoint is not available on the server. Please contact the administrator.'
+        );
+      }
+      throw lastError || new Error('No student found with this PIN number');
+    }
+
+    const resData = response.data;
+    if (resData?.success === false) {
+      throw new Error(resData.message || 'No student found with this PIN number');
+    }
+
+    const raw = resData?.data || resData?.student || resData?.user || resData || {};
+    const studentName = String(
+      raw.studentName ||
+        raw.student_name ||
+        raw.fullName ||
+        raw.full_name ||
+        raw.name ||
+        ''
+    ).trim();
+    const resolvedPin = String(
+      raw.pinNumber ||
+        raw.pin_no ||
+        raw.pin ||
+        raw.rollNumber ||
+        raw.roll_number ||
+        raw.admission_number ||
+        raw.admissionNumber ||
+        cleanPin
+    ).trim();
+    const rawPhone =
+      raw.maskedPhone ||
+      raw.masked_phone ||
+      raw.maskedPhoneNumber ||
+      raw.masked_phone_number ||
+      raw.maskedMobile ||
+      raw.masked_mobile ||
+      raw.phoneNumber ||
+      raw.phone_number ||
+      raw.phone ||
+      raw.mobile ||
+      raw.mobileNumber ||
+      raw.mobile_number ||
+      raw.student_mobile ||
+      raw.studentMobile ||
+      '';
+
+    return {
+      studentName: studentName || 'Student',
+      pinNumber: resolvedPin,
+      maskedPhone: maskPhoneNumber(rawPhone),
+    };
   },
 
   /**
-   * Request Password Reset via Student PIN Number (sends new password SMS to registered mobile)
+   * Request Password Reset / OTP via Student PIN Number
    * Endpoint: POST /api/students/forgot-password
    */
-  async forgotPassword(pinNumber: string) {
-    const response = await api.post('/students/forgot-password', {
-      pinNumber: pinNumber.trim(),
-    });
-    return response.data;
+  async forgotPassword(pinNumber: string): Promise<ForgotPasswordSendResult> {
+    const cleanPin = pinNumber.trim();
+    logger.info('AUTH', `Requesting password reset SMS for PIN: "${cleanPin}"`);
+    try {
+      const response = await api.post('/students/forgot-password', {
+        pinNumber: cleanPin,
+      });
+      recordForgotPasswordRateLimit(cleanPin, response.data);
+      return response.data;
+    } catch (err: any) {
+      recordForgotPasswordRateLimit(cleanPin, err?.response?.data);
+      throw err;
+    }
   },
 
   /**

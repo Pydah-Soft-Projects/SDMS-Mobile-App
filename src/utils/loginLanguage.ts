@@ -14,17 +14,22 @@ export const AUTH_TRANSLATIONS = {
     // Role Tabs
     studentTab: 'Student',
     parentTab: 'Parent',
+    staffTab: 'Staff',
 
-    // Student Login
+    // Student & Staff Login
     identifierLabel: 'Roll Number / PIN / Email',
     identifierPlaceholder: 'e.g. 246T1A0301 or PIN',
+    staffIdentifierLabel: 'Username / Email',
+    staffIdentifierPlaceholder: 'Enter your username or email',
     passwordLabel: 'Password',
     passwordPlaceholder: 'Enter your password',
     forgotPasswordLink: 'Forgot Password?',
     signInStudentBtn: 'Sign In as Student',
+    signInStaffBtn: 'Sign In as Staff',
 
-    // Student Errors
+    // Student & Staff Errors
     errMissingIdentifier: 'Please enter your Roll Number, PIN, or Email',
+    errMissingStaffIdentifier: 'Please enter your Username or Email',
     errMissingPassword: 'Please enter your password',
     errUnableSignIn: 'Unable to sign in. Please check your details and try again.',
     errUnableConnect: 'Unable to connect. Check your internet connection and try again.',
@@ -90,17 +95,22 @@ export const AUTH_TRANSLATIONS = {
     // Role Tabs
     studentTab: 'విద్యార్థి',
     parentTab: 'తల్లిదండ్రులు',
+    staffTab: 'సిబ్బంది',
 
-    // Student Login
+    // Student & Staff Login
     identifierLabel: 'రోల్ నంబర్ / పిన్ / ఇమెయిల్',
     identifierPlaceholder: 'ఉదా. 246T1A0301 లేదా పిన్',
+    staffIdentifierLabel: 'యూజర్ నేమ్ / ఇమెయిల్',
+    staffIdentifierPlaceholder: 'మీ యూజర్ నేమ్ లేదా ఇమెయిల్ ఎంటర్ చేయండి',
     passwordLabel: 'పాస్‌వర్డ్',
     passwordPlaceholder: 'మీ పాస్‌వర్డ్ ఎంటర్ చేయండి',
     forgotPasswordLink: 'పాస్‌వర్డ్ మర్చిపోయారా?',
     signInStudentBtn: 'విద్యార్థిగా లాగిన్ అవ్వండి',
+    signInStaffBtn: 'సిబ్బందిగా లాగిన్ అవ్వండి',
 
-    // Student Errors
+    // Student & Staff Errors
     errMissingIdentifier: 'దయచేసి మీ రోల్ నంబర్, పిన్ లేదా ఇమెయిల్ ఎంటర్ చేయండి',
+    errMissingStaffIdentifier: 'దయచేసి మీ యూజర్ నేమ్ లేదా ఇమెయిల్ ఎంటర్ చేయండి',
     errMissingPassword: 'దయచేసి మీ పాస్‌వర్డ్ ఎంటర్ చేయండి',
     errUnableSignIn: 'లాగిన్ అవ్వడం కుదరలేదు. దయచేసి మీ వివరాలు చెక్ చేసి మళ్ళీ ప్రయత్నించండి.',
     errUnableConnect: 'కనెక్ట్ అవ్వడం కుదరలేదు. మీ ఇంటర్నెట్ కనెక్షన్ చెక్ చేసి మళ్ళీ ప్రయత్నించండి.',

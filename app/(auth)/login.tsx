@@ -39,6 +39,7 @@ import biometricAuthService, {
 } from '../../src/services/biometricAuthService';
 import CustomInput from '../../src/components/CustomInput';
 import CustomButton from '../../src/components/CustomButton';
+import SweetAlert from '../../src/components/SweetAlert';
 import AuthLanguageSelector from '../../src/components/AuthLanguageSelector';
 import { useLoginLanguage, AUTH_TRANSLATIONS, AuthTextKey } from '../../src/utils/loginLanguage';
 
@@ -47,12 +48,12 @@ type LoginErrorState = { key?: AuthTextKey; rawMessage?: string } | null;
 export default function LoginScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { studentLogin, parentLogin } = useAuth();
+  const { studentLogin, staffLogin, parentLogin } = useAuth();
   const { language, setLanguage } = useLoginLanguage();
   const scrollRef = useRef<ScrollView>(null);
 
-  // Active Role Tab: 'student' | 'parent'
-  const [activeRoleTab, setActiveRoleTab] = useState<'student' | 'parent'>('student');
+  // Active Role Tab: 'student' | 'parent' | 'staff' (matches website)
+  const [activeRoleTab, setActiveRoleTab] = useState<'student' | 'parent' | 'staff'>('student');
   const t = AUTH_TRANSLATIONS[activeRoleTab === 'parent' ? language : 'en'];
 
   // Student Login State
@@ -134,6 +135,16 @@ export default function LoginScreen() {
     }, 150);
   };
 
+  const switchRoleTab = (nextTab: 'student' | 'parent' | 'staff') => {
+    setActiveRoleTab(nextTab);
+    setError(null);
+    setFieldError(null);
+    setParentStep('mobile');
+    setParentOtp('');
+    setSelectionToken(null);
+    setLinkedStudents([]);
+  };
+
   const handleLogin = async () => {
     Keyboard.dismiss();
     setError(null);
@@ -142,23 +153,30 @@ export default function LoginScreen() {
 
     if (!cleanId) {
       setFieldError('identifier');
-      setError('Please enter your Roll Number, PIN, or Email');
+      setError(activeRoleTab === 'staff' ? t.errMissingStaffIdentifier : t.errMissingIdentifier);
       return;
     }
     if (!password) {
       setFieldError('password');
-      setError('Please enter your password');
+      setError(t.errMissingPassword);
       return;
     }
 
     setLoading(true);
 
     try {
-      await studentLogin({
-        rollNumber: cleanId,
-        username: cleanId,
-        password,
-      });
+      if (activeRoleTab === 'staff') {
+        await staffLogin({
+          username: cleanId,
+          password,
+        });
+      } else {
+        await studentLogin({
+          rollNumber: cleanId,
+          username: cleanId,
+          password,
+        });
+      }
       passwordManagerService.saveCredential(cleanId, password).catch(() => {});
     } catch (err: any) {
       const status = err.response?.status;
@@ -167,12 +185,21 @@ export default function LoginScreen() {
         err.response?.data?.error ||
         (!err.response && err.message && !/network/i.test(err.message) ? err.message : '');
 
-      const isInvalidCredentials =
-        status === 401 ||
-        status === 400 ||
-        /invalid|incorrect|wrong|not found|unauthorized|credentials/i.test(String(rawMessage));
+      const isRoleOrAccountNotice =
+        /cannot be used|student login|staff|employee|deactivated|inactive|suspended|blocked/i.test(
+          String(rawMessage)
+        );
 
-      if (isInvalidCredentials) {
+      const isInvalidCredentials =
+        !isRoleOrAccountNotice &&
+        (status === 401 ||
+          status === 400 ||
+          /invalid|incorrect|wrong|not found|unauthorized|credentials/i.test(String(rawMessage)));
+
+      if (isRoleOrAccountNotice) {
+        setFieldError('identifier');
+        setError(String(rawMessage));
+      } else if (isInvalidCredentials) {
         setFieldError('both');
         setError('Invalid ID or password. Please check your credentials and try again.');
       } else {
@@ -303,7 +330,8 @@ export default function LoginScreen() {
   const handleVerifyParentOtp = async (explicitOtp?: string) => {
     Keyboard.dismiss();
     setError(null);
-    const cleanOtp = (explicitOtp || parentOtp).trim();
+    const cleanMobile = parentMobile.trim().replace(/\D/g, '');
+    const cleanOtp = (explicitOtp || parentOtp).trim().replace(/\D/g, '');
 
     if (!cleanOtp || cleanOtp.length < 6) {
       setError({ key: 'errEnterOtp' });
@@ -312,7 +340,7 @@ export default function LoginScreen() {
 
     setParentLoading(true);
     try {
-      const res = await authService.verifyParentOtp(parentMobile.trim(), cleanOtp);
+      const res = await authService.verifyParentOtp(cleanMobile, cleanOtp);
       if (!res.success) {
         setError(res.message ? { rawMessage: res.message } : { key: 'errInvalidOrExpiredOtp' });
         return;
@@ -414,15 +442,11 @@ export default function LoginScreen() {
 
           {/* Form Container */}
           <View style={styles.formContainer}>
-            {/* Role Switcher Segmented Control */}
+            {/* Role Switcher Segmented Control (Student | Parent | Staff, matching website) */}
             <View style={styles.roleTabsContainer}>
               <TouchableOpacity
                 style={[styles.roleTab, activeRoleTab === 'student' && styles.roleTabActive]}
-                onPress={() => {
-                  setActiveRoleTab('student');
-                  setError(null);
-                  setFieldError(null);
-                }}
+                onPress={() => switchRoleTab('student')}
                 activeOpacity={0.8}
               >
                 <User size={15} color={activeRoleTab === 'student' ? '#FFFFFF' : '#64748B'} />
@@ -431,6 +455,7 @@ export default function LoginScreen() {
                     styles.roleTabText,
                     activeRoleTab === 'student' && styles.roleTabTextActive,
                   ]}
+                  numberOfLines={1}
                 >
                   {t.studentTab}
                 </Text>
@@ -438,11 +463,7 @@ export default function LoginScreen() {
 
               <TouchableOpacity
                 style={[styles.roleTab, activeRoleTab === 'parent' && styles.roleTabActive]}
-                onPress={() => {
-                  setActiveRoleTab('parent');
-                  setError(null);
-                  setFieldError(null);
-                }}
+                onPress={() => switchRoleTab('parent')}
                 activeOpacity={0.8}
               >
                 <Users size={15} color={activeRoleTab === 'parent' ? '#FFFFFF' : '#64748B'} />
@@ -451,8 +472,26 @@ export default function LoginScreen() {
                     styles.roleTabText,
                     activeRoleTab === 'parent' && styles.roleTabTextActive,
                   ]}
+                  numberOfLines={1}
                 >
                   {t.parentTab}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.roleTab, activeRoleTab === 'staff' && styles.roleTabActive]}
+                onPress={() => switchRoleTab('staff')}
+                activeOpacity={0.8}
+              >
+                <ShieldCheck size={15} color={activeRoleTab === 'staff' ? '#FFFFFF' : '#64748B'} />
+                <Text
+                  style={[
+                    styles.roleTabText,
+                    activeRoleTab === 'staff' && styles.roleTabTextActive,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {t.staffTab}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -465,13 +504,17 @@ export default function LoginScreen() {
               </View>
             )}
 
-            {/* TAB 1: STUDENT / STAFF LOGIN */}
-            {activeRoleTab === 'student' && (
+            {/* TAB 1 & 3: STUDENT / STAFF LOGIN */}
+            {(activeRoleTab === 'student' || activeRoleTab === 'staff') && (
               <>
-                {/* Roll Number / PIN / Email Field */}
+                {/* Roll Number / PIN / Email or Staff Username / Email Field */}
                 <CustomInput
-                  label={t.identifierLabel}
-                  placeholder={t.identifierPlaceholder}
+                  label={activeRoleTab === 'student' ? t.identifierLabel : t.staffIdentifierLabel}
+                  placeholder={
+                    activeRoleTab === 'student'
+                      ? t.identifierPlaceholder
+                      : t.staffIdentifierPlaceholder
+                  }
                   value={identifier}
                   onChangeText={(text) => {
                     setIdentifier(text);
@@ -538,7 +581,16 @@ export default function LoginScreen() {
                 {/* Forgot Password Link */}
                 <View style={styles.actionsRow}>
                   <TouchableOpacity
-                    onPress={() => router.push('/(auth)/forgot-password')}
+                    onPress={() => {
+                      if (activeRoleTab === 'staff') {
+                        SweetAlert.info(
+                          'Staff Password Reset',
+                          'Please contact your Campus Administrator or use the CRM portal to reset your staff password.'
+                        );
+                        return;
+                      }
+                      router.push('/(auth)/forgot-password');
+                    }}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   >
                     <Text style={styles.forgotText}>{t.forgotPasswordLink}</Text>
@@ -555,7 +607,7 @@ export default function LoginScreen() {
 
                 {/* Submit Button */}
                 <CustomButton
-                  title={t.signInStudentBtn}
+                  title={activeRoleTab === 'student' ? t.signInStudentBtn : t.signInStaffBtn}
                   onPress={handleLogin}
                   isLoading={loading}
                   disabled={biometricLoading}
@@ -563,8 +615,10 @@ export default function LoginScreen() {
                   style={styles.submitBtn}
                 />
 
-                {/* Fingerprint / Biometric Quick Sign-In */}
-                {biometricAvailable && savedBiometricAccounts.length > 0 && (
+                {/* Fingerprint / Biometric Quick Sign-In (Student tab) */}
+                {activeRoleTab === 'student' &&
+                  biometricAvailable &&
+                  savedBiometricAccounts.length > 0 && (
                   <View style={styles.biometricWrapper}>
                     <View style={styles.biometricDividerRow}>
                       <View style={styles.biometricDividerLine} />
@@ -611,7 +665,7 @@ export default function LoginScreen() {
                       placeholder={t.parentMobilePlaceholder}
                       value={parentMobile}
                       onChangeText={(text) => {
-                        setParentMobile(text);
+                        setParentMobile(text.replace(/\D/g, ''));
                         if (error) setError(null);
                       }}
                       keyboardType="phone-pad"
@@ -647,6 +701,7 @@ export default function LoginScreen() {
                       <TouchableOpacity
                         onPress={() => {
                           setParentStep('mobile');
+                          setParentOtp('');
                           setError(null);
                         }}
                       >
@@ -659,9 +714,9 @@ export default function LoginScreen() {
                       placeholder={t.otpPlaceholder}
                       value={parentOtp}
                       onChangeText={(text) => {
-                        setParentOtp(text);
+                        const clean = text.replace(/\D/g, '');
+                        setParentOtp(clean);
                         if (error) setError(null);
-                        const clean = text.trim();
                         if (clean.length === 6) {
                           handleVerifyParentOtp(clean);
                         }
@@ -734,6 +789,19 @@ export default function LoginScreen() {
                         </TouchableOpacity>
                       ))}
                     </View>
+
+                    <TouchableOpacity
+                      onPress={() => {
+                        setParentStep('mobile');
+                        setParentOtp('');
+                        setSelectionToken(null);
+                        setLinkedStudents([]);
+                        setError(null);
+                      }}
+                      style={styles.changeNumberSelectBtn}
+                    >
+                      <Text style={styles.changeMobileText}>{t.editBtn}</Text>
+                    </TouchableOpacity>
                   </View>
                 )}
               </>
@@ -878,8 +946,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 5,
     paddingVertical: 10,
+    paddingHorizontal: 6,
     borderRadius: 24,
     backgroundColor: 'transparent',
   },
@@ -887,7 +956,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#1E3A8A',
   },
   roleTabText: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '700',
     color: '#64748B',
   },
@@ -1092,6 +1161,11 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#1E3A8A',
     textDecorationLine: 'underline',
+  },
+  changeNumberSelectBtn: {
+    alignSelf: 'center',
+    paddingVertical: 6,
+    marginTop: 4,
   },
 
   // Select Ward Step

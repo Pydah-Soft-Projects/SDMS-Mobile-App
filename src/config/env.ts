@@ -16,7 +16,13 @@ export const getAutoDetectedHost = (): string => {
       (Constants as any)?.manifest2?.extra?.expoGo?.debuggerHost;
     if (hostUri) {
       const ip = hostUri.split(':')[0];
-      if (ip && ip !== 'localhost' && ip !== '127.0.0.1') {
+      if (
+        ip &&
+        ip !== 'localhost' &&
+        ip !== '127.0.0.1' &&
+        !ip.includes('exp.direct') &&
+        !ip.includes('ngrok')
+      ) {
         return ip;
       }
     }

@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { ActivityIndicator, Alert, AppState, AppStateStatus, Image, Platform, View, LogBox } from 'react-native';
+import { ActivityIndicator, Alert, AppState, AppStateStatus, Image, Platform, View, LogBox, Text, TouchableOpacity } from 'react-native';
 import { initGlobalFont } from '../src/utils/customFont';
 
 // Initialize global bundled font family before importing screen/component modules
@@ -23,6 +23,7 @@ import { SweetAlertContainer } from '../src/components/SweetAlert';
 import { OfflinePageScreen } from '../src/components/OfflineNotice';
 import { useNetworkStatus } from '../src/utils/networkStatus';
 import notificationService, { isExpoGo } from '../src/services/notificationService';
+import playInAppUpdateService, { PlayUpdateState } from '../src/services/playInAppUpdateService';
 import AnimatedSplashScreen from '../src/components/AnimatedSplashScreen';
 
 // Keep the native splash screen visible while JavaScript engine initializes
@@ -74,6 +75,30 @@ function RootNavigation() {
 
   // Splash Screen animation state
   const [splashAnimationDone, setSplashAnimationDone] = useState(false);
+
+  // Google Play In-App Immediate Update state
+  const [playUpdateState, setPlayUpdateState] = useState<PlayUpdateState>({
+    isChecking: false,
+    updateRequired: false,
+    isUpdating: false,
+    errorMessage: null,
+  });
+
+  useEffect(() => {
+    const unsubscribe = playInAppUpdateService.subscribe(setPlayUpdateState);
+    playInAppUpdateService.checkAndTriggerImmediateUpdate();
+
+    const appStateSub = AppState.addEventListener('change', (nextState: AppStateStatus) => {
+      if (nextState === 'active') {
+        playInAppUpdateService.checkAndTriggerImmediateUpdate();
+      }
+    });
+
+    return () => {
+      unsubscribe();
+      appStateSub.remove();
+    };
+  }, []);
 
   useEffect(() => {
     // Hide native static splash screen as soon as React mounts
@@ -293,6 +318,68 @@ function RootNavigation() {
           fontsReady={fontsLoaded || Boolean(fontError)}
           onFinish={() => setSplashAnimationDone(true)}
         />
+      </View>
+    );
+  }
+
+  // Mandatory Google Play Immediate Update gate: block app access until update completes
+  if (playUpdateState.updateRequired) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: '#0B1E36',
+          alignItems: 'center',
+          justifyContent: 'center',
+          paddingHorizontal: 28,
+        }}
+      >
+        <StatusBar style="light" />
+        {playUpdateState.isUpdating || playUpdateState.isChecking ? (
+          <ActivityIndicator size="large" color="#5EEAD4" />
+        ) : (
+          <View style={{ width: '100%', maxWidth: 340, alignItems: 'center' }}>
+            <Text
+              style={{
+                color: '#FFFFFF',
+                fontSize: 20,
+                fontWeight: '700',
+                textAlign: 'center',
+                marginBottom: 8,
+              }}
+            >
+              Update Required
+            </Text>
+            <Text
+              style={{
+                color: '#CBD5E1',
+                fontSize: 14,
+                textAlign: 'center',
+                lineHeight: 20,
+                marginBottom: 22,
+              }}
+            >
+              {playUpdateState.errorMessage ||
+                'A newer version is required on Google Play to continue using the app.'}
+            </Text>
+            <TouchableOpacity
+              onPress={() => playInAppUpdateService.retryImmediateUpdate()}
+              activeOpacity={0.85}
+              style={{
+                backgroundColor: '#5EEAD4',
+                paddingHorizontal: 24,
+                paddingVertical: 14,
+                borderRadius: 14,
+                width: '100%',
+                alignItems: 'center',
+              }}
+            >
+              <Text style={{ color: '#0B1E36', fontSize: 15, fontWeight: '700' }}>
+                Update Now
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
       </View>
     );
   }

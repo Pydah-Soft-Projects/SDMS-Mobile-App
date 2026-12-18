@@ -11,7 +11,7 @@
     "build:apk": "npx eas-cli build -p android --profile production-apk",
     "build:android:apk": "npx eas-cli build -p android --profile production-apk",
     "build:apk:local": "npx eas-cli build -p android --profile production-apk --local",
-    "build:aab": "npx eas-cli build -p android --profile production-aab",
+    "build:aab": "node scripts/bump-app-version.js && npx eas-cli build -p android --profile production-aab",
     "build:aab:local": "npx eas-cli build -p android --profile production-aab --local",
     "build:ipa": "npx eas-cli build -p ios --profile preview",
     "build:ipa:local": "npx eas-cli build -p ios --profile preview --local",
@@ -48,7 +48,8 @@
     "react-native-svg": "~15.12.1",
     "react-native-webview": "^14.0.1",
     "react-native-worklets": "^0.5.1",
-    "react-native-worklets-core": "^1.6.2"
+    "react-native-worklets-core": "^1.6.2",
+    "sp-react-native-in-app-updates": "^2.0.0"
   },
   "devDependencies": {
     "@babel/core": "^7.28.6",
@@ -57,4 +58,4 @@
     "typescript": "~5.9.2"
   },
   "private": true
-}
+} 

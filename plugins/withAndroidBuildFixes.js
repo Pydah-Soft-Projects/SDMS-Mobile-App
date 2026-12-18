@@ -106,6 +106,10 @@ const withAndroidBuildFixes = (config) => {
 -keep class expo.modules.localauthentication.** { *; }
 -keep class expo.modules.kotlin.records.** { *; }
 
+# Preserve Google Play In-App Updates native module & Play Core callbacks under R8
+-keep class com.sudoplz.rninappupdates.** { *; }
+-keep class com.google.android.play.core.appupdate.** { *; }
+
 # Suppress harmless missing-class warnings from OkHttp/Okio/Conscrypt
 -dontwarn okhttp3.**
 -dontwarn okio.**

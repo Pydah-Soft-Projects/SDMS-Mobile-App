@@ -38,6 +38,7 @@
       "channel": "preview"
     },
     "production-apk": {
+      "autoIncrement": true,
       "distribution": "internal",
       "android": {
         "buildType": "apk"

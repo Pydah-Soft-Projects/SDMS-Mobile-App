@@ -713,71 +713,66 @@ export default function StudentFeesView({
     );
   }
 
+  const paidRatio =
+    overallStats.total > 0
+      ? Math.min(100, Math.max(0, Math.round((overallStats.paid / overallStats.total) * 100)))
+      : overallStats.balance <= 0
+      ? 100
+      : 0;
+
+  const activeYearInvoices = getInvoicesForYear(activeBreakdownYear);
+  const activeYearTotals = getYearTotals(activeYearInvoices);
+
   const renderContent = () => (
     <View style={styles.innerContainer}>
-      {/* Top Total Dues Quick Card */}
-      <View style={styles.topSummaryCard}>
-        <View style={styles.topSummaryRow}>
-          <View>
-            <AppText style={styles.topSummaryLabel}>{pt('Current Outstanding Dues')}</AppText>
-            <AppText
-              style={[
-                styles.topSummaryAmount,
-                { color: overallStats.balance > 0 ? '#DC2626' : '#059669' },
-              ]}
-            >
-              ₹{formatNumber(overallStats.balance)}
-            </AppText>
-          </View>
-          <View
-            style={[
-              styles.overallBadge,
-              {
-                backgroundColor:
-                  overallStats.balance > 0 ? '#FEE2E2' : '#DCFCE7',
-              },
-            ]}
-          >
-            <AppText
-              style={[
-                styles.overallBadgeText,
-                { color: overallStats.balance > 0 ? '#DC2626' : '#15803D' },
-              ]}
-            >
-              {overallStats.balance > 0 ? pt('PAYMENT DUE') : pt('ALL CLEARED')}
-            </AppText>
-          </View>
+      {/* Top Dark Navy Hero Summary Card */}
+      <View style={styles.heroFeeCard}>
+        <View style={styles.heroFeeArc} pointerEvents="none" />
+        <AppText style={styles.heroFeeLabel}>{pt('Total due')}</AppText>
+        <AppText style={styles.heroFeeAmount} numberOfLines={1} adjustsFontSizeToFit>
+          ₹{formatNumber(overallStats.balance)}
+        </AppText>
+
+        <View style={styles.heroProgressTrack}>
+          <View style={[styles.heroProgressFill, { width: `${paidRatio}%` }]} />
         </View>
 
-        <View style={styles.summarySplit}>
-          <View style={styles.summarySplitCol}>
-            <AppText style={styles.summarySplitLabel}>{pt('Total Fee Demand')}</AppText>
-            <AppText style={styles.summarySplitVal}>
-              ₹{formatNumber(overallStats.total)}
-            </AppText>
-          </View>
-          <View style={styles.summarySplitDivider} />
-          <View style={styles.summarySplitCol}>
-            <AppText style={styles.summarySplitLabel}>{pt('Total Fee Paid')}</AppText>
-            <AppText style={[styles.summarySplitVal, { color: '#059669' }]}>
-              ₹{formatNumber(overallStats.paid)}
-            </AppText>
-          </View>
-        </View>
+        <AppText style={styles.heroFeeSub}>
+          ₹{formatNumber(overallStats.paid)} of ₹{formatNumber(overallStats.total)} paid
+        </AppText>
 
-        {/* <View style={styles.cpgTag}>
-          <ShieldCheck size={13} color="#059669" />
-          <AppText style={styles.cpgTagText}>
-            Official Pydah Payment Gateway (PPG) Integrated Checkout
-          </AppText>
-        </View> */}
+        {overallStats.balance > 0 ? (
+          <>
+            <TouchableOpacity
+              style={styles.heroPayNowBtn}
+              onPress={() => {
+                const targetYr =
+                  activeYearTotals.balance > 0
+                    ? activeBreakdownYear
+                    : availableYears.find((y) => (yearStatsMap[y]?.balance || 0) > 0) || activeBreakdownYear;
+                const invs = getInvoicesForYear(targetYr);
+                const tots = getYearTotals(invs);
+                openYearPaymentModal(targetYr, tots, invs);
+              }}
+              activeOpacity={0.88}
+            >
+              <AppText style={styles.heroPayNowText}>{pt('Pay now')}</AppText>
+            </TouchableOpacity>
+            <AppText style={styles.heroPayMethods}>UPI • Cards • Net banking</AppText>
+          </>
+        ) : (
+          <View style={styles.heroClearedPill}>
+            <CheckCircle2 size={14} color="#0B1E36" />
+            <AppText style={styles.heroClearedText}>{pt('All dues cleared')}</AppText>
+          </View>
+        )}
       </View>
 
       {/* SECTION 1: FEE DUES BREAKDOWN */}
       <View style={styles.sectionHeaderRow}>
         <View style={[styles.sectionTitleWithIcon, { flexShrink: 0 }]}>
-          <FileText size={17} color="#1E3A8A" />
-          <AppText style={styles.sectionTitle}>{pt('Fee Dues Breakdown')}</AppText>
+          <View style={styles.tealAccentBar} />
+          <AppText style={styles.sectionTitle}>{pt('Breakdown')}</AppText>
         </View>
 
         {/* Status Filter Segmented Control (Hidden — underlying state/logic preserved) */}
@@ -1716,14 +1711,103 @@ export default function StudentFeesView({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F1F5F9',
   },
   scrollContent: {
-    padding: 16,
-    paddingBottom: 40,
+    paddingHorizontal: 16,
+    paddingTop: 6,
+    paddingBottom: 104,
   },
   innerContainer: {
     width: '100%',
+  },
+  heroFeeCard: {
+    backgroundColor: '#0B1E36',
+    borderRadius: 24,
+    padding: 20,
+    marginBottom: 18,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  heroFeeArc: {
+    position: 'absolute',
+    right: -32,
+    top: -32,
+    width: 150,
+    height: 150,
+    borderRadius: 75,
+    borderWidth: 22,
+    borderColor: 'rgba(45, 212, 191, 0.14)',
+  },
+  heroFeeLabel: {
+    fontSize: 13,
+    fontFamily: FontFamily.medium,
+    color: '#CBD5E1',
+    marginBottom: 4,
+  },
+  heroFeeAmount: {
+    fontSize: 34,
+    fontFamily: FontFamily.bold,
+    color: '#FFFFFF',
+    letterSpacing: -0.6,
+    marginBottom: 12,
+  },
+  heroProgressTrack: {
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    overflow: 'hidden',
+    marginBottom: 8,
+  },
+  heroProgressFill: {
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: '#5EEAD4',
+  },
+  heroFeeSub: {
+    fontSize: 12.5,
+    fontFamily: FontFamily.regular,
+    color: '#CBD5E1',
+    marginBottom: 16,
+  },
+  heroPayNowBtn: {
+    backgroundColor: '#5EEAD4',
+    borderRadius: 14,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroPayNowText: {
+    color: '#0B1E36',
+    fontSize: 15.5,
+    fontFamily: FontFamily.bold,
+  },
+  heroPayMethods: {
+    marginTop: 10,
+    textAlign: 'center',
+    fontSize: 12,
+    fontFamily: FontFamily.regular,
+    color: '#94A3B8',
+  },
+  heroClearedPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#5EEAD4',
+    borderRadius: 12,
+    paddingVertical: 10,
+  },
+  heroClearedText: {
+    color: '#0B1E36',
+    fontSize: 13.5,
+    fontFamily: FontFamily.bold,
+  },
+  tealAccentBar: {
+    width: 4,
+    height: 18,
+    borderRadius: 2,
+    backgroundColor: '#14B8A6',
   },
   loaderContainer: {
     paddingVertical: 48,

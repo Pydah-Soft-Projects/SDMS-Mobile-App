@@ -15,6 +15,17 @@ export default function StudentModuleScreen() {
   const { user, userType } = useAuth();
   const { id, clubId } = useLocalSearchParams();
   const moduleId = String(id || '');
+
+  React.useEffect(() => {
+    if (moduleId === 'timetable') {
+      router.replace('/(tabs)/attendance' as any);
+    }
+  }, [moduleId, router]);
+
+  if (moduleId === 'timetable') {
+    return <View style={{ flex: 1, backgroundColor: '#F1F5F9' }} />;
+  }
+
   const moduleItem = getStudentModuleById(moduleId);
 
   const isRestricted =

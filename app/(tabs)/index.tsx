@@ -5,19 +5,19 @@ import {
   ScrollView,
   RefreshControl,
   TouchableOpacity,
-  ActivityIndicator,
   useWindowDimensions,
   Image,
-  ImageBackground,
   Modal,
-  Alert,
   Platform,
   Text,
+  TextInput,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import RegistrationPendingModal from '../../src/components/RegistrationPendingModal';
+import DigitalStudentIdCardModal from '../../src/components/DigitalStudentIdCardModal';
 import { OfflineDashboardBanner } from '../../src/components/OfflineNotice';
 import { useNetworkStatus } from '../../src/utils/networkStatus';
 import {
@@ -29,129 +29,72 @@ import {
   CreditCard,
   Bell,
   BookOpen,
-  GraduationCap,
   ChevronRight,
-  TrendingUp,
   Clock,
   Award,
   Bus,
   FileText,
   FolderOpen,
   Users,
-  Menu,
   Layers,
   Sparkles,
   CheckCircle2,
-  BarChart3,
   ArrowRight,
-  ArrowLeft,
-  User,
   X,
   Ticket,
   Calendar,
   ShieldCheck,
   MessageSquare,
-  UserCheck,
   Briefcase,
   Home,
   Megaphone,
   Vote,
-  Wrench,
+  Search,
+  Contact2,
 } from 'lucide-react-native';
 import { useAuth } from '../../src/context/AuthContext';
-import Header from '../../src/components/Header';
 import StaffDashboard from '../../src/components/StaffDashboard';
 import ParentDashboardView from '../../src/components/ParentDashboardView';
 import { DashboardSkeleton } from '../../src/components/SkeletonLoader';
 import studentService from '../../src/services/studentService';
+import notificationService from '../../src/services/notificationService';
 import { StudentUser, StudentAttendanceData, StudentFeeDetails, Announcement } from '../../src/types';
 import logger from '../../src/utils/logger';
-import { StudentModuleDetailModal, StudentModuleItem } from '../../src/components/StudentModuleDetailModal';
 import { getStaticFileUrl } from '../../src/config/api';
-import DefaultEventPoster from '../../src/components/DefaultEventPoster';
+import api from '../../src/config/api';
 import { isExamRelated } from '../../src/utils/filterUtils';
+import { FontFamily } from '../../src/theme/typography';
 
-const SafeEventImage: React.FC<{ uri?: string | null; style: any }> = ({ uri, style }) => {
-  const [loadError, setLoadError] = useState(false);
+function parseTimeToMinutes(t?: string | null): number | null {
+  if (!t) return null;
+  const str = String(t).trim().toUpperCase();
+  const match = str.match(/(\d+):(\d+)(?::\d+)?\s*(AM|PM)?/i);
+  if (!match) return null;
+  let hours = parseInt(match[1], 10);
+  const minutes = parseInt(match[2], 10);
+  const meridian = match[3];
+  if (meridian === 'PM' && hours < 12) hours += 12;
+  if (meridian === 'AM' && hours === 12) hours = 0;
+  return hours * 60 + minutes;
+}
 
-  if (!uri || loadError) {
-    return <DefaultEventPoster style={style} />;
-  }
-
-  return (
-    <Image
-      source={{ uri: getStaticFileUrl(uri) }}
-      style={style}
-      resizeMode="contain"
-      onError={() => setLoadError(true)}
-    />
-  );
-};
-
-const SafeClubImage: React.FC<{ club: any; style: any }> = ({ club, style }) => {
-  const [loadError, setLoadError] = useState(false);
-  const fallback = require('../../assets/campo-logo.png');
-  const clubImg = club?.image_url || club?.image || club?.club_image;
-  const clubUrl = clubImg
-    ? getStaticFileUrl(clubImg)
-    : club?.id
-    ? getStaticFileUrl(`/api/clubs/${club.id}/image`)
-    : null;
-
-  if (!clubUrl || loadError) {
-    return (
-      <View style={[style, styles.clubCardImageFallback]}>
-        <Image source={fallback} style={[styles.clubCardImage, { opacity: 0.85 }]} resizeMode="contain" />
-      </View>
-    );
-  }
-
-  return (
-    <Image
-      source={{ uri: clubUrl }}
-      style={style}
-      resizeMode="contain"
-      onError={() => setLoadError(true)}
-    />
-  );
-};
-
-// Custom 3D Dashboard Card Images
-const SERVICE_IMAGES: Record<string, any> = {
-  attendance: require('../../assets/dashboard/attendance.webp'),
-  academic: require('../../assets/dashboard/academic.webp'),
-  fees: require('../../assets/dashboard/fees.webp'),
-  timetable: require('../../assets/dashboard/timetable.webp'),
-  'internal-marks': require('../../assets/dashboard/results.webp'),
-  results: require('../../assets/dashboard/results.webp'),
-  library: require('../../assets/dashboard/resources.webp'),
-  resources: require('../../assets/dashboard/resources.webp'),
-  'semester-registration': require('../../assets/dashboard/semester-registration.webp'),
-  clubs: require('../../assets/dashboard/clubs.webp'),
-  'crt-portal': require('../../assets/dashboard/crt-portal.webp'),
-  crt: require('../../assets/dashboard/crt-portal.webp'),
-  services: require('../../assets/dashboard/services.webp'),
-  'my-tickets': require('../../assets/dashboard/my-tickets.webp'),
-  maintenance: require('../../assets/dashboard/my-tickets.webp'),
-  transport: require('../../assets/dashboard/transport.webp'),
-  hostel: require('../../assets/dashboard/hostel.webp'),
-  scholarship: require('../../assets/dashboard/scholarship.webp'),
-  feedback: require('../../assets/dashboard/feedback.webp'),
-  polls: require('../../assets/dashboard/polls.webp'),
-  internship: require('../../assets/dashboard/internship.webp'),
-  'my-documents': require('../../assets/dashboard/documents.webp'),
-  documents: require('../../assets/dashboard/documents.webp'),
-};
+function formatShortTime(t?: string | null): string {
+  if (!t) return '';
+  const mins = parseTimeToMinutes(t);
+  if (mins === null) return String(t).slice(0, 5);
+  const h24 = Math.floor(mins / 60);
+  const m = mins % 60;
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${h12}:${m < 10 ? '0' : ''}${m}`;
+}
 
 export default function DashboardScreen() {
   const { userType } = useAuth();
 
-  // If staff or admin user, render Staff Management Dashboard
   if (userType === 'staff' || userType === 'admin') {
     return <StaffDashboard />;
   }
 
-  // If parent user, render Parent Portal Dashboard
   if (userType === 'parent') {
     return <ParentDashboardView />;
   }
@@ -163,18 +106,9 @@ function StudentDashboardView() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
-  const horizontalPadding = screenWidth < 360 ? 12 : 16;
-  const portalColumns = screenWidth >= 600 ? 4 : 3;
-  const gridGap = 10;
+  const horizontalPadding = screenWidth < 360 ? 14 : 16;
   const contentMaxWidth = Math.min(screenWidth, 720);
-  const availableGridWidth = contentMaxWidth - horizontalPadding * 2;
-  const portalCardWidth = Math.floor((availableGridWidth - gridGap * (portalColumns - 1)) / portalColumns);
-  const serviceGap = 12;
-  const visibleWholePortals = Math.max(3, Math.floor((availableGridWidth + serviceGap) / (68 + serviceGap)));
-  const serviceActionWidth = Math.floor((availableGridWidth - visibleWholePortals * serviceGap) / (visibleWholePortals + 0.5));
-  const serviceCircleSize = Math.min(Math.max(serviceActionWidth - 6, 52), 68);
-  const serviceImgSize = Math.round(serviceCircleSize * 0.76);
-  const horizontalCardWidth = Math.min(Math.max(Math.floor(screenWidth * 0.62), 220), 280);
+  const carouselCardWidth = Math.min(Math.max(Math.floor(screenWidth * 0.78), 250), 330);
   const { user, userType, updateUser } = useAuth();
   const { isOffline, retry: retryNetwork } = useNetworkStatus();
 
@@ -188,13 +122,30 @@ function StudentDashboardView() {
   const [clubs, setClubs] = useState<any[]>([]);
   const [academicSummary, setAcademicSummary] = useState<any>(null);
   const [layoutSettings, setLayoutSettings] = useState<Record<string, boolean>>({});
-  const [activeModule, setActiveModule] = useState<StudentModuleItem | null>(null);
   const [hasInternship, setHasInternship] = useState(false);
   const [hasTransportPass, setHasTransportPass] = useState(false);
+  const [transportInfo, setTransportInfo] = useState<any>(null);
   const [hasHostelAccount, setHasHostelAccount] = useState(false);
+  const [pendingFeedbackCount, setPendingFeedbackCount] = useState(0);
+  const [timetableEntries, setTimetableEntries] = useState<any[]>([]);
+  const [timeTick, setTimeTick] = useState(0);
 
-  // Popups & detail modals
-  const [selectedFeedItem, setSelectedFeedItem] = useState<any | null>(null);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [showIdModal, setShowIdModal] = useState(false);
+  const [showSearchModal, setShowSearchModal] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showRestrictionModal, setShowRestrictionModal] = useState(false);
+  const [activeHighlightIdx, setActiveHighlightIdx] = useState(0);
+
+  useEffect(() => {
+    notificationService.getUnreadCount().then(setUnreadCount);
+    const unsubscribe = notificationService.subscribeBadge(setUnreadCount);
+    const timer = setInterval(() => setTimeTick((t) => t + 1), 60000);
+    return () => {
+      unsubscribe();
+      clearInterval(timer);
+    };
+  }, []);
 
   const loadAllStudentData = async () => {
     const admissionNo = (user as any)?.admission_number || (user as any)?.pin_no;
@@ -213,6 +164,8 @@ function StudentDashboardView() {
         transRes,
         internRes,
         hostelRes,
+        fbRes,
+        ttRes,
       ] = await Promise.allSettled([
         admissionNo ? studentService.getProfile(admissionNo) : Promise.resolve(null),
         studentService.getAttendance(),
@@ -225,6 +178,24 @@ function StudentDashboardView() {
         studentService.getTransportDetails(),
         studentService.getInternshipAssignment(),
         studentService.getHostelDetails(),
+        api.get('/student-feedback/publications'),
+        api
+          .get('/timetable/my-timetable', {
+            params: {
+              branch: (user as any)?.branch,
+              year: (user as any)?.current_year,
+              semester: (user as any)?.current_semester,
+            },
+          })
+          .catch(() =>
+            api.get('/timetable', {
+              params: {
+                branch: (user as any)?.branch,
+                year: (user as any)?.current_year,
+                semester: (user as any)?.current_semester,
+              },
+            })
+          ),
       ]);
 
       if (profRes.status === 'fulfilled' && profRes.value) {
@@ -267,8 +238,10 @@ function StudentDashboardView() {
       }
       if (transRes.status === 'fulfilled' && transRes.value?.hasActivePass) {
         setHasTransportPass(true);
+        setTransportInfo(transRes.value);
       } else {
         setHasTransportPass(false);
+        setTransportInfo(null);
       }
       if (internRes.status === 'fulfilled' && internRes.value) {
         setHasInternship(true);
@@ -279,6 +252,33 @@ function StudentDashboardView() {
         setHasHostelAccount(true);
       } else {
         setHasHostelAccount(false);
+      }
+      if (fbRes.status === 'fulfilled' && fbRes.value?.data?.success) {
+        const nowMs = Date.now();
+        const pubs = fbRes.value.data.data || [];
+        let pendingTotal = 0;
+        for (const pub of pubs) {
+          const startMs = pub.start_date ? new Date(pub.start_date).getTime() : 0;
+          const endMs = pub.end_date ? new Date(pub.end_date).getTime() : Infinity;
+          if (pub.is_active === 0 || pub.is_active === false) continue;
+          if (startMs && nowMs < startMs) continue;
+          if (endMs && nowMs > endMs) continue;
+
+          const submitted = new Set(
+            (pub.submittedSubjects || []).map((s: string) => String(s).trim().toLowerCase())
+          );
+          for (const subj of pub.mappedStaffSubjects || []) {
+            const name = String(subj?.subjectName || '').trim().toLowerCase();
+            if (name && !submitted.has(name)) pendingTotal += 1;
+          }
+        }
+        setPendingFeedbackCount(pendingTotal);
+      } else {
+        setPendingFeedbackCount(0);
+      }
+      if (ttRes.status === 'fulfilled' && ttRes.value?.data) {
+        const list = ttRes.value.data?.data || ttRes.value.data?.timetable || ttRes.value.data || [];
+        setTimetableEntries(Array.isArray(list) ? list : []);
       }
     } catch (e: any) {
       logger.error('STUDENT_DASHBOARD', 'Failed to load SDMS student data', e.message);
@@ -300,179 +300,104 @@ function StudentDashboardView() {
 
   const student = profile || (user as any);
 
-  // Dynamic greeting based on current local hour
   const greetingText = useMemo(() => {
     const hour = new Date().getHours();
-    if (hour < 12) return 'Good Morning';
-    if (hour < 17) return 'Good Afternoon';
-    return 'Good Evening';
+    if (hour < 12) return 'Good morning';
+    if (hour < 17) return 'Good afternoon';
+    return 'Good evening';
   }, []);
 
-  // Compute live attendance percentage
-  const semesterTotals = attendance?.semester?.totals ?? attendance?.monthly?.totals;
-  const attendanceRate = useMemo(() => {
-    if (!semesterTotals) return null;
-
-    const present = semesterTotals.present;
-    const absent = semesterTotals.absent;
-    if (
-      Number.isFinite(present) &&
-      Number.isFinite(absent) &&
-      present >= 0 &&
-      absent >= 0 &&
-      present + absent > 0
-    ) {
-      return (present / (present + absent)) * 100;
-    }
-
-    const percentage = semesterTotals.percentage;
-    return typeof percentage === 'number' && Number.isFinite(percentage)
-      ? percentage
+  const studentPhotoUrl =
+    student?.avatarUrl || student?.student_photo
+      ? getStaticFileUrl(student.avatarUrl || student.student_photo)
       : null;
+  const studentName = student?.name || student?.student_name || 'Student';
+  const firstName = useMemo(() => {
+    const parts = String(studentName).trim().split(/\s+/);
+    return parts[0] || 'Student';
+  }, [studentName]);
+  const initials = useMemo(() => {
+    const parts = String(studentName).trim().split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+    return String(studentName).slice(0, 2).toUpperCase() || 'ST';
+  }, [studentName]);
+
+  const semesterTotals = attendance?.semester?.totals ?? attendance?.monthly?.totals;
+  const attendanceStats = useMemo(() => {
+    const present = Number(semesterTotals?.present ?? 0);
+    const absent = Number(semesterTotals?.absent ?? 0);
+    const total = present + absent;
+    let pct: number | null = null;
+    if (Number.isFinite(present) && Number.isFinite(absent) && total > 0) {
+      pct = Math.round((present / total) * 100);
+    } else if (typeof semesterTotals?.percentage === 'number' && Number.isFinite(semesterTotals.percentage)) {
+      pct = Math.round(semesterTotals.percentage);
+    }
+    return {
+      pct,
+      present,
+      total,
+    };
   }, [semesterTotals]);
 
-  // Today's Attendance calculation
   const todayAttendance = useMemo(() => {
     const now = new Date();
     const isSunday = now.getDay() === 0;
     const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     const dateText = now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-
     const series = attendance?.semester?.series || [];
     const todayEntry = series.find((d: any) => d.date && d.date.startsWith(todayStr));
 
-    let status = 'Holiday';
-    let color = '#D97706';
-    let bg = '#FEF3C7';
-    let border = '#FDE68A';
-
+    let status = isSunday ? 'Holiday' : 'Active Session';
     if (todayEntry) {
       const entryStatus = String(todayEntry.status).toLowerCase();
-      if (entryStatus === 'present') {
-        status = 'Present';
-        color = '#15803D';
-        bg = '#EDFBF4';
-        border = '#DCFCE7';
-      } else if (entryStatus === 'absent') {
-        status = 'Absent';
-        color = '#DC2626';
-        bg = '#FEF2F2';
-        border = '#FEE2E2';
-      } else if (todayEntry.isHoliday || entryStatus === 'holiday' || entryStatus === 'weekend') {
-        status = 'Holiday';
-        color = '#D97706';
-        bg = '#FEF3C7';
-        border = '#FDE68A';
-      } else {
-        status = 'Active Session';
-        color = '#0284C7';
-        bg = '#F0F9FF';
-        border = '#E0F2FE';
-      }
-    } else if (isSunday) {
-      status = 'Holiday';
-      color = '#D97706';
-      bg = '#FEF3C7';
-      border = '#FDE68A';
-    } else {
-      status = 'Active Session';
-      color = '#0284C7';
-      bg = '#F0F9FF';
-      border = '#E0F2FE';
+      if (entryStatus === 'present') status = 'Present';
+      else if (entryStatus === 'absent') status = 'Absent';
+      else if (todayEntry.isHoliday || entryStatus === 'holiday' || entryStatus === 'weekend') status = 'Holiday';
     }
-
-    return { status, color, bg, border, dateText };
+    return { status, dateText };
   }, [attendance]);
 
-  // Overall Attendance Progress calculation
-  const progressInfo = useMemo(() => {
-    if (attendanceRate === null) {
-      return { percentage: null, rating: 'No Data', color: '#64748B' };
-    }
+  const feeDueAmount = Number((feeDetails as any)?.dueAmount ?? (feeDetails as any)?.summary?.dueAmount ?? 0);
 
-    let rating = 'Good';
-    let color = '#15803D';
-    if (attendanceRate < 65) {
-      rating = 'Low';
-      color = '#DC2626';
-    } else if (attendanceRate < 75) {
-      rating = 'Average';
-      color = '#D97706';
-    }
-    return { percentage: attendanceRate.toFixed(1), rating, color };
-  }, [attendanceRate]);
-
-  // Combined feed of announcements and events
-  const combinedFeed = useMemo(() => {
-    const items: any[] = [];
-    announcements.forEach((a) => {
-      if (isExamRelated(a)) return;
-      items.push({
-        type: 'announcement',
-        id: `ann-${a.id}`,
+  const noticeItems = useMemo(() => {
+    return (announcements || [])
+      .filter((a) => !isExamRelated(a))
+      .slice(0, 3)
+      .map((a) => ({
+        id: a.id,
         title: a.title,
-        content: a.content,
-        date: a.createdAt,
-        dateFormatted: a.createdAt
-          ? new Date(a.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-          : 'Recent',
-        category: a.category || 'ANNOUNCEMENT',
-        imageUrl: a.imageUrl ? getStaticFileUrl(a.imageUrl) : undefined,
+        subtitle: `${a.category || 'Notice'} • ${
+          a.createdAt
+            ? new Date(a.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+            : 'Recent'
+        }`,
         raw: a,
-      });
-    });
+      }));
+  }, [announcements]);
 
-    events.forEach((e) => {
-      if (isExamRelated(e)) return;
-      items.push({
-        type: 'event',
-        id: `evt-${e.id}`,
+  const eventItems = useMemo(() => {
+    return (events || [])
+      .filter((e) => !isExamRelated(e))
+      .slice(0, 6)
+      .map((e) => ({
+        id: e.id,
         title: e.title,
-        content: e.description || '',
-        date: e.event_date || e.createdAt,
-        dateFormatted: e.event_date
+        category: String(e.event_type || 'EVENT').toUpperCase(),
+        dateText: e.event_date
           ? new Date(e.event_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
           : 'Upcoming',
-        category: e.event_type || 'EVENT',
-        imageUrl: (e.banner_image || e.image_url) ? getStaticFileUrl(e.banner_image || e.image_url) : undefined,
+        venue: e.venue || e.location || 'Campus',
         raw: e,
-      });
-    });
+      }));
+  }, [events]);
 
-    // Sort so newest dates appear first
-    items.sort((a, b) => {
-      const timeA = new Date(a.date || 0).getTime();
-      const timeB = new Date(b.date || 0).getTime();
-      return timeB - timeA;
-    });
-
-    return items;
-  }, [announcements, events]);
-
-  // Dynamic clubs list (matches web dashboard Dashboard.jsx)
   const displayClubs = useMemo(() => {
     if (!Array.isArray(clubs) || clubs.length === 0) return [];
-    const nonApproved = clubs.filter((c) => c.userStatus !== 'approved');
-    return nonApproved.length > 0 ? nonApproved : clubs;
+    const joined = clubs.filter((c) => c.userStatus === 'approved');
+    return { total: clubs.length, joinedCount: joined.length, joinedNames: joined.map((c) => c.name) };
   }, [clubs]);
 
-  const studentPhotoUrl = student?.avatarUrl || student?.student_photo ? getStaticFileUrl(student.avatarUrl || student.student_photo) : null;
-  const studentName = student?.name || student?.student_name || 'Student';
-
-  // Dynamic gender character avatar matching web dashboard (boy-animated.png / girl-animated.png)
-  const genderAvatar = useMemo(() => {
-    const data = student;
-    let genderVal = '';
-    if (data) {
-      genderVal = (data.gender || (user as any)?.gender || '').toString().trim().toLowerCase();
-    }
-    const isFemale = genderVal === 'f' || genderVal === 'female' || genderVal === 'girl' || genderVal === 'woman';
-    return isFemale
-      ? require('../../assets/girl-animated.webp')
-      : require('../../assets/boy-animated.webp');
-  }, [student, user]);
-
-  // Registration status check matching web version
   const isRegistrationCompleted = useMemo(() => {
     const reg = String(student?.registration_status || '').toLowerCase();
     return reg === 'completed' || reg === 'regular' || reg === 'temporary';
@@ -482,7 +407,6 @@ function StudentDashboardView() {
     () => isRegistrationPendingForUser(user, userType, student),
     [user, userType, student]
   );
-  const [showRestrictionModal, setShowRestrictionModal] = useState(false);
 
   const navigateGuarded = (target: any) => {
     const routePath = typeof target === 'string' ? target : target?.pathname;
@@ -493,126 +417,65 @@ function StudentDashboardView() {
     router.push(target as any);
   };
 
-  // Profile verified percentage check matching web version
   const isProfileVerified = useMemo(() => {
     return Boolean(student?.email && (student?.phone || student?.student_mobile));
   }, [student]);
 
-  // Helper to check if a module is enabled according to SDMS portal settings (matches web Dashboard.jsx)
   const isEnabled = (key: string) => {
     if (!layoutSettings || Object.keys(layoutSettings).length === 0) return true;
     return layoutSettings[key] !== false;
   };
 
-  // Quick Action Buttons Side-by-Side Horizontal Row (All 19 Portal Functions from Web Version Dashboard)
+  const attentionItems = useMemo(() => {
+    const items: Array<{ key: string; title: string; subtitle: string; cta: string; route: any }> = [];
+    if (!isRegistrationCompleted && isEnabled('semester-registration')) {
+      items.push({
+        key: 'sem-reg',
+        title: 'Complete semester registration',
+        subtitle: 'Action required to unlock all portal modules',
+        cta: 'Continue',
+        route: '/student-module/semester-registration',
+      });
+    }
+    if (feeDueAmount > 0 && isEnabled('fees')) {
+      items.push({
+        key: 'fees-due',
+        title: `Clear pending fee balance (₹${feeDueAmount.toLocaleString('en-IN')})`,
+        subtitle: 'Pay securely via online fee portal',
+        cta: 'Pay',
+        route: '/(tabs)/fees',
+      });
+    }
+    if (isEnabled('feedback') && pendingFeedbackCount > 0) {
+      items.push({
+        key: 'feedback',
+        title: 'Faculty feedback is open',
+        subtitle: `${pendingFeedbackCount} ${pendingFeedbackCount === 1 ? 'subject' : 'subjects'} pending`,
+        cta: 'Start',
+        route: '/student-module/feedback',
+      });
+    }
+    if (!isProfileVerified) {
+      items.push({
+        key: 'profile-verify',
+        title: 'Verify contact & profile details',
+        subtitle: 'Keep your email and mobile up to date',
+        cta: 'Update',
+        route: '/(tabs)/profile',
+      });
+    }
+    return items.slice(0, 4);
+  }, [isRegistrationCompleted, feeDueAmount, isProfileVerified, layoutSettings, pendingFeedbackCount]);
+
   const menuActions = useMemo(() => {
     return [
       {
-        key: 'attendance',
-        label: 'Attendance',
-        route: '/(tabs)/attendance',
-        iconName: 'CheckCircle2',
-        iconBg: '#DCFCE7',
-        iconColor: '#16A34A',
-        enabled: isEnabled('attendance'),
-      },
-      {
-        key: 'academic',
-        label: 'Academic',
-        route: '/student-module/academic',
-        iconName: 'BookOpen',
-        iconBg: '#EFF6FF',
-        iconColor: '#1D4ED8',
-        enabled: true,
-      },
-      {
-        key: 'fees',
-        label: 'Fees',
-        route: '/(tabs)/fees',
-        iconName: 'Rupee',
-        iconBg: '#FEE2E2',
-        iconColor: '#DC2626',
-        enabled: isEnabled('fees'),
-      },
-      {
-        key: 'timetable',
-        label: 'Timetable',
-        route: '/student-module/timetable',
-        iconName: 'Calendar',
-        iconBg: '#EEF2FF',
-        iconColor: '#4F46E5',
-        enabled: isEnabled('timetable'),
-      },
-      {
-        key: 'internal-marks',
-        label: 'Results',
-        route: '/student-module/internal-marks',
-        iconName: 'FileText',
-        iconBg: '#EFF6FF',
-        iconColor: '#0284C7',
-        enabled: true,
-      },
-      {
-        key: 'library',
-        label: 'Library',
-        route: '/student-module/library',
-        iconName: 'BookOpen',
-        iconBg: '#DCFCE7',
-        iconColor: '#16A34A',
-        enabled: isEnabled('library'),
-      },
-      {
-        key: 'semester-registration',
-        label: 'Sem Reg.',
-        route: '/student-module/semester-registration',
-        iconName: 'ShieldCheck',
-        iconBg: '#FEF3C7',
-        iconColor: '#D97706',
-        enabled: isEnabled('semester-registration'),
-      },
-      {
-        key: 'clubs',
-        label: 'Clubs',
-        route: '/student-module/clubs',
-        iconName: 'Users',
-        iconBg: '#E0F2FE',
-        iconColor: '#0284C7',
-        enabled: isEnabled('clubs'),
-      },
-      {
-        key: 'crt-portal',
-        label: 'CRT Portal',
-        route: '/student-module/crt',
-        iconName: 'Briefcase',
-        iconBg: '#EFF6FF',
-        iconColor: '#1D4ED8',
-        enabled: true,
-      },
-      {
-        key: 'services',
-        label: 'Services',
-        route: '/student-module/services',
-        iconName: 'Sparkles',
-        iconBg: '#EFF6FF',
-        iconColor: '#1E3A8A',
-        enabled: isEnabled('services'),
-      },
-      {
-        key: 'my-tickets',
-        label: 'Complaints',
-        route: '/student-module/my-tickets',
-        iconName: 'Ticket',
-        iconBg: '#DCFCE7',
-        iconColor: '#16A34A',
-        enabled: true,
-      },
-      {
         key: 'transport',
-        label: 'Transport',
+        label: 'Live bus',
         route: '/student-module/transport',
         iconName: 'Bus',
-        iconBg: '#FEF3C7',
-        iconColor: '#D97706',
+        iconBg: '#E6FBF6',
+        iconColor: '#0D9488',
         enabled: hasTransportPass && isEnabled('transport'),
       },
       {
@@ -620,26 +483,89 @@ function StudentDashboardView() {
         label: 'Hostel',
         route: '/student-module/hostel',
         iconName: 'Home',
-        iconBg: '#FEF3C7',
-        iconColor: '#D97706',
+        iconBg: '#EEF2FF',
+        iconColor: '#4F46E5',
         enabled: hasHostelAccount && isEnabled('hostel'),
+      },
+      {
+        key: 'library',
+        label: 'Library',
+        route: '/student-module/library',
+        iconName: 'BookOpen',
+        iconBg: '#FFF7ED',
+        iconColor: '#EA580C',
+        enabled: isEnabled('library'),
+      },
+      {
+        key: 'crt-portal',
+        label: 'Placements',
+        route: '/student-module/crt',
+        iconName: 'Briefcase',
+        iconBg: '#EFF6FF',
+        iconColor: '#2563EB',
+        enabled: true,
+      },
+      {
+        key: 'academic',
+        label: 'Academics',
+        route: '/student-module/academic',
+        iconName: 'Layers',
+        iconBg: '#FDF2F8',
+        iconColor: '#DB2777',
+        enabled: true,
+      },
+      {
+        key: 'timetable',
+        label: 'Timetable',
+        route: '/(tabs)/attendance',
+        iconName: 'Calendar',
+        iconBg: '#F3E8FF',
+        iconColor: '#7E22CE',
+        enabled: isEnabled('timetable'),
+      },
+      {
+        key: 'my-tickets',
+        label: 'Requests',
+        route: '/student-module/my-tickets',
+        iconName: 'Ticket',
+        iconBg: '#ECFDF5',
+        iconColor: '#059669',
+        enabled: isEnabled('my-tickets'),
       },
       {
         key: 'scholarship',
         label: 'Scholarship',
         route: '/student-module/scholarship',
         iconName: 'Award',
-        iconBg: '#FEE2E2',
-        iconColor: '#DC2626',
+        iconBg: '#FEF3C7',
+        iconColor: '#D97706',
         enabled: isEnabled('scholarship'),
+      },
+      {
+        key: 'internal-marks',
+        label: 'Results',
+        route: '/student-module/internal-marks',
+        iconName: 'FileText',
+        iconBg: '#F1F5F9',
+        iconColor: '#334155',
+        enabled: true,
+      },
+      {
+        key: 'services',
+        label: 'Services',
+        route: '/student-module/services',
+        iconName: 'Sparkles',
+        iconBg: '#FEF9C3',
+        iconColor: '#CA8A04',
+        enabled: isEnabled('services'),
       },
       {
         key: 'feedback',
         label: 'Feedback',
         route: '/student-module/feedback',
         iconName: 'MessageSquare',
-        iconBg: '#F1F5F9',
-        iconColor: '#475569',
+        iconBg: '#E0F2FE',
+        iconColor: '#0284C7',
         enabled: isEnabled('feedback'),
       },
       {
@@ -647,23 +573,23 @@ function StudentDashboardView() {
         label: 'Polls',
         route: { pathname: '/(tabs)/announcements', params: { tab: 'polls' } },
         iconName: 'Vote',
-        iconBg: '#EFF6FF',
-        iconColor: '#1E3A8A',
+        iconBg: '#EDE9FE',
+        iconColor: '#6D28D9',
         enabled: true,
       },
     ].filter((item) => item.enabled);
   }, [layoutSettings, hasInternship, hasTransportPass, hasHostelAccount]);
 
-  const renderActionIcon = (iconName: string, color: string, size = 20) => {
+  const filteredSearchActions = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return menuActions;
+    return menuActions.filter((a) => a.label.toLowerCase().includes(q));
+  }, [searchQuery, menuActions]);
+
+  const renderActionIcon = (iconName: string, color: string, size = 22) => {
     switch (iconName) {
       case 'CheckCircle2':
         return <CheckCircle2 size={size} color={color} />;
-      case 'Rupee':
-        return (
-          <Text style={{ fontSize: 18, fontWeight: '700', color, includeFontPadding: false }}>
-            ₹
-          </Text>
-        );
       case 'BookOpen':
         return <BookOpen size={size} color={color} />;
       case 'Calendar':
@@ -673,7 +599,6 @@ function StudentDashboardView() {
       case 'ShieldCheck':
         return <ShieldCheck size={size} color={color} />;
       case 'Megaphone':
-      case 'Bell':
         return <Megaphone size={size} color={color} />;
       case 'Award':
         return <Award size={size} color={color} />;
@@ -704,530 +629,719 @@ function StudentDashboardView() {
   const branch = student?.branch || student?.branch_name || '';
   const semester = student?.current_semester || '';
   const section = student?.section || '';
-  const batch = student?.batch || '';
-  const quota = student?.quota || student?.stud_type || '';
-  const college = student?.college || student?.college_name || '';
 
-  // Derive student's current year of study (1st, 2nd, 3rd, 4th Year)
-  const rawYear =
-    student?.current_year ||
-    student?.year ||
-    student?.year_of_study ||
-    (semester && !isNaN(Number(semester)) ? Math.ceil(Number(semester) / 2) : '');
+  const nextClassInfo = useMemo(() => {
+    if (!Array.isArray(timetableEntries) || timetableEntries.length === 0) return null;
+    const dayKeys = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+    const now = new Date();
+    const todayKey = dayKeys[now.getDay()];
+    if (todayKey === 'SUN') return null;
 
-  const formatYearLabel = (yr: string | number) => {
-    if (!yr) return '';
-    const num = Number(yr);
-    if (num === 1) return '1st Year';
-    if (num === 2) return '2nd Year';
-    if (num === 3) return '3rd Year';
-    if (num === 4) return '4th Year';
-    return `Year ${yr}`;
-  };
-  const currentYearText = formatYearLabel(rawYear);
+    const nowMins = now.getHours() * 60 + now.getMinutes();
+    const todaySlots = timetableEntries
+      .filter((t) => {
+        const rawDay = String(t.day_of_week || t.day || '').trim().toUpperCase();
+        return rawDay.startsWith(todayKey);
+      })
+      .filter((t) => !t.is_break && String(t.slot_type || '').toLowerCase() !== 'break')
+      .map((t) => ({
+        raw: t,
+        startMins: parseTimeToMinutes(t.start_time || t.startTime),
+        endMins: parseTimeToMinutes(t.end_time || t.endTime),
+      }))
+      .filter((item) => item.startMins !== null)
+      .sort((a, b) => (a.startMins ?? 0) - (b.startMins ?? 0));
+
+    // Prefer ongoing class, then next upcoming class today
+    const ongoing = todaySlots.find(
+      (s) => s.startMins! <= nowMins && nowMins < (s.endMins ?? s.startMins! + 60)
+    );
+    const upcoming = todaySlots.find((s) => s.startMins! > nowMins);
+    const target = ongoing || upcoming;
+    if (!target) return null;
+
+    const slot = target.raw;
+    const subject = slot.subject_name || slot.subjectName || slot.subject || 'Class';
+    const startLabel = formatShortTime(slot.start_time || slot.startTime);
+    const room = slot.room_no || slot.roomLabel;
+    const faculty = slot.faculty_name || slot.facultyName;
+    const subLine = [startLabel, room, faculty].filter(Boolean).join(' • ');
+
+    let label = 'NEXT CLASS';
+    if (ongoing) {
+      const rem = (ongoing.endMins ?? ongoing.startMins! + 60) - nowMins;
+      label = rem > 0 ? `CURRENT CLASS • ${rem}M LEFT` : 'CURRENT CLASS • ONGOING';
+    } else if (upcoming) {
+      const diff = upcoming.startMins! - nowMins;
+      const countdown = diff < 60 ? `IN ${diff}M` : `IN ${Math.floor(diff / 60)}H ${diff % 60}M`;
+      label = `NEXT CLASS • ${countdown}`;
+    }
+
+    return { label, title: subject, subLine };
+  }, [timetableEntries, timeTick]);
 
   return (
     <View style={styles.container}>
-      {/* Dynamic Header */}
-      <Header
-        title={greetingText}
-        subtitle={`PIN: ${student?.pin_no || student?.admission_number || 'N/A'}${currentYearText ? ` • ${currentYearText}` : ''}${semester ? ` • Sem ${semester}` : ''}`}
-        showBuddyTag={true}
-      />
+      <StatusBar style="light" />
 
       {loading ? (
-        <DashboardSkeleton paddingHorizontal={horizontalPadding} />
+        <View style={{ paddingTop: insets.top + 16 }}>
+          <DashboardSkeleton paddingHorizontal={horizontalPadding} />
+        </View>
       ) : (
         <ScrollView
           contentContainerStyle={[
-            styles.content,
+            styles.scrollContent,
             {
-              paddingHorizontal: horizontalPadding,
-              paddingBottom: Math.max(insets.bottom, 16) + 84,
-              maxWidth: 720,
+              paddingBottom: Math.max(insets.bottom, 16) + 92,
+              maxWidth: contentMaxWidth,
               alignSelf: 'center',
               width: '100%',
             },
           ]}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#2DD4BF" />}
           showsVerticalScrollIndicator={false}
-          removeClippedSubviews={Platform.OS === 'android'}
-          scrollEventThrottle={16}
           overScrollMode="never"
-          nestedScrollEnabled={true}
         >
-          {/* 1. STUDENT ACADEMIC INFO BANNER (Web Dashboard Style with Character Illustration) */}
-          <TouchableOpacity
-            style={styles.banner}
-            onPress={() => navigateGuarded('/(tabs)/profile')}
-            activeOpacity={0.92}
+          {/* 1. HERO NAVY-TEAL GRADIENT HEADER */}
+          <LinearGradient
+            colors={['#0B1E36', '#0D3B46', '#0F766E']}
+            start={{ x: 0.1, y: 0.1 }}
+            end={{ x: 1, y: 0.9 }}
+            style={[
+              styles.heroCard,
+              { paddingTop: Math.max(insets.top, 16) + 12 },
+            ]}
           >
-            {/* Character Illustration Layered on Right (Exact Web Match) */}
-            <View style={styles.bannerGenderCol} pointerEvents="none">
-              <Image
-                source={genderAvatar}
-                style={styles.bannerGenderIllustration}
-                resizeMode="contain"
-              />
-            </View>
+            {/* Subtle circular arc accent */}
+            <View style={styles.heroArcOuter} pointerEvents="none" />
+            <View style={styles.heroArcInner} pointerEvents="none" />
 
-            {/* Left Content */}
-            <View style={styles.bannerContentCol}>
-              <View style={styles.bannerPhotoRow}>
-                <View style={styles.bannerAvatarBox}>
-                  {studentPhotoUrl ? (
-                    <Image source={{ uri: studentPhotoUrl }} style={styles.bannerAvatarImg} />
-                  ) : (
-                    <User size={24} color="#1E3A8A" />
-                  )}
-                </View>
-                <View style={styles.bannerTitleCol}>
-                  <Text style={styles.bannerStudentName} numberOfLines={1}>
-                    {studentName}
-                  </Text>
-                  <Text style={styles.bannerCourseText} numberOfLines={1}>
-                    {course && branch ? `${course} - ${branch}` : (course || branch || 'Student')}
-                  </Text>
-                </View>
-              </View>
-
-              {/* Badges Row (Web Replica: Registered & Profile 100%) */}
-              <View style={styles.bannerPillRow}>
-                <TouchableOpacity
-                  style={[
-                    styles.webBadge,
-                    isRegistrationCompleted ? styles.webBadgeSuccess : styles.webBadgeDanger,
-                  ]}
-                  onPress={() => router.push('/student-module/semester-registration' as any)}
-                  activeOpacity={0.7}
-                >
-                  <CheckCircle2
-                    size={11}
-                    color={isRegistrationCompleted ? '#15803D' : '#DC2626'}
-                  />
-                  <Text
-                    style={[
-                      styles.webBadgeText,
-                      isRegistrationCompleted ? styles.webBadgeTextSuccess : styles.webBadgeTextDanger,
-                    ]}
-                  >
-                    {isRegistrationCompleted ? 'Registered' : 'Not Completed'}
-                  </Text>
-                </TouchableOpacity>
-
-                <View style={[styles.webBadge, styles.webBadgePrimary]}>
-                  <CheckCircle2 size={11} color="#1D4ED8" />
-                  <Text style={[styles.webBadgeText, styles.webBadgeTextPrimary]}>
-                    Profile {isProfileVerified ? '100%' : '90%'}
-                  </Text>
-                </View>
-              </View>
-            </View>
-          </TouchableOpacity>
-
-          {/* 2. SIDE-BY-SIDE METRICS: TODAY'S ATTENDANCE & OVERALL PROGRESS */}
-          <View style={styles.metricsRow}>
-            {/* Card 1: Today's Attendance */}
-            <TouchableOpacity
-              style={[
-                styles.metricCard,
-                { backgroundColor: todayAttendance.bg, borderColor: todayAttendance.border },
-              ]}
-              onPress={() => navigateGuarded('/(tabs)/attendance')}
-              activeOpacity={0.8}
-            >
-              <View style={styles.metricCardHeader}>
-                <Text style={[styles.metricCardTitle, { color: todayAttendance.color }]} numberOfLines={1}>
-                  Today's Attendance
-                </Text>
-              </View>
-              <View style={styles.metricCardBody}>
-                <View style={styles.metricTextCol}>
-                  <Text
-                    style={[styles.metricMainValue, { color: todayAttendance.color, fontSize: screenWidth < 360 ? 15 : 18 }]}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.75}
-                  >
-                    {todayAttendance.status}
-                  </Text>
-                  <View style={styles.metricDateRow}>
-                    <ChevronRight size={10} color={todayAttendance.color} />
-                    <Text style={[styles.metricDateText, { color: todayAttendance.color }]} numberOfLines={1}>
-                      {todayAttendance.dateText}
-                    </Text>
-                  </View>
-                </View>
-                <View
-                  style={[
-                    styles.metricIconBox,
-                    { backgroundColor: todayAttendance.border, borderColor: todayAttendance.border },
-                  ]}
-                >
-                  <Calendar size={15} color={todayAttendance.color} />
-                </View>
-              </View>
-            </TouchableOpacity>
-
-            {/* Card 2: Overall Progress */}
-            <TouchableOpacity
-              style={[
-                styles.metricCard,
-                { backgroundColor: '#F6F5FF', borderColor: '#EDE9FE' },
-              ]}
-              onPress={() => navigateGuarded('/(tabs)/attendance')}
-              activeOpacity={0.8}
-            >
-              <View style={styles.metricCardHeader}>
-                <Text style={[styles.metricCardTitle, { color: '#6D28D9' }]} numberOfLines={1}>
-                  Overall Attendance
-                </Text>
-              </View>
-              <View style={styles.metricCardBody}>
-                <View style={styles.metricTextCol}>
-                  <Text
-                    style={[styles.metricMainValue, { color: progressInfo.color, fontSize: screenWidth < 360 ? 15 : 18 }]}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.75}
-                  >
-                    {progressInfo.percentage === null ? '—' : `${progressInfo.percentage}%`}
-                  </Text>
-                  <View style={styles.metricDateRow}>
-                    <ChevronRight size={10} color="#6D28D9" />
-                    <Text style={[styles.metricDateText, { color: progressInfo.color }]} numberOfLines={1}>
-                      {progressInfo.rating} Rating
-                    </Text>
-                  </View>
-                </View>
-                <View
-                  style={[
-                    styles.metricIconBox,
-                    { backgroundColor: '#EDE9FE', borderColor: '#DDD6FE' },
-                  ]}
-                >
-                  <BarChart3 size={15} color="#6D28D9" />
-                </View>
-              </View>
-            </TouchableOpacity>
-          </View>
-
-          <OfflineDashboardBanner isOffline={isOffline} onRetry={retryNetwork} />
-
-          {/* 3. DYNAMIC SDMS PORTALS & SERVICES (Horizontally Scrollable Carousel) */}
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>Portals & Services</Text>
-          </View>
-
-          {/* Horizontally Scrollable Services Cards (Matches Image 2) */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.servicesHorizontalScroll}
-            removeClippedSubviews={Platform.OS === 'android'}
-            nestedScrollEnabled={true}
-            overScrollMode="never"
-          >
-            {menuActions.map((action) => {
-              const imageSrc = (action as any).image || SERVICE_IMAGES[action.key];
-              return (
-                <TouchableOpacity
-                  key={action.key}
-                  style={[styles.serviceActionItem, { width: serviceActionWidth }]}
-                  onPress={() => {
-                    navigateGuarded(action.route);
-                  }}
-                  activeOpacity={0.75}
-                >
-                  <View
-                    style={[
-                      styles.serviceRoundedCard,
-                      {
-                        width: serviceCircleSize,
-                        height: serviceCircleSize,
-                        borderRadius: serviceCircleSize / 2,
-                      },
-                      !imageSrc && { backgroundColor: action.iconBg },
-                    ]}
-                  >
-                    {imageSrc ? (
-                      <Image
-                        source={imageSrc}
-                        style={{ width: serviceImgSize, height: serviceImgSize }}
-                        resizeMode="contain"
-                      />
-                    ) : (
-                      renderActionIcon(action.iconName, action.iconColor, 24)
-                    )}
-                  </View>
-                  <Text style={styles.serviceItemLabel} numberOfLines={1}>
-                    {action.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-
-          {/* 4. CAMPUS EVENTS SECTION */}
-          {combinedFeed.length > 0 && (
-            <View style={styles.sectionContainer}>
-              <View style={styles.sectionHeaderRow}>
-                <Text style={styles.sectionTitle}>Campus Events</Text>
-                <TouchableOpacity
-                  onPress={() => navigateGuarded({ pathname: '/(tabs)/announcements', params: { tab: 'events' } })}
-                  style={styles.viewAllRow}
-                >
-                  <Text style={styles.viewAllText}>View All</Text>
-                  <ArrowRight size={13} color="#2563EB" />
-                </TouchableOpacity>
-              </View>
-
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.horizontalCardsScroll}
-                removeClippedSubviews={Platform.OS === 'android'}
-                nestedScrollEnabled={true}
-                overScrollMode="never"
-              >
-                {combinedFeed.map((item) => (
-                  <TouchableOpacity
-                    key={item.id}
-                    style={[styles.eventCard, { width: horizontalCardWidth }]}
-                    onPress={() =>
-                      navigateGuarded({
-                        pathname: '/(tabs)/announcements',
-                        params: {
-                          tab: item.type === 'event' ? 'events' : 'announcements',
-                          id: String(item.raw?.id || item.id).replace(/^(ann-|evt-)/, ''),
-                          type: item.type,
-                          _t: String(Date.now()),
-                        },
-                      })
-                    }
-                    activeOpacity={0.85}
-                  >
-                    <View style={styles.eventCardBanner}>
-                      <SafeEventImage uri={item.imageUrl} style={styles.eventCardImage} />
-                    </View>
-
-                    <View style={styles.eventCardBody}>
-                      <Text style={styles.eventCardTitle} numberOfLines={2}>
-                        {item.title}
-                      </Text>
-                      <View style={styles.eventCardMeta}>
-                        <View style={styles.eventCardDateGroup}>
-                          <Clock size={11} color="#94A3B8" />
-                          <Text style={styles.eventCardDate}>{item.dateFormatted}</Text>
-                        </View>
-                        <View
-                          style={[
-                            styles.eventCategoryTag,
-                            {
-                              backgroundColor:
-                                item.type === 'event' ? '#F3E8FF' : '#EEF2FF',
-                            },
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.eventCategoryTagText,
-                              {
-                                color:
-                                  item.type === 'event' ? '#7E22CE' : '#4338CA',
-                              },
-                            ]}
-                            numberOfLines={1}
-                          >
-                            {item.category.toUpperCase()}
-                          </Text>
-                        </View>
-                      </View>
-                    </View>
-
-                    <View style={styles.eventCardFooter}>
-                      <Text style={styles.readUpdateText}>Read Update</Text>
-                      <ArrowRight size={12} color="#2563EB" />
-                    </View>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-            </View>
-          )}
-
-          {/* 5. EXPLORE LEARN BUILD BANNER (Full Card Background) */}
-          <TouchableOpacity
-            style={styles.exploreBannerContainer}
-            onPress={() => navigateGuarded('/student-module/clubs')}
-            activeOpacity={0.88}
-          >
-            <ImageBackground
-              source={require('../../assets/learn-build.webp')}
-              style={styles.exploreBanner}
-              imageStyle={styles.exploreBannerBgImage}
-              resizeMode="cover"
-            >
-              <LinearGradient
-                colors={['rgba(3, 14, 45, 0.78)', 'rgba(3, 14, 45, 0.38)', 'transparent']}
-                start={{ x: 0, y: 0.5 }}
-                end={{ x: 1, y: 0.5 }}
-                style={styles.exploreBannerOverlay}
-              >
-                <View style={styles.exploreBannerLeft}>
-                  <Text style={styles.exploreBannerTitle} numberOfLines={1}>
-                    Explore Learn Build
-                  </Text>
-                  <Text style={styles.exploreBannerSubtitle}>
-                    Join Clubs, Workshops{'\n'}and Maker Space
-                  </Text>
-                </View>
-              </LinearGradient>
-            </ImageBackground>
-          </TouchableOpacity>
-
-          {/* 6. CLUBS TO JOIN SECTION (Dynamic - Matches Web Dashboard) */}
-          {isEnabled('clubs') && (
-            <View style={styles.sectionContainer}>
-              <View style={styles.sectionHeaderRow}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Text style={styles.sectionTitle}>Clubs to Join</Text>
-                  {displayClubs.length > 0 && (
-                    <View style={styles.availableCountBadge}>
-                      <Text style={styles.availableCountBadgeText}>
-                        {displayClubs.length} Available
-                      </Text>
-                    </View>
-                  )}
-                </View>
-                <TouchableOpacity
-                  onPress={() => navigateGuarded('/student-module/clubs')}
-                  style={styles.viewAllRow}
-                >
-                  <Text style={styles.viewAllText}>View All</Text>
-                  <ArrowRight size={13} color="#2563EB" />
-                </TouchableOpacity>
-              </View>
-
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.horizontalCardsScroll}
-                removeClippedSubviews={Platform.OS === 'android'}
-                nestedScrollEnabled={true}
-                overScrollMode="never"
-              >
-                {displayClubs.length > 0 ? (
-                  displayClubs.map((club: any) => (
-                    <TouchableOpacity
-                      key={club.id}
-                      style={[styles.clubCard, { width: horizontalCardWidth }]}
-                      onPress={() =>
-                        navigateGuarded({
-                          pathname: '/student-module/clubs',
-                          params: { clubId: String(club.id) },
-                        })
-                      }
-                      activeOpacity={0.85}
-                    >
-                      <View style={styles.clubCardBanner}>
-                        <SafeClubImage club={club} style={styles.clubCardImage} />
-                        <View
-                          style={[
-                            styles.clubStatusBadge,
-                            club.userStatus === 'pending'
-                              ? { backgroundColor: '#B45309' }
-                              : { backgroundColor: '#10B981' },
-                          ]}
-                        >
-                          {club.userStatus === 'pending' ? (
-                            <Clock size={10} color="#FFFFFF" />
-                          ) : (
-                            <Sparkles size={10} color="#FFFFFF" />
-                          )}
-                          <Text style={styles.clubStatusBadgeText}>
-                            {club.userStatus === 'pending' ? 'PENDING' : 'OPEN TO JOIN'}
-                          </Text>
-                        </View>
-                      </View>
-
-                      <View style={styles.clubCardContent}>
-                        <Text style={styles.clubTitle} numberOfLines={1}>
-                          {club.name}
-                        </Text>
-                        <Text style={styles.clubDesc} numberOfLines={2}>
-                          {club.description || 'Join activities, workshops, and build skills.'}
-                        </Text>
-
-                        <View style={styles.clubCardFooter}>
-                          <Text style={styles.clubMemberCount}>
-                            {club.memberCount || club.member_count || 0} Members
-                          </Text>
-                          <View
-                            style={[
-                              styles.joinBtn,
-                              club.userStatus === 'pending' && styles.joinedBtn,
-                            ]}
-                          >
-                            <Text
-                              style={[
-                                styles.joinBtnText,
-                                club.userStatus === 'pending' && styles.joinedBtnText,
-                              ]}
-                            >
-                              {club.userStatus === 'pending' ? 'Pending' : 'View & Join'}
-                            </Text>
-                          </View>
-                        </View>
-                      </View>
-                    </TouchableOpacity>
-                  ))
-                ) : (
-                  <View style={[styles.emptyCard, { width: screenWidth - 32 }]}>
-                    <Users size={24} color="#94A3B8" />
-                    <Text style={styles.emptyTitle}>No Clubs Available</Text>
-                    <Text style={styles.emptySub}>Campus student clubs will appear here once active.</Text>
-                  </View>
-                )}
-              </ScrollView>
-            </View>
-          )}
-
-          {/* ANY PROBLEMS - REPORT US SECTION */}
-          {isEnabled('my-tickets') && (
-            <View style={styles.sectionContainer}>
+            {/* Top Bar: Avatar + Greeting + ID / Bell buttons */}
+            <View style={styles.heroTopRow}>
               <TouchableOpacity
-                style={styles.reportProblemCard}
-                onPress={() => navigateGuarded('/student-module/my-tickets')}
-                activeOpacity={0.88}
+                style={styles.heroUserLeft}
+                onPress={() => navigateGuarded('/(tabs)/profile')}
+                activeOpacity={0.85}
               >
-                <View style={styles.reportProblemBannerContainer}>
-                  <Image
-                    source={require('../../assets/dashboard/maintenance-report.webp')}
-                    style={styles.reportProblemBannerImg}
-                    resizeMode="cover"
-                  />
-                  <View style={styles.reportProblemBannerOverlay}>
-                    <Text style={styles.reportProblemImageTitle}>
-                      Any Issues{'\n'}Buddy?
-                    </Text>
-                  </View>
+                <View style={styles.heroAvatarBox}>
+                  {studentPhotoUrl ? (
+                    <Image source={{ uri: studentPhotoUrl }} style={styles.heroAvatarImg} />
+                  ) : (
+                    <Text style={styles.heroAvatarInitials}>{initials}</Text>
+                  )}
                 </View>
-
-                <View style={styles.reportProblemBody}>
-                  <Text style={styles.reportProblemSub}>
-                    Spot something that needs fixing on campus? Flag it in seconds and track real-time resolution right from your pocket.
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.heroGreeting}>{greetingText}</Text>
+                  <Text style={styles.heroName} numberOfLines={1}>
+                    {firstName}
                   </Text>
-
-                  <View style={styles.reportProblemFooter}>
-                    <Text style={styles.reportProblemBtnText}>Raise Maintenance Ticket</Text>
-                    <ChevronRight size={16} color="#FFFFFF" />
-                  </View>
                 </View>
               </TouchableOpacity>
+
+              <View style={styles.heroActionsRight}>
+                <TouchableOpacity
+                  style={styles.heroIconBtn}
+                  onPress={() => setShowIdModal(true)}
+                  activeOpacity={0.8}
+                >
+                  <Contact2 size={20} color="#FFFFFF" />
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.heroIconBtn}
+                  onPress={() => {
+                    notificationService.markAllAsSeen();
+                    navigateGuarded('/(tabs)/announcements');
+                  }}
+                  activeOpacity={0.8}
+                >
+                  <Bell size={20} color="#FFFFFF" />
+                  {unreadCount > 0 && (
+                    <View style={styles.heroBellBadge}>
+                      <Text style={styles.heroBellBadgeText}>
+                        {unreadCount > 9 ? '9+' : unreadCount}
+                      </Text>
+                    </View>
+                  )}
+                </TouchableOpacity>
+              </View>
             </View>
-          )}
+
+            {/* Next Class / Academic Focus Highlight */}
+            <TouchableOpacity
+              style={styles.heroFocusBlock}
+              onPress={() => navigateGuarded('/(tabs)/attendance')}
+              activeOpacity={0.85}
+            >
+              {nextClassInfo ? (
+                <>
+                  <Text style={styles.heroFocusLabel}>{nextClassInfo.label}</Text>
+                  <Text style={styles.heroFocusTitle} numberOfLines={1}>
+                    {nextClassInfo.title}
+                  </Text>
+                  <Text style={styles.heroFocusSub} numberOfLines={1}>
+                    {nextClassInfo.subLine}
+                  </Text>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.heroFocusLabel}>
+                    {semester ? `SEMESTER ${semester}` : 'STUDENT PORTAL'} • {todayAttendance.status.toUpperCase()}
+                  </Text>
+                  <Text style={styles.heroFocusTitle} numberOfLines={1}>
+                    {course && branch ? `${course} • ${branch}` : course || branch || studentName}
+                  </Text>
+                  <Text style={styles.heroFocusSub} numberOfLines={1}>
+                    PIN: {student?.pin_no || student?.admission_number || 'N/A'}
+                    {section ? ` • Sec ${section}` : ''}
+                    {` • ${todayAttendance.dateText}`}
+                  </Text>
+                </>
+              )}
+            </TouchableOpacity>
+
+            {/* Floating Search / Campo AI Pill */}
+            <TouchableOpacity
+              style={styles.searchPill}
+              onPress={() => {
+                setSearchQuery('');
+                setShowSearchModal(true);
+              }}
+              activeOpacity={0.92}
+            >
+              <View style={styles.searchPillDot} />
+              <Text style={styles.searchPillText}>Ask Campo AI or search modules...</Text>
+              <Search size={17} color="#94A3B8" />
+            </TouchableOpacity>
+          </LinearGradient>
+
+          <View style={{ paddingHorizontal: horizontalPadding }}>
+            <OfflineDashboardBanner isOffline={isOffline} onRetry={retryNetwork} />
+
+            {/* 2. "YOUR DAY" DARK NAVY CARD */}
+            <View style={styles.yourDayCard}>
+              <View style={styles.yourDayHeader}>
+                <Text style={styles.yourDayTitle}>Your day</Text>
+                <TouchableOpacity
+                  onPress={() => navigateGuarded('/(tabs)/attendance')}
+                  activeOpacity={0.75}
+                >
+                  <Text style={styles.yourDayLink}>Full timetable ›</Text>
+                </TouchableOpacity>
+              </View>
+
+              <Text style={styles.yourDayHighlight} numberOfLines={2}>
+                {noticeItems[0]?.title || `Today's session: ${todayAttendance.status} (${todayAttendance.dateText})`}
+              </Text>
+
+              {hasTransportPass && isEnabled('transport') && (
+                <TouchableOpacity
+                  style={styles.busPill}
+                  onPress={() => navigateGuarded('/student-module/transport')}
+                  activeOpacity={0.85}
+                >
+                  <View style={styles.busPillLeft}>
+                    <Bus size={17} color="#2DD4BF" />
+                    <Text style={styles.busPillText} numberOfLines={1}>
+                      {transportInfo?.route?.route_name
+                        ? `Bus: ${transportInfo.route.route_name}`
+                        : 'Bus pass active • Live route'}
+                    </Text>
+                  </View>
+                  <Text style={styles.busPillTrack}>Track ›</Text>
+                </TouchableOpacity>
+              )}
+
+              <View style={styles.yourDayFooter}>
+                <View style={styles.yourDayFooterLeft}>
+                  <CalendarCheck size={16} color="#2DD4BF" />
+                  <Text style={styles.yourDayFooterText} numberOfLines={1}>
+                    Today: {todayAttendance.status} • {todayAttendance.dateText}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  style={styles.yourDayViewBtn}
+                  onPress={() => navigateGuarded('/(tabs)/attendance')}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.yourDayViewBtnText}>View</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {/* 3. "NEEDS YOUR ATTENTION" WHITE CARD */}
+            {attentionItems.length > 0 && (
+              <View style={styles.sectionCard}>
+                <View style={styles.sectionCardHeader}>
+                  <View style={styles.sectionTitleGroup}>
+                    <View style={styles.tealAccentBar} />
+                    <Text style={styles.sectionTitleDark}>Needs your attention</Text>
+                  </View>
+                  <Text style={styles.sectionCountTeal}>{attentionItems.length} to do</Text>
+                </View>
+
+                <View style={styles.attentionList}>
+                  {attentionItems.map((item, idx) => (
+                    <View
+                      key={item.key}
+                      style={[
+                        styles.attentionRow,
+                        idx < attentionItems.length - 1 && styles.rowDivider,
+                      ]}
+                    >
+                      <View style={styles.orangeDot} />
+                      <View style={{ flex: 1, paddingRight: 10 }}>
+                        <Text style={styles.attentionTitle} numberOfLines={2}>
+                          {item.title}
+                        </Text>
+                        <Text style={styles.attentionSub} numberOfLines={1}>
+                          {item.subtitle}
+                        </Text>
+                      </View>
+                      <TouchableOpacity
+                        style={styles.navyActionPill}
+                        onPress={() => navigateGuarded(item.route)}
+                        activeOpacity={0.85}
+                      >
+                        <Text style={styles.navyActionPillText}>{item.cta}</Text>
+                      </TouchableOpacity>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            )}
+
+            {/* 4. ATTENDANCE & FEES DUE 2-COLUMN ROW */}
+            <View style={styles.twoColRow}>
+              {/* Attendance Card */}
+              <TouchableOpacity
+                style={styles.attendanceCard}
+                onPress={() => navigateGuarded('/(tabs)/attendance')}
+                activeOpacity={0.88}
+              >
+                <Text style={styles.metricLabel}>Attendance</Text>
+                <View style={styles.attendanceRingRow}>
+                  <View style={styles.ringOuter}>
+                    <View style={styles.ringInner} />
+                  </View>
+                  <Text style={styles.metricBigValue}>
+                    {attendanceStats.pct === null ? '—' : `${attendanceStats.pct}%`}
+                  </Text>
+                </View>
+                <Text style={styles.attendanceSubTeal} numberOfLines={1}>
+                  {attendanceStats.total > 0
+                    ? `${attendanceStats.present} of ${attendanceStats.total} classes`
+                    : todayAttendance.status}
+                </Text>
+              </TouchableOpacity>
+
+              {/* Fees Due Card */}
+              <View style={styles.feesDueCard}>
+                <Text style={styles.feesDueLabel}>Fees due</Text>
+                <Text style={styles.metricBigValue} numberOfLines={1} adjustsFontSizeToFit>
+                  ₹{feeDueAmount.toLocaleString('en-IN')}
+                </Text>
+                <Text style={styles.feesDueSub} numberOfLines={1}>
+                  {feeDueAmount > 0 ? 'Pending balance' : 'All dues cleared'}
+                </Text>
+                <TouchableOpacity
+                  style={styles.payNowBtn}
+                  onPress={() => navigateGuarded('/(tabs)/fees')}
+                  activeOpacity={0.88}
+                >
+                  <Text style={styles.payNowBtnText}>
+                    {feeDueAmount > 0 ? 'Pay now' : 'View fees'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {/* 5. NOTICE BOARD CARD */}
+            <View style={styles.sectionCard}>
+              <View style={styles.sectionCardHeader}>
+                <View style={styles.sectionTitleGroup}>
+                  <View style={styles.tealAccentBar} />
+                  <Text style={styles.sectionTitleDark}>Notice board</Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => navigateGuarded('/(tabs)/announcements')}
+                  activeOpacity={0.75}
+                >
+                  <Text style={styles.sectionCountTeal}>See all ›</Text>
+                </TouchableOpacity>
+              </View>
+
+              {noticeItems.length > 0 ? (
+                <View style={styles.noticeList}>
+                  {noticeItems.map((n, idx) => (
+                    <TouchableOpacity
+                      key={n.id}
+                      style={[
+                        styles.noticeRow,
+                        idx < noticeItems.length - 1 && styles.rowDivider,
+                      ]}
+                      onPress={() =>
+                        navigateGuarded({
+                          pathname: '/(tabs)/announcements',
+                          params: {
+                            tab: 'announcements',
+                            id: String(n.id),
+                            type: 'announcement',
+                            _t: String(Date.now()),
+                          },
+                        })
+                      }
+                      activeOpacity={0.8}
+                    >
+                      <View style={styles.pdfBadge}>
+                        <Text style={styles.pdfBadgeText}>NEW</Text>
+                        <View style={styles.pdfBadgeDot} />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.noticeTitle} numberOfLines={1}>
+                          {n.title}
+                        </Text>
+                        <Text style={styles.noticeSub} numberOfLines={1}>
+                          {n.subtitle}
+                        </Text>
+                      </View>
+                      <ChevronRight size={17} color="#64748B" />
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              ) : (
+                <Text style={styles.emptyCardNote}>No recent notices posted.</Text>
+              )}
+            </View>
+
+            {/* 6. EXAM DESK CARD */}
+            <View style={styles.sectionCard}>
+              <View style={styles.sectionCardHeader}>
+                <View style={styles.sectionTitleGroup}>
+                  <View style={styles.tealAccentBar} />
+                  <Text style={styles.sectionTitleDark}>Exam Desk</Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => navigateGuarded('/student-module/internal-marks')}
+                  activeOpacity={0.75}
+                >
+                  <Text style={styles.sectionCountTeal}>See all ›</Text>
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.examBanner}>
+                <Text style={styles.examBannerNum}>{semester || '—'}</Text>
+                <Text style={styles.examBannerText}>
+                  {academicSummary?.upcomingExam || 'Current semester academics & marks'}
+                </Text>
+              </View>
+
+              <View style={styles.examRows}>
+                <View style={[styles.examRow, styles.rowDivider]}>
+                  <View style={{ flex: 1, paddingRight: 10 }}>
+                    <View style={styles.examTagRow}>
+                      <View style={[styles.examTagPill, { backgroundColor: '#CCFBF1' }]}>
+                        <Text style={[styles.examTagText, { color: '#0F766E' }]}>RESULTS</Text>
+                      </View>
+                      <Text style={styles.examMetaText}>Live</Text>
+                    </View>
+                    <Text style={styles.examRowTitle}>Internal marks & results</Text>
+                    <Text style={styles.examRowSub}>View subject-wise scores & SGPA</Text>
+                  </View>
+                  <TouchableOpacity
+                    style={styles.mintActionPill}
+                    onPress={() => navigateGuarded('/student-module/internal-marks')}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={styles.mintActionPillText}>View</Text>
+                  </TouchableOpacity>
+                </View>
+
+                <View style={[styles.examRow, styles.rowDivider]}>
+                  <View style={{ flex: 1, paddingRight: 10 }}>
+                    <View style={styles.examTagRow}>
+                      <View style={[styles.examTagPill, { backgroundColor: '#FCE7F3' }]}>
+                        <Text style={[styles.examTagText, { color: '#BE185D' }]}>ACADEMICS</Text>
+                      </View>
+                      <Text style={styles.examMetaText}>Materials</Text>
+                    </View>
+                    <Text style={styles.examRowTitle}>Syllabus & study resources</Text>
+                    <Text style={styles.examRowSub}>Notes, units & lab manuals</Text>
+                  </View>
+                  <TouchableOpacity
+                    style={styles.navyActionPill}
+                    onPress={() => navigateGuarded('/student-module/academic')}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={styles.navyActionPillText}>Open</Text>
+                  </TouchableOpacity>
+                </View>
+
+                {isEnabled('semester-registration') && (
+                  <View style={styles.examRow}>
+                    <View style={{ flex: 1, paddingRight: 10 }}>
+                      <View style={styles.examTagRow}>
+                        <View style={[styles.examTagPill, { backgroundColor: '#FFEDD5' }]}>
+                          <Text style={[styles.examTagText, { color: '#C2410C' }]}>REGISTRATION</Text>
+                        </View>
+                        <Text style={styles.examMetaText}>
+                          {isRegistrationCompleted ? 'Completed' : 'Pending'}
+                        </Text>
+                      </View>
+                      <Text style={styles.examRowTitle}>Semester registration</Text>
+                      <Text style={styles.examRowSub}>Enrollment & academic clearance</Text>
+                    </View>
+                    <TouchableOpacity
+                      style={styles.navyActionPill}
+                      onPress={() => navigateGuarded('/student-module/semester-registration')}
+                      activeOpacity={0.85}
+                    >
+                      <Text style={styles.navyActionPillText}>
+                        {isRegistrationCompleted ? 'View' : 'Register'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+              </View>
+            </View>
+
+            {/* 7. CAMPUS HIGHLIGHTS CAROUSEL (only shown when events exist) */}
+            {eventItems.length > 0 && (
+              <>
+                <View style={styles.sectionPlainHeader}>
+                  <View style={styles.sectionTitleGroup}>
+                    <View style={styles.tealAccentBar} />
+                    <Text style={styles.sectionTitleDark}>Campus highlights</Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => navigateGuarded({ pathname: '/(tabs)/announcements', params: { tab: 'events' } })}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={styles.sectionCountTeal}>See all ›</Text>
+                  </TouchableOpacity>
+                </View>
+
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  snapToInterval={carouselCardWidth + 12}
+                  decelerationRate="fast"
+                  onMomentumScrollEnd={(e) => {
+                    const idx = Math.round(e.nativeEvent.contentOffset.x / (carouselCardWidth + 12));
+                    setActiveHighlightIdx(idx);
+                  }}
+                  contentContainerStyle={{ gap: 12, paddingRight: 8 }}
+                >
+                  {eventItems.map((ev) => (
+                    <LinearGradient
+                      key={ev.id}
+                      colors={['#0B1E36', '#0D3B46']}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={[styles.highlightCard, { width: carouselCardWidth }]}
+                    >
+                      <View style={styles.highlightPill}>
+                        <Text style={styles.highlightPillText}>{ev.category}</Text>
+                      </View>
+                      <Text style={styles.highlightTitle} numberOfLines={2}>
+                        {ev.title}
+                      </Text>
+                      <Text style={styles.highlightSub} numberOfLines={1}>
+                        {ev.dateText} • {ev.venue}
+                      </Text>
+                      <TouchableOpacity
+                        style={styles.highlightBtn}
+                        onPress={() =>
+                          navigateGuarded({
+                            pathname: '/(tabs)/announcements',
+                            params: {
+                              tab: 'events',
+                              id: String(ev.id),
+                              type: 'event',
+                              _t: String(Date.now()),
+                            },
+                          })
+                        }
+                        activeOpacity={0.85}
+                      >
+                        <Text style={styles.highlightBtnText}>Explore</Text>
+                      </TouchableOpacity>
+                    </LinearGradient>
+                  ))}
+                </ScrollView>
+
+                {eventItems.length > 1 && (
+                  <View style={styles.dotsRow}>
+                    {eventItems.map((ev, i) => (
+                      <View
+                        key={ev.id}
+                        style={[
+                          styles.dotIndicator,
+                          i === activeHighlightIdx ? styles.dotActive : styles.dotInactive,
+                        ]}
+                      />
+                    ))}
+                  </View>
+                )}
+              </>
+            )}
+
+            {/* 8. SPOTLIGHT CARD */}
+            <LinearGradient
+              colors={['#0B1E36', '#102A43']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.spotlightCard}
+            >
+              <View style={styles.spotlightBadge}>
+                <Text style={styles.spotlightBadgeText}>✦ SPOTLIGHT</Text>
+              </View>
+              <Text style={styles.spotlightKicker}>CRT & PLACEMENTS</Text>
+              <Text style={styles.spotlightTitle}>Build your career</Text>
+              <Text style={styles.spotlightDesc}>
+                Coding practice, mock tests, internships and placement drives.
+              </Text>
+              <TouchableOpacity
+                style={styles.mintExploreBtn}
+                onPress={() => navigateGuarded('/student-module/crt')}
+                activeOpacity={0.88}
+              >
+                <Text style={styles.mintExploreBtnText}>Explore</Text>
+                <ArrowRight size={15} color="#0B1E36" />
+              </TouchableOpacity>
+            </LinearGradient>
+
+            {/* 9. CLUBS CARD */}
+            {isEnabled('clubs') && (
+              <LinearGradient
+                colors={['#0F3D3E', '#0B1E36']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.clubsCard}
+              >
+                <Text style={styles.clubsKicker}>CLUBS</Text>
+                <Text style={styles.clubsTitle}>Find your tribe</Text>
+                <Text style={styles.clubsDesc}>
+                  {displayClubs && 'total' in displayClubs && displayClubs.total > 0
+                    ? `Want to join a club? ${displayClubs.total} clubs are waiting for you.`
+                    : 'Join campus clubs, workshops and student communities.'}
+                </Text>
+
+                {displayClubs && 'joinedNames' in displayClubs && displayClubs.joinedNames.length > 0 && (
+                  <View style={styles.joinedClubPill}>
+                    <Text style={styles.joinedClubPillText} numberOfLines={1}>
+                      Your clubs: {displayClubs.joinedNames.slice(0, 2).join(', ')}
+                    </Text>
+                  </View>
+                )}
+
+                <View style={styles.clubsFooterRow}>
+                  <Text style={styles.clubsJoinedCount}>
+                    {displayClubs && 'total' in displayClubs
+                      ? `${displayClubs.joinedCount} of ${displayClubs.total} joined`
+                      : 'Explore communities'}
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.mintExploreBtn}
+                    onPress={() => navigateGuarded('/student-module/clubs')}
+                    activeOpacity={0.88}
+                  >
+                    <Text style={styles.mintExploreBtnText}>Explore clubs</Text>
+                    <ArrowRight size={15} color="#0B1E36" />
+                  </TouchableOpacity>
+                </View>
+              </LinearGradient>
+            )}
+
+            {/* 10. QUICK ACCESS 4-COLUMN GRID */}
+            <View style={styles.sectionPlainHeader}>
+              <View style={styles.sectionTitleGroup}>
+                <View style={styles.tealAccentBar} />
+                <Text style={styles.sectionTitleDark}>Quick access</Text>
+              </View>
+            </View>
+
+            <View style={styles.quickAccessCard}>
+              <View style={styles.quickAccessGrid}>
+                {menuActions.map((action) => (
+                  <TouchableOpacity
+                    key={action.key}
+                    style={styles.quickAccessItem}
+                    onPress={() => navigateGuarded(action.route)}
+                    activeOpacity={0.78}
+                  >
+                    <View style={[styles.quickAccessIconBox, { backgroundColor: action.iconBg }]}>
+                      {renderActionIcon(action.iconName, action.iconColor, 22)}
+                    </View>
+                    <Text style={styles.quickAccessLabel} numberOfLines={1}>
+                      {action.label}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          </View>
         </ScrollView>
       )}
+
+      {/* Digital Student ID Card Modal */}
+      <DigitalStudentIdCardModal
+        visible={showIdModal}
+        onClose={() => setShowIdModal(false)}
+        student={student}
+      />
+
+      {/* Quick Module Search Modal */}
+      <Modal
+        visible={showSearchModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowSearchModal(false)}
+      >
+        <View style={styles.searchBackdrop}>
+          <View style={styles.searchModalCard}>
+            <View style={styles.searchModalHeader}>
+              <View style={styles.searchInputRow}>
+                <View style={styles.searchPillDot} />
+                <TextInput
+                  value={searchQuery}
+                  onChangeText={setSearchQuery}
+                  placeholder="Search modules (e.g. library, bus, results)..."
+                  placeholderTextColor="#94A3B8"
+                  autoFocus
+                  style={styles.searchModalInput}
+                />
+              </View>
+              <TouchableOpacity onPress={() => setShowSearchModal(false)} style={styles.searchCloseBtn}>
+                <X size={20} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={{ maxHeight: 320 }} keyboardShouldPersistTaps="handled">
+              {filteredSearchActions.map((action) => (
+                <TouchableOpacity
+                  key={action.key}
+                  style={styles.searchResultRow}
+                  onPress={() => {
+                    setShowSearchModal(false);
+                    navigateGuarded(action.route);
+                  }}
+                >
+                  <View style={[styles.searchResultIcon, { backgroundColor: action.iconBg }]}>
+                    {renderActionIcon(action.iconName, action.iconColor, 18)}
+                  </View>
+                  <Text style={styles.searchResultLabel}>{action.label}</Text>
+                  <ChevronRight size={16} color="#94A3B8" />
+                </TouchableOpacity>
+              ))}
+              {filteredSearchActions.length === 0 && (
+                <Text style={styles.searchEmptyText}>No matching modules found.</Text>
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
 
       <RegistrationPendingModal
         visible={showRestrictionModal}
@@ -1240,893 +1354,848 @@ function StudentDashboardView() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F1F5F9',
   },
-  loaderContainer: {
+  scrollContent: {
+    flexGrow: 1,
+  },
+
+  // Hero Header
+  heroCard: {
+    paddingHorizontal: 18,
+    paddingBottom: 0,
+    borderBottomLeftRadius: 28,
+    borderBottomRightRadius: 28,
+    marginBottom: 34,
+    position: 'relative',
+  },
+  heroArcOuter: {
+    position: 'absolute',
+    right: -40,
+    top: 30,
+    width: 210,
+    height: 210,
+    borderRadius: 105,
+    borderWidth: 28,
+    borderColor: 'rgba(255, 255, 255, 0.06)',
+  },
+  heroArcInner: {
+    position: 'absolute',
+    right: 20,
+    top: 90,
+    width: 110,
+    height: 110,
+    borderRadius: 55,
+    backgroundColor: 'rgba(45, 212, 191, 0.08)',
+  },
+  heroTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 18,
+  },
+  heroUserLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
     flex: 1,
+    paddingRight: 10,
+  },
+  heroAvatarBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 12,
-  },
-  loaderText: {
-    fontSize: 13,
-    color: '#64748B',
-  },
-  content: {
-    paddingVertical: 16,
-  },
-  banner: {
-    backgroundColor: '#1E3A8A',
-    borderRadius: 20,
-    padding: 16,
-    marginBottom: 14,
-    position: 'relative',
     overflow: 'hidden',
-    shadowColor: '#1E3A8A',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 10,
-    elevation: 4,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
   },
-  bannerGenderCol: {
-    position: 'absolute',
-    right: -4,
-    bottom: -6,
-    width: 135,
-    height: '115%',
-    alignItems: 'flex-end',
-    justifyContent: 'flex-end',
-    zIndex: 1,
-  },
-  bannerGenderIllustration: {
+  heroAvatarImg: {
     width: '100%',
     height: '100%',
-    opacity: 0.95,
   },
-  bannerContentCol: {
-    maxWidth: '68%',
-    zIndex: 2,
+  heroAvatarInitials: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontFamily: FontFamily.bold,
   },
-  bannerPhotoRow: {
+  heroGreeting: {
+    color: '#CBD5E1',
+    fontSize: 12.5,
+    fontFamily: FontFamily.medium,
+  },
+  heroName: {
+    color: '#FFFFFF',
+    fontSize: 20,
+    fontFamily: FontFamily.bold,
+    letterSpacing: -0.3,
+  },
+  heroActionsRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  heroIconBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  heroBellBadge: {
+    position: 'absolute',
+    top: -3,
+    right: -3,
+    backgroundColor: '#F97316',
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+    borderWidth: 1.5,
+    borderColor: '#0D3B46',
+  },
+  heroBellBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 9.5,
+    fontFamily: FontFamily.bold,
+  },
+  heroFocusBlock: {
+    marginBottom: 18,
+  },
+  heroFocusLabel: {
+    color: '#2DD4BF',
+    fontSize: 11,
+    fontFamily: FontFamily.bold,
+    letterSpacing: 0.8,
+    marginBottom: 4,
+  },
+  heroFocusTitle: {
+    color: '#FFFFFF',
+    fontSize: 24,
+    fontFamily: FontFamily.bold,
+    letterSpacing: -0.4,
+    marginBottom: 3,
+  },
+  heroFocusSub: {
+    color: '#CBD5E1',
+    fontSize: 13,
+    fontFamily: FontFamily.regular,
+  },
+  searchPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    height: 48,
+    paddingHorizontal: 16,
+    gap: 10,
+    marginBottom: -22,
+    shadowColor: '#0B1E36',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    elevation: 6,
+  },
+  searchPillDot: {
+    width: 9,
+    height: 9,
+    borderRadius: 4.5,
+    backgroundColor: '#14B8A6',
+  },
+  searchPillText: {
+    flex: 1,
+    fontSize: 14,
+    fontFamily: FontFamily.medium,
+    color: '#64748B',
+  },
+
+  // Your Day Dark Card
+  yourDayCard: {
+    backgroundColor: '#0B1E36',
+    borderRadius: 22,
+    padding: 18,
+    marginBottom: 16,
+  },
+  yourDayHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  yourDayTitle: {
+    color: '#FFFFFF',
+    fontSize: 17,
+    fontFamily: FontFamily.bold,
+  },
+  yourDayLink: {
+    color: '#2DD4BF',
+    fontSize: 13,
+    fontFamily: FontFamily.semiBold,
+  },
+  yourDayHighlight: {
+    color: '#FFFFFF',
+    fontSize: 14.5,
+    fontFamily: FontFamily.semiBold,
+    marginBottom: 12,
+    lineHeight: 20,
+  },
+  busPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: 'rgba(20, 184, 166, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(45, 212, 191, 0.32)',
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    marginBottom: 12,
+  },
+  busPillLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flex: 1,
+    paddingRight: 8,
+  },
+  busPillText: {
+    color: '#E2E8F0',
+    fontSize: 13.5,
+    fontFamily: FontFamily.medium,
+  },
+  busPillTrack: {
+    color: '#2DD4BF',
+    fontSize: 13,
+    fontFamily: FontFamily.semiBold,
+  },
+  yourDayFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  yourDayFooterLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+  },
+  yourDayFooterText: {
+    color: '#CBD5E1',
+    fontSize: 13,
+    fontFamily: FontFamily.medium,
+  },
+  yourDayViewBtn: {
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 10,
+  },
+  yourDayViewBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontFamily: FontFamily.semiBold,
+  },
+
+  // Generic White Section Card
+  sectionCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 18,
+    marginBottom: 16,
+    shadowColor: '#0B1E36',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  sectionCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  sectionPlainHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+    marginTop: 4,
+    paddingHorizontal: 2,
+  },
+  sectionTitleGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  tealAccentBar: {
+    width: 4,
+    height: 18,
+    borderRadius: 2,
+    backgroundColor: '#14B8A6',
+  },
+  sectionTitleDark: {
+    fontSize: 17,
+    fontFamily: FontFamily.bold,
+    color: '#0B1E36',
+    letterSpacing: -0.2,
+  },
+  sectionCountTeal: {
+    fontSize: 13,
+    fontFamily: FontFamily.semiBold,
+    color: '#0D9488',
+  },
+  rowDivider: {
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+
+  // Needs Your Attention
+  attentionList: {
+    gap: 2,
+  },
+  attentionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 11,
+  },
+  orangeDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#F97316',
+    marginRight: 12,
+  },
+  attentionTitle: {
+    fontSize: 14,
+    fontFamily: FontFamily.semiBold,
+    color: '#0B1E36',
+    marginBottom: 2,
+  },
+  attentionSub: {
+    fontSize: 12,
+    fontFamily: FontFamily.regular,
+    color: '#64748B',
+  },
+  navyActionPill: {
+    backgroundColor: '#0B1E36',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 12,
+  },
+  navyActionPillText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontFamily: FontFamily.semiBold,
+  },
+  mintActionPill: {
+    backgroundColor: '#5EEAD4',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 12,
+  },
+  mintActionPillText: {
+    color: '#0B1E36',
+    fontSize: 12.5,
+    fontFamily: FontFamily.bold,
+  },
+
+  // 2-Column Attendance & Fees Due
+  twoColRow: {
+    flexDirection: 'row',
+    gap: 12,
+    marginBottom: 16,
+  },
+  attendanceCard: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 16,
+    justifyContent: 'space-between',
+    shadowColor: '#0B1E36',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  metricLabel: {
+    fontSize: 13,
+    fontFamily: FontFamily.medium,
+    color: '#64748B',
+    marginBottom: 10,
+  },
+  attendanceRingRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     marginBottom: 10,
   },
-  bannerAvatarBox: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-    borderWidth: 2,
-    borderColor: 'rgba(255, 255, 255, 0.4)',
-  },
-  bannerAvatarImg: {
-    width: '100%',
-    height: '100%',
-  },
-  bannerTitleCol: {
-    flex: 1,
-  },
-  bannerStudentName: {
-    color: '#FFFFFF',
-    fontSize: 17,
-    fontWeight: '700',
-    letterSpacing: -0.2,
-  },
-  bannerCourseText: {
-    color: 'rgba(255, 255, 255, 0.85)',
-    fontSize: 11.5,
-    fontWeight: '600',
-    marginTop: 2,
-  },
-  bannerPillRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    flexWrap: 'wrap',
-  },
-  webBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 12,
-  },
-  webBadgeSuccess: {
-    backgroundColor: '#DCFCE7',
-  },
-  webBadgeDanger: {
-    backgroundColor: '#FEE2E2',
-  },
-  webBadgePrimary: {
-    backgroundColor: '#DBEAFE',
-  },
-  webBadgeText: {
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  webBadgeTextSuccess: {
-    color: '#15803D',
-  },
-  webBadgeTextDanger: {
-    color: '#DC2626',
-  },
-  webBadgeTextPrimary: {
-    color: '#1D4ED8',
-  },
-  exploreBannerContainer: {
-    marginBottom: 16,
-    borderRadius: 20,
-    overflow: 'hidden',
-    shadowColor: '#1E3A8A',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.16,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  exploreBanner: {
-    width: '100%',
-    minHeight: 110,
-    borderRadius: 20,
-    overflow: 'hidden',
-    justifyContent: 'center',
-  },
-  exploreBannerBgImage: {
-    borderRadius: 20,
-  },
-  exploreBannerOverlay: {
-    flex: 1,
-    minHeight: 110,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 18,
-    paddingHorizontal: 18,
-    borderRadius: 20,
-  },
-  exploreBannerLeft: {
-    flex: 1,
-    paddingRight: 10,
-    zIndex: 2,
-    justifyContent: 'center',
-  },
-  exploreBannerTitle: {
-    color: '#FFFFFF',
-    fontSize: 17,
-    fontWeight: '700',
-    lineHeight: 22,
-    letterSpacing: -0.2,
-    textShadowColor: 'rgba(0, 0, 0, 0.45)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 3,
-  },
-  exploreBannerSubtitle: {
-    color: 'rgba(255, 255, 255, 0.92)',
-    fontSize: 12,
-    marginTop: 4,
-    lineHeight: 16.5,
-    fontWeight: '500',
-    textShadowColor: 'rgba(0, 0, 0, 0.45)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 3,
-  },
-  metricsRow: {
-    flexDirection: 'row',
-    gap: 10,
-    marginBottom: 16,
-  },
-  metricCard: {
-    flex: 1,
-    minWidth: 0,
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 10,
-  },
-  metricCardHeader: {
-    marginBottom: 4,
-  },
-  metricCardTitle: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  metricCardBody: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-  },
-  metricTextCol: {
-    flex: 1,
-  },
-  metricMainValue: {
-    fontSize: 18,
-    fontWeight: '700',
-    letterSpacing: -0.3,
-  },
-  metricDateRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    marginTop: 2,
-  },
-  metricDateText: {
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  metricIconBox: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sectionHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-  },
-  scopeHeaderTitleCol: {
-    flex: 1,
-  },
-  sectionTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#1E293B',
-  },
-  scopeSubTitle: {
-    fontSize: 11,
-    color: '#64748B',
-    marginTop: 1,
-  },
-  allPagesPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: '#EEF2FF',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#C7D2FE',
-  },
-  allPagesText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#1E3A8A',
-  },
-  portalGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-    marginBottom: 20,
-  },
-  servicesHorizontalScroll: {
-    paddingVertical: 4,
-    gap: 12,
-    marginBottom: 20,
-  },
-  serviceActionItem: {
-    width: 72,
-    alignItems: 'center',
-  },
-  serviceRoundedCard: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.05,
-        shadowRadius: 4,
-      },
-      android: {
-        elevation: 2,
-      },
-    }),
-  },
-  serviceImg: {
-    width: 50,
-    height: 50,
-  },
-  serviceItemLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#334155',
-    textAlign: 'center',
-    marginTop: 6,
-    width: '100%',
-    includeFontPadding: false,
-  },
-  serviceSquareCard: {
-    minWidth: 84,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 8,
-    paddingVertical: 11,
-  },
-  allServicesCard: {
-    backgroundColor: '#F8FAFC',
-    borderColor: '#CBD5E1',
-  },
-  serviceIconCircle: {
-    width: 50,
-    height: 50,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 6,
-  },
-  serviceImageContainer: {
-    width: 54,
-    height: 54,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 6,
-  },
-  serviceSquareLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#334155',
-    textAlign: 'center',
-    includeFontPadding: false,
-  },
-  portalCard: {
-    flexShrink: 0,
-    minHeight: 96,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    paddingVertical: 10,
-    paddingHorizontal: 6,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-  },
-  allPortalsCard: {
-    backgroundColor: '#F8FAFC',
-    borderColor: '#CBD5E1',
-  },
-  portalIconContainer: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 6,
-  },
-  portalLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#1E293B',
-    textAlign: 'center',
-    width: '100%',
-  },
-  portalScopeTag: {
-    fontSize: 9,
-    color: '#64748B',
-    marginTop: 2,
-    textAlign: 'center',
-    width: '100%',
-  },
-  sectionContainer: {
-    marginBottom: 20,
-  },
-  viewAllRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  viewAllText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#2563EB',
-  },
-  horizontalCardsScroll: {
-    gap: 12,
-    paddingVertical: 2,
-  },
-  eventCard: {
-    width: 220,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    overflow: 'hidden',
-  },
-  eventCardBanner: {
-    width: '100%',
-    height: 110,
-    backgroundColor: '#0F172A',
-    position: 'relative',
-    overflow: 'hidden',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 4,
-  },
-  eventCardImage: {
-    width: '100%',
-    height: '100%',
-  },
-  eventCardPlaceholder: {
-    width: '100%',
-    height: '100%',
-    backgroundColor: '#312E81',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  eventCategoryTag: {
-    paddingHorizontal: 6,
-    paddingVertical: 2.5,
-    borderRadius: 5,
-  },
-  eventCategoryTagText: {
-    fontSize: 8.5,
-    fontWeight: '700',
-    letterSpacing: 0.3,
-  },
-  eventCardBody: {
-    padding: 10,
-  },
-  eventCardTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#1E293B',
-    lineHeight: 16,
-  },
-  eventCardMeta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 6,
-    marginTop: 6,
-  },
-  eventCardDateGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    flexShrink: 1,
-  },
-  eventCardDate: {
-    fontSize: 10,
-    color: '#64748B',
-  },
-  eventCardFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
-  },
-  readUpdateText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#2563EB',
-  },
-  availableCountBadge: {
-    backgroundColor: '#EFF6FF',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 10,
-  },
-  availableCountBadgeText: {
-    color: '#1D4ED8',
-    fontSize: 10,
-    fontWeight: '700',
-  },
-
-  clubCard: {
-    width: 215,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    overflow: 'hidden',
-  },
-  clubCardBanner: {
-    width: '100%',
-    height: 110,
-    position: 'relative',
-    backgroundColor: '#0F172A',
-    overflow: 'hidden',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 4,
-  },
-  clubCardImage: {
-    width: '100%',
-    height: '100%',
-  },
-  clubCardImageFallback: {
-    width: '100%',
-    height: '100%',
-    position: 'relative',
-    backgroundColor: '#0F172A',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  clubFallbackOverlay: {
-    position: 'absolute',
+  ringOuter: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: 'rgba(15, 23, 42, 0.65)',
+    borderWidth: 5,
+    borderColor: '#14B8A6',
+    alignItems: 'center',
     justifyContent: 'center',
-    alignItems: 'center',
   },
-  clubStatusBadge: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#10B981',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+  ringInner: {
+    width: 24,
+    height: 24,
     borderRadius: 12,
-    zIndex: 2,
+    backgroundColor: '#F0FDFA',
   },
-  clubStatusBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 9,
-    fontWeight: '700',
-    letterSpacing: 0.3,
+  metricBigValue: {
+    fontSize: 23,
+    fontFamily: FontFamily.bold,
+    color: '#0B1E36',
+    letterSpacing: -0.5,
   },
-  clubCardContent: {
-    padding: 10,
+  attendanceSubTeal: {
+    fontSize: 12.5,
+    fontFamily: FontFamily.semiBold,
+    color: '#0D9488',
   },
-
-  clubCardTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  feesDueCard: {
+    flex: 1,
+    backgroundColor: '#FFF7ED',
+    borderRadius: 22,
+    padding: 16,
     justifyContent: 'space-between',
-    marginBottom: 8,
   },
-  clubIconContainer: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#CCFBF1',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  clubCategoryText: {
-    fontSize: 9,
-    fontWeight: '700',
-    color: '#0F766E',
-  },
-  clubTitle: {
+  feesDueLabel: {
     fontSize: 13,
-    fontWeight: '700',
-    color: '#1E293B',
+    fontFamily: FontFamily.medium,
+    color: '#9A3412',
     marginBottom: 4,
   },
-  clubDesc: {
-    fontSize: 11,
-    color: '#64748B',
-    lineHeight: 15,
+  feesDueSub: {
+    fontSize: 12,
+    fontFamily: FontFamily.medium,
+    color: '#B45309',
+    marginTop: 2,
     marginBottom: 10,
   },
-  clubCardFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
-    paddingTop: 8,
-  },
-  clubMemberCount: {
-    fontSize: 10,
-    color: '#64748B',
-    fontWeight: '600',
-  },
-  joinBtn: {
-    backgroundColor: '#1E3A8A',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  joinBtnText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#FFFFFF',
-  },
-  joinedBtn: {
-    backgroundColor: '#DCFCE7',
-  },
-  joinedBtnText: {
-    color: '#15803D',
-  },
-  emptyCard: {
-    padding: 18,
-    borderRadius: 16,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: '#CBD5E1',
+  payNowBtn: {
+    backgroundColor: '#0B1E36',
+    borderRadius: 12,
+    height: 40,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  emptyTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#475569',
-    marginTop: 6,
+  payNowBtnText: {
+    color: '#FFFFFF',
+    fontSize: 13.5,
+    fontFamily: FontFamily.bold,
   },
-  emptySub: {
-    fontSize: 11,
-    color: '#94A3B8',
-    marginTop: 2,
-    textAlign: 'center',
+
+  // Notice Board
+  noticeList: {
+    gap: 2,
   },
-  fullScreenPageContainer: {
-    flex: 1,
-    backgroundColor: '#F8FAFC',
-  },
-  fullScreenPageHeader: {
+  noticeRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
-  },
-  fullScreenBackBtn: {
-    padding: 6,
-    borderRadius: 8,
-    marginRight: 6,
-  },
-  fullScreenHeaderTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  fullScreenPageScroll: {
-    flex: 1,
-  },
-  fullScreenImageContainer: {
-    width: '100%',
-    height: 220,
-    backgroundColor: '#0F172A',
-  },
-  fullScreenBannerImage: {
-    width: '100%',
-    height: '100%',
-  },
-  fullScreenPageContent: {
-    padding: 20,
-  },
-  fullScreenDetailTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#0F172A',
-    lineHeight: 26,
-    marginBottom: 8,
-  },
-  fullScreenContentText: {
-    fontSize: 14,
-    color: '#334155',
-    lineHeight: 22,
-    marginTop: 10,
-  },
-  fullScreenFooter: {
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    backgroundColor: '#FFFFFF',
-    borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
-    flexDirection: 'row',
+    paddingVertical: 11,
     gap: 12,
   },
-  fullScreenDismissBtn: {
-    flex: 1,
-    backgroundColor: '#F1F5F9',
-    paddingVertical: 12,
-    borderRadius: 10,
-    alignItems: 'center',
-  },
-  fullScreenDismissBtnText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#475569',
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  modalCard: {
-    width: '100%',
-    maxHeight: '80%',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 16,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  modalBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  modalBadgeText: {
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  modalCloseBtn: {
-    padding: 6,
+  pdfBadge: {
+    width: 40,
+    height: 40,
     borderRadius: 12,
-    backgroundColor: '#F1F5F9',
-  },
-  modalScrollBody: {
-    maxHeight: 300,
-  },
-  modalImageContainer: {
-    width: '100%',
-    height: 160,
-    borderRadius: 10,
-    overflow: 'hidden',
-    marginBottom: 12,
-    backgroundColor: '#0F172A',
-  },
-  modalBannerImage: {
-    width: '100%',
-    height: '100%',
-  },
-  modalTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#0F172A',
-    marginBottom: 8,
-  },
-  modalMetaRow: {
-    flexDirection: 'row',
+    backgroundColor: '#FEE2E2',
     alignItems: 'center',
-    gap: 4,
-    marginBottom: 10,
-  },
-  modalMetaDate: {
-    fontSize: 11,
-    color: '#64748B',
-  },
-  modalContentText: {
-    fontSize: 13,
-    color: '#334155',
-    lineHeight: 19,
-  },
-  clubMemberStatRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 12,
-  },
-  clubMemberStatText: {
-    fontSize: 12,
-    color: '#0F766E',
-    fontWeight: '600',
-  },
-  modalFooter: {
-    marginTop: 14,
-    paddingTop: 10,
-    borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
-  },
-  modalDismissBtn: {
-    backgroundColor: '#F1F5F9',
-    paddingVertical: 10,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  modalDismissBtnText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#475569',
-  },
-  modalActionBtn: {
-    backgroundColor: '#1E3A8A',
-    paddingVertical: 10,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  modalActionBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#FFFFFF',
-  },
-  reportProblemCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    borderWidth: 1.5,
-    borderColor: '#E2E8F0',
-    shadowColor: '#1E3A8A',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    elevation: 3,
-    marginBottom: 8,
-    overflow: 'hidden',
-  },
-  reportProblemBannerContainer: {
-    width: '100%',
-    height: 150,
-    backgroundColor: '#1E3A8A',
+    justifyContent: 'center',
     position: 'relative',
   },
-  reportProblemBannerImg: {
-    width: '100%',
-    height: '100%',
+  pdfBadgeText: {
+    color: '#DC2626',
+    fontSize: 10.5,
+    fontFamily: FontFamily.bold,
   },
-  reportProblemBannerOverlay: {
+  pdfBadgeDot: {
     position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    justifyContent: 'center',
-    alignItems: 'flex-start',
-    backgroundColor: 'rgba(15, 23, 42, 0.32)',
+    top: -2,
+    right: -2,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#14B8A6',
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
   },
-  reportProblemImageTitle: {
-    fontSize: 23,
-    fontWeight: '700',
-    color: '#FFFFFF',
-    textAlign: 'left',
-    lineHeight: 29,
-    letterSpacing: -0.4,
-    textShadowColor: 'rgba(0, 0, 0, 0.65)',
-    textShadowOffset: { width: 0, height: 2 },
-    textShadowRadius: 6,
+  noticeTitle: {
+    fontSize: 14,
+    fontFamily: FontFamily.semiBold,
+    color: '#0B1E36',
+    marginBottom: 2,
   },
-  reportProblemBody: {
-    padding: 16,
-    gap: 12,
-  },
-  reportProblemSub: {
+  noticeSub: {
     fontSize: 12,
+    fontFamily: FontFamily.regular,
     color: '#64748B',
-    lineHeight: 18,
   },
-  reportProblemFooter: {
+  emptyCardNote: {
+    fontSize: 13,
+    fontFamily: FontFamily.regular,
+    color: '#94A3B8',
+  },
+
+  // Exam Desk
+  examBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#EEF2FF',
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    marginBottom: 10,
+  },
+  examBannerNum: {
+    fontSize: 19,
+    fontFamily: FontFamily.bold,
+    color: '#3730A3',
+  },
+  examBannerText: {
+    flex: 1,
+    fontSize: 13.5,
+    fontFamily: FontFamily.semiBold,
+    color: '#4338CA',
+  },
+  examRows: {
+    gap: 2,
+  },
+  examRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+  },
+  examTagRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 4,
+  },
+  examTagPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+    borderRadius: 6,
+  },
+  examTagText: {
+    fontSize: 10,
+    fontFamily: FontFamily.bold,
+    letterSpacing: 0.4,
+  },
+  examMetaText: {
+    fontSize: 12,
+    fontFamily: FontFamily.medium,
+    color: '#64748B',
+  },
+  examRowTitle: {
+    fontSize: 14.5,
+    fontFamily: FontFamily.semiBold,
+    color: '#0B1E36',
+    marginBottom: 2,
+  },
+  examRowSub: {
+    fontSize: 12,
+    fontFamily: FontFamily.regular,
+    color: '#64748B',
+  },
+
+  // Campus Highlights
+  highlightCard: {
+    borderRadius: 22,
+    padding: 18,
+    minHeight: 165,
+    justifyContent: 'space-between',
+  },
+  highlightCardFull: {
+    borderRadius: 22,
+    padding: 18,
+    minHeight: 155,
+    justifyContent: 'space-between',
+    marginBottom: 16,
+  },
+  highlightPill: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 10,
+    marginBottom: 12,
+  },
+  highlightPillText: {
+    color: '#0B1E36',
+    fontSize: 10.5,
+    fontFamily: FontFamily.bold,
+    letterSpacing: 0.4,
+  },
+  highlightTitle: {
+    color: '#FFFFFF',
+    fontSize: 19,
+    fontFamily: FontFamily.bold,
+    marginBottom: 4,
+  },
+  highlightSub: {
+    color: '#CBD5E1',
+    fontSize: 12.5,
+    fontFamily: FontFamily.regular,
+    marginBottom: 14,
+  },
+  highlightBtn: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 18,
+    paddingVertical: 9,
+    borderRadius: 12,
+  },
+  highlightBtnText: {
+    color: '#0B1E36',
+    fontSize: 13,
+    fontFamily: FontFamily.bold,
+  },
+  dotsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#1E3A8A',
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderRadius: 12,
     gap: 6,
+    marginTop: 10,
+    marginBottom: 16,
   },
-  reportProblemBtnText: {
+  dotIndicator: {
+    height: 6,
+    borderRadius: 3,
+  },
+  dotActive: {
+    width: 18,
+    backgroundColor: '#0B1E36',
+  },
+  dotInactive: {
+    width: 6,
+    backgroundColor: '#CBD5E1',
+  },
+
+  // Spotlight & Clubs Cards
+  spotlightCard: {
+    borderRadius: 22,
+    padding: 20,
+    marginBottom: 16,
+  },
+  spotlightBadge: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 10,
+    marginBottom: 14,
+  },
+  spotlightBadgeText: {
+    color: '#0B1E36',
+    fontSize: 10.5,
+    fontFamily: FontFamily.bold,
+  },
+  spotlightKicker: {
+    color: '#2DD4BF',
+    fontSize: 11,
+    fontFamily: FontFamily.bold,
+    letterSpacing: 0.7,
+    marginBottom: 4,
+  },
+  spotlightTitle: {
     color: '#FFFFFF',
+    fontSize: 22,
+    fontFamily: FontFamily.bold,
+    marginBottom: 6,
+  },
+  spotlightDesc: {
+    color: '#CBD5E1',
     fontSize: 13,
-    fontWeight: '700',
-    letterSpacing: 0.2,
+    fontFamily: FontFamily.regular,
+    lineHeight: 19,
+    marginBottom: 16,
+  },
+  mintExploreBtn: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#5EEAD4',
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 12,
+  },
+  mintExploreBtnText: {
+    color: '#0B1E36',
+    fontSize: 13.5,
+    fontFamily: FontFamily.bold,
+  },
+  clubsCard: {
+    borderRadius: 22,
+    padding: 20,
+    marginBottom: 16,
+  },
+  clubsKicker: {
+    color: '#2DD4BF',
+    fontSize: 11,
+    fontFamily: FontFamily.bold,
+    letterSpacing: 0.7,
+    marginBottom: 4,
+  },
+  clubsTitle: {
+    color: '#FFFFFF',
+    fontSize: 22,
+    fontFamily: FontFamily.bold,
+    marginBottom: 6,
+  },
+  clubsDesc: {
+    color: '#CBD5E1',
+    fontSize: 13,
+    fontFamily: FontFamily.regular,
+    marginBottom: 12,
+  },
+  joinedClubPill: {
+    alignSelf: 'flex-start',
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 12,
+    marginBottom: 14,
+  },
+  joinedClubPillText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontFamily: FontFamily.medium,
+  },
+  clubsFooterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  clubsJoinedCount: {
+    color: '#CBD5E1',
+    fontSize: 13,
+    fontFamily: FontFamily.semiBold,
+  },
+
+  // Quick Access 4-Column Grid
+  quickAccessCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 16,
+    marginBottom: 16,
+    shadowColor: '#0B1E36',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  quickAccessGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  quickAccessItem: {
+    width: '25%',
+    alignItems: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 4,
+  },
+  quickAccessIconBox: {
+    width: 54,
+    height: 54,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 6,
+  },
+  quickAccessLabel: {
+    fontSize: 11.5,
+    fontFamily: FontFamily.medium,
+    color: '#334155',
+    textAlign: 'center',
+  },
+
+  // Quick Search Modal
+  searchBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(11, 30, 54, 0.55)',
+    justifyContent: 'flex-start',
+    paddingTop: 80,
+    paddingHorizontal: 16,
+  },
+  searchModalCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 14,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.2,
+    shadowRadius: 20,
+    elevation: 10,
+  },
+  searchModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+    paddingBottom: 10,
+    marginBottom: 8,
+  },
+  searchInputRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#F1F5F9',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    height: 44,
+  },
+  searchModalInput: {
+    flex: 1,
+    fontSize: 14,
+    fontFamily: FontFamily.medium,
+    color: '#0B1E36',
+  },
+  searchCloseBtn: {
+    padding: 6,
+  },
+  searchResultRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F8FAFC',
+  },
+  searchResultIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  searchResultLabel: {
+    flex: 1,
+    fontSize: 14,
+    fontFamily: FontFamily.semiBold,
+    color: '#0B1E36',
+  },
+  searchEmptyText: {
+    textAlign: 'center',
+    paddingVertical: 20,
+    fontSize: 13,
+    fontFamily: FontFamily.medium,
+    color: '#94A3B8',
   },
 });

@@ -1,6 +1,7 @@
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import {
   View,
   StyleSheet,
@@ -28,12 +29,13 @@ import {
   CheckCircle2,
   CalendarDays,
   X,
+  ChevronLeft,
   ChevronRight,
   Maximize2,
   Vote,
 } from 'lucide-react-native';
 import { useAuth } from '../../src/context/AuthContext';
-import Header from '../../src/components/Header';
+import { FontFamily } from '../../src/theme/typography';
 import { AnnouncementsSkeleton } from '../../src/components/SkeletonLoader';
 import announcementService from '../../src/services/announcementService';
 import studentService from '../../src/services/studentService';
@@ -122,6 +124,7 @@ const SafeAnnouncementImage: React.FC<{
 
 export default function AnnouncementsScreen() {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const { user, userType } = useAuth();
   const activeUserKey = `${userType || ''}:${(user as any)?.studentId || (user as any)?.id || ''}`;
   const { isParentTelugu, pt } = useParentTranslation();
@@ -491,52 +494,79 @@ export default function AnnouncementsScreen() {
 
   return (
     <View style={styles.container}>
-      <Header
-        title={isStaff ? 'Campus Circulars' : 'Notices, Events & Polls'}
-        subtitle={isStaff ? 'SDMS Institutional Announcements' : 'Official Notices, Campus Events & Live Polls'}
-        showBack
-      />
+      <StatusBar style="dark" />
 
-      {/* Segmented Tab Switcher */}
+      {/* Top Notifications Header */}
+      <View style={[styles.notifHeader, { paddingTop: Math.max(insets.top, 16) + 8 }]}>
+        <TouchableOpacity
+          style={styles.notifBackBtn}
+          onPress={() => router.back()}
+          activeOpacity={0.8}
+        >
+          <ChevronLeft size={22} color="#0B1E36" />
+        </TouchableOpacity>
+        <Text style={styles.notifScreenTitle}>
+          {isStaff ? 'Campus Circulars' : 'Notifications'}
+        </Text>
+      </View>
+
+      {/* Filter Pills Row */}
       <View style={styles.tabBarContainer}>
-        <View style={styles.tabBar}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.tabBarPills}
+        >
           <TouchableOpacity
-            style={[styles.tabButton, activeTab === 'announcements' && styles.tabButtonActive]}
+            style={[styles.filterChip, activeTab === 'announcements' && styles.filterChipActive]}
             onPress={() => handleTabChange('announcements')}
-            activeOpacity={0.7}
-            delayPressIn={0}
+            activeOpacity={0.8}
           >
-            <Bell size={14} color={activeTab === 'announcements' ? '#1E3A8A' : '#64748B'} />
-            <Text style={[styles.tabText, activeTab === 'announcements' && styles.tabTextActive]} numberOfLines={1}>
+            <Text style={[styles.filterChipText, activeTab === 'announcements' && styles.filterChipTextActive]}>
               {pt('Circulars')}
             </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.tabButton, activeTab === 'events' && styles.tabButtonActive]}
+            style={[styles.filterChip, activeTab === 'events' && styles.filterChipActive]}
             onPress={() => handleTabChange('events')}
-            activeOpacity={0.7}
-            delayPressIn={0}
+            activeOpacity={0.8}
           >
-            <CalendarDays size={14} color={activeTab === 'events' ? '#1E3A8A' : '#64748B'} />
-            <Text style={[styles.tabText, activeTab === 'events' && styles.tabTextActive]} numberOfLines={1}>
+            <Text style={[styles.filterChipText, activeTab === 'events' && styles.filterChipTextActive]}>
               {pt('Events')}
             </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.tabButton, activeTab === 'polls' && styles.tabButtonActive]}
+            style={[styles.filterChip, activeTab === 'polls' && styles.filterChipActive]}
             onPress={() => handleTabChange('polls')}
-            activeOpacity={0.7}
-            delayPressIn={0}
+            activeOpacity={0.8}
           >
-            <Vote size={14} color={activeTab === 'polls' ? '#1E3A8A' : '#64748B'} />
-            <Text style={[styles.tabText, activeTab === 'polls' && styles.tabTextActive]} numberOfLines={1}>
+            <Text style={[styles.filterChipText, activeTab === 'polls' && styles.filterChipTextActive]}>
               {pt('Polls')}
             </Text>
             {polls.some((p) => !p.has_voted) ? (
               <View style={styles.tabUnvotedDot} />
             ) : null}
+          </TouchableOpacity>
+        </ScrollView>
+
+        <View style={styles.notifMetaRow}>
+          <Text style={styles.notifMetaCount}>
+            {activeTab === 'announcements'
+              ? `${announcements.length} notices`
+              : activeTab === 'events'
+              ? `${events.length} events`
+              : `${polls.length} polls`}
+          </Text>
+          <TouchableOpacity
+            onPress={() => {
+              notificationService.markAllAsSeen();
+              SweetAlert.success(pt('Done'), pt('All notifications marked as read.'));
+            }}
+            activeOpacity={0.75}
+          >
+            <Text style={styles.markAllReadText}>Mark all as read</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -1352,18 +1382,78 @@ export default function AnnouncementsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F1F5F9',
+  },
+  notifHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingBottom: 12,
+    backgroundColor: '#F1F5F9',
+  },
+  notifBackBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  notifScreenTitle: {
+    fontSize: 26,
+    fontFamily: FontFamily.bold,
+    color: '#0B1E36',
+    letterSpacing: -0.4,
   },
   tabBarContainer: {
     paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 6,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#EEF2F6',
+    paddingBottom: 8,
+    backgroundColor: '#F1F5F9',
     maxWidth: 720,
     alignSelf: 'center',
     width: '100%',
+  },
+  tabBarPills: {
+    gap: 8,
+    paddingBottom: 12,
+  },
+  filterChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 20,
+  },
+  filterChipActive: {
+    backgroundColor: '#0B1E36',
+  },
+  filterChipText: {
+    fontSize: 13.5,
+    fontFamily: FontFamily.semiBold,
+    color: '#334155',
+  },
+  filterChipTextActive: {
+    color: '#FFFFFF',
+    fontFamily: FontFamily.bold,
+  },
+  notifMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 2,
+  },
+  notifMetaCount: {
+    fontSize: 12.5,
+    fontFamily: FontFamily.medium,
+    color: '#64748B',
+  },
+  markAllReadText: {
+    fontSize: 13,
+    fontFamily: FontFamily.semiBold,
+    color: '#0D9488',
   },
   tabBar: {
     flexDirection: 'row',

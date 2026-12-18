@@ -11,6 +11,9 @@ import {
   ActivityIndicator,
   Text,
   Modal,
+  LayoutAnimation,
+  UIManager,
+  useWindowDimensions,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -42,15 +45,21 @@ import CustomButton from '../../src/components/CustomButton';
 import SweetAlert from '../../src/components/SweetAlert';
 import AuthLanguageSelector from '../../src/components/AuthLanguageSelector';
 import { useLoginLanguage, AUTH_TRANSLATIONS, AuthTextKey } from '../../src/utils/loginLanguage';
+import { FontFamily } from '../../src/theme/typography';
 
 type LoginErrorState = { key?: AuthTextKey; rawMessage?: string } | null;
 
 export default function LoginScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { studentLogin, staffLogin, parentLogin } = useAuth();
+  const { height: screenHeight } = useWindowDimensions();
+  const { studentLogin, parentLogin, staffLogin } = useAuth();
   const { language, setLanguage } = useLoginLanguage();
   const scrollRef = useRef<ScrollView>(null);
+
+  const idleHeroHeight = Math.round(screenHeight * 0.40);
+  const isCompactScreen = screenHeight < 780;
+  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
 
   // Active Role Tab: 'student' | 'parent' | 'staff' (matches website)
   const [activeRoleTab, setActiveRoleTab] = useState<'student' | 'parent' | 'staff'>('student');
@@ -110,23 +119,31 @@ export default function LoginScreen() {
     };
   }, []);
 
-  // Automatically scroll up when keyboard opens while password field is focused
+  // Collapse top hero completely while typing so login card touches full top
   useEffect(() => {
-    const showSub = Keyboard.addListener(
-      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
-      () => {
-        if (isPasswordFocused) {
-          setTimeout(() => {
-            scrollRef.current?.scrollToEnd({ animated: true });
-          }, 80);
-        }
-      }
-    );
+    if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+      UIManager.setLayoutAnimationEnabledExperimental(true);
+    }
+
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+
+    const showSub = Keyboard.addListener(showEvent, () => {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      setIsKeyboardVisible(true);
+    });
+
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      setIsKeyboardVisible(false);
+      scrollRef.current?.scrollTo({ y: 0, animated: false });
+    });
 
     return () => {
       showSub.remove();
+      hideSub.remove();
     };
-  }, [isPasswordFocused]);
+  }, []);
 
   const handlePasswordFocus = () => {
     setIsPasswordFocused(true);
@@ -399,50 +416,89 @@ export default function LoginScreen() {
       : null;
 
   return (
-    <View style={styles.container}>
-      <StatusBar style="dark" />
+    <View
+      style={[
+        styles.container,
+        { backgroundColor: isKeyboardVisible ? '#FFFFFF' : '#0B1E36' },
+      ]}
+    >
+      <StatusBar style={isKeyboardVisible ? 'dark' : 'light'} />
 
-      {/* Background Image: Campo Login BG (WebP format, precisely fit edge-to-edge) */}
-      <Image
-        source={require('../../assets/Campo-Login-BG.webp')}
-        style={styles.backgroundImage}
-        resizeMode="stretch"
-      />
-
-      {/* Parent-Only Language Dropdown placed in front of the top-right cloud */}
+      {/* Parent-Only Language Dropdown */}
       {activeRoleTab === 'parent' && (
-        <View style={[styles.languageOverlay, { top: Math.max(insets.top, 20) + 10 }]}>
+        <View style={[styles.languageOverlay, { top: Math.max(insets.top, 16) + 8 }]}>
           <AuthLanguageSelector language={language} onSelectLanguage={setLanguage} />
         </View>
       )}
 
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 20 : 0}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
         style={styles.keyboardView}
       >
         <ScrollView
           ref={scrollRef}
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[
+            styles.scrollContent,
+            !isKeyboardVisible && { height: screenHeight },
+          ]}
+          scrollEnabled={isKeyboardVisible}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
+          bounces={false}
         >
-          {/* Branding & Welcome Header */}
-          <View style={styles.header}>
-            <Image
-              source={require('../../assets/campo-logo.png')}
-              style={styles.logo}
-              resizeMode="contain"
-            />
+          {/* Top Navy Hero Branding (50% idle height, hidden while typing so card touches full top) */}
+          {!isKeyboardVisible && (
+            <View
+              style={[
+                styles.heroHeader,
+                {
+                  height: idleHeroHeight,
+                  paddingTop: Math.max(insets.top, 20),
+                  paddingBottom: 16,
+                },
+              ]}
+            >
+              <View style={styles.heroBrandingInner}>
+                <Image
+                  source={require('../../assets/campo-logo.png')}
+                  style={styles.logo}
+                  resizeMode="contain"
+                />
+                <Text style={styles.brandTagline}>{t.brandTagline}</Text>
+              </View>
+            </View>
+          )}
 
-            <Text style={styles.welcomeTitle}>
+          {/* Bottom White Sheet Card (50% idle, touches full top while typing) */}
+          <View
+            style={[
+              styles.sheetCard,
+              {
+                height: isKeyboardVisible ? undefined : screenHeight - idleHeroHeight,
+                borderTopLeftRadius: isKeyboardVisible ? 0 : 32,
+                borderTopRightRadius: isKeyboardVisible ? 0 : 32,
+                paddingTop: isKeyboardVisible
+                  ? Math.max(insets.top, 16) + 12
+                  : isCompactScreen
+                  ? 16
+                  : 20,
+                paddingBottom: isKeyboardVisible
+                  ? 16
+                  : Math.max(insets.bottom, 12) + 4,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.sheetTitle,
+                isCompactScreen && !isKeyboardVisible && styles.sheetTitleCompact,
+              ]}
+            >
               {activeRoleTab === 'parent' ? t.parentPortalTitle : t.welcomeTitle}
             </Text>
-          </View>
 
-          {/* Form Container */}
-          <View style={styles.formContainer}>
-            {/* Role Switcher Segmented Control (Student | Parent | Staff, matching website) */}
+            {/* Role Switcher Segmented Control */}
             <View style={styles.roleTabsContainer}>
               <TouchableOpacity
                 style={[styles.roleTab, activeRoleTab === 'student' && styles.roleTabActive]}
@@ -475,23 +531,6 @@ export default function LoginScreen() {
                   numberOfLines={1}
                 >
                   {t.parentTab}
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.roleTab, activeRoleTab === 'staff' && styles.roleTabActive]}
-                onPress={() => switchRoleTab('staff')}
-                activeOpacity={0.8}
-              >
-                <ShieldCheck size={15} color={activeRoleTab === 'staff' ? '#FFFFFF' : '#64748B'} />
-                <Text
-                  style={[
-                    styles.roleTabText,
-                    activeRoleTab === 'staff' && styles.roleTabTextActive,
-                  ]}
-                  numberOfLines={1}
-                >
-                  {t.staffTab}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -529,16 +568,12 @@ export default function LoginScreen() {
                   nativeID="username"
                   id="username"
                   returnKeyType="next"
+                  containerStyle={styles.inputContainer}
                   inputWrapperStyle={[
-                    styles.roundedInputWrapper,
+                    styles.cleanInputWrapper,
+                    isCompactScreen && !isKeyboardVisible && styles.cleanInputCompact,
                     (fieldError === 'identifier' || fieldError === 'both') && styles.inputErrorBorder,
                   ]}
-                  leftIcon={
-                    <User
-                      size={19}
-                      color={fieldError === 'identifier' || fieldError === 'both' ? '#EF4444' : '#64748B'}
-                    />
-                  }
                 />
 
                 {/* Password Field */}
@@ -562,16 +597,12 @@ export default function LoginScreen() {
                   onSubmitEditing={handleLogin}
                   onFocus={handlePasswordFocus}
                   onBlur={() => setIsPasswordFocused(false)}
+                  containerStyle={styles.inputContainer}
                   inputWrapperStyle={[
-                    styles.roundedInputWrapper,
+                    styles.cleanInputWrapper,
+                    isCompactScreen && !isKeyboardVisible && styles.cleanInputCompact,
                     (fieldError === 'password' || fieldError === 'both') && styles.inputErrorBorder,
                   ]}
-                  leftIcon={
-                    <Lock
-                      size={19}
-                      color={fieldError === 'password' || fieldError === 'both' ? '#EF4444' : '#64748B'}
-                    />
-                  }
                   rightIcon={
                     showPassword ? <EyeOff size={19} color="#64748B" /> : <Eye size={19} color="#64748B" />
                   }
@@ -611,8 +642,8 @@ export default function LoginScreen() {
                   onPress={handleLogin}
                   isLoading={loading}
                   disabled={biometricLoading}
-                  icon={!loading ? <ArrowRight size={18} color="#FFFFFF" /> : undefined}
                   style={styles.submitBtn}
+                  textStyle={styles.submitBtnText}
                 />
 
                 {/* Fingerprint / Biometric Quick Sign-In (Student tab) */}
@@ -633,9 +664,9 @@ export default function LoginScreen() {
                       activeOpacity={0.8}
                     >
                       {biometricLoading ? (
-                        <ActivityIndicator size="small" color="#1E3A8A" />
+                        <ActivityIndicator size="small" color="#0B1E36" />
                       ) : (
-                        <Fingerprint size={21} color="#1E3A8A" />
+                        <Fingerprint size={21} color="#0B1E36" />
                       )}
                       <View style={styles.biometricBtnTextGroup}>
                         <Text style={styles.biometricBtnTitle}>
@@ -674,7 +705,7 @@ export default function LoginScreen() {
                       autoCorrect={false}
                       returnKeyType="done"
                       onSubmitEditing={handleSendParentOtp}
-                      inputWrapperStyle={styles.roundedInputWrapper}
+                      inputWrapperStyle={styles.cleanInputWrapper}
                       leftIcon={<Phone size={19} color="#64748B" />}
                     />
 
@@ -686,8 +717,8 @@ export default function LoginScreen() {
                       title={t.sendOtpBtn}
                       onPress={handleSendParentOtp}
                       isLoading={parentLoading}
-                      icon={!parentLoading ? <ArrowRight size={18} color="#FFFFFF" /> : undefined}
                       style={styles.submitBtn}
+                      textStyle={styles.submitBtnText}
                     />
                   </>
                 )}
@@ -729,7 +760,7 @@ export default function LoginScreen() {
                       autoCorrect={false}
                       returnKeyType="done"
                       onSubmitEditing={() => handleVerifyParentOtp()}
-                      inputWrapperStyle={styles.roundedInputWrapper}
+                      inputWrapperStyle={styles.cleanInputWrapper}
                       leftIcon={<ShieldCheck size={19} color="#64748B" />}
                     />
 
@@ -747,8 +778,8 @@ export default function LoginScreen() {
                       title={t.verifySignInBtn}
                       onPress={() => handleVerifyParentOtp()}
                       isLoading={parentLoading}
-                      icon={!parentLoading ? <ArrowRight size={18} color="#FFFFFF" /> : undefined}
                       style={styles.submitBtn}
+                      textStyle={styles.submitBtnText}
                     />
                   </>
                 )}
@@ -770,7 +801,7 @@ export default function LoginScreen() {
                           activeOpacity={0.85}
                         >
                           <View style={styles.studentCardAvatar}>
-                            <User size={20} color="#0047BA" />
+                            <User size={20} color="#0B1E36" />
                           </View>
                           <View style={{ flex: 1 }}>
                             <Text style={styles.studentCardName}>{s.student_name}</Text>
@@ -782,7 +813,7 @@ export default function LoginScreen() {
                             </Text>
                           </View>
                           {selectingStudentId === s.id && parentLoading ? (
-                            <ActivityIndicator size="small" color="#0047BA" />
+                            <ActivityIndicator size="small" color="#0B1E36" />
                           ) : (
                             <ChevronRight size={18} color="#64748B" />
                           )}
@@ -806,17 +837,15 @@ export default function LoginScreen() {
                 )}
               </>
             )}
-          </View>
 
-          {/* Footer / Support Notice */}
-          <View style={styles.footer}>
-            <View style={styles.securityRow}>
-              <ShieldCheck size={14} color="#64748B" />
-              <Text style={styles.securityText}>{t.securedByText}</Text>
+            {/* Footer / Support Notice */}
+            <View style={styles.footer}>
+              <Text style={styles.supportText}>{t.supportText}</Text>
+              <View style={styles.securityRow}>
+                <ShieldCheck size={13} color="#64748B" />
+                <Text style={styles.securityText}>{t.securedByText}</Text>
+              </View>
             </View>
-            <Text style={styles.supportText}>
-              {t.supportText}
-            </Text>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -884,62 +913,73 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F0F6FF',
-  },
-  backgroundImage: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    width: '100%',
-    height: '100%',
+    backgroundColor: '#0B1E36',
   },
   keyboardView: {
     flex: 1,
   },
   scrollContent: {
     flexGrow: 1,
-    paddingHorizontal: 24,
-    paddingTop: Platform.OS === 'ios' ? 56 : 46,
-    paddingBottom: 40,
-    justifyContent: 'center',
   },
   languageOverlay: {
     position: 'absolute',
     right: 20,
     zIndex: 50,
   },
-  header: {
+  heroHeader: {
     alignItems: 'center',
-    marginBottom: 26,
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+    backgroundColor: '#0B1E36',
+    overflow: 'hidden',
+  },
+  heroBrandingInner: {
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   logo: {
-    width: 200,
-    height: 58,
-    marginBottom: 16,
+    width: 190,
+    height: 54,
+    tintColor: '#FFFFFF',
   },
-  welcomeTitle: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: '#0F172A',
+  brandTagline: {
+    marginTop: 14,
+    fontSize: 14,
+    fontFamily: FontFamily.medium,
+    color: '#CBD5E1',
     textAlign: 'center',
-    letterSpacing: -0.3,
-    marginBottom: 6,
+    letterSpacing: 0.1,
   },
-  formContainer: {
-    width: '100%',
+  sheetCard: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    paddingHorizontal: 24,
+    paddingTop: 28,
+  },
+  sheetTitle: {
+    fontSize: 23,
+    fontFamily: FontFamily.bold,
+    color: '#0B1E36',
+    letterSpacing: -0.4,
+    marginBottom: 12,
+  },
+  sheetTitleCompact: {
+    fontSize: 21,
+    marginBottom: 10,
   },
 
   // Role Switcher Tabs
   roleTabsContainer: {
     flexDirection: 'row',
-    backgroundColor: 'rgba(255, 255, 255, 0.85)',
-    borderRadius: 28,
-    padding: 4,
-    marginBottom: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(226, 232, 240, 0.8)',
+    backgroundColor: '#F1F5F9',
+    borderRadius: 12,
+    padding: 3,
+    marginBottom: 14,
+  },
+  roleTabsCompact: {
+    marginBottom: 10,
   },
   roleTab: {
     flex: 1,
@@ -948,21 +988,20 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 5,
     paddingVertical: 10,
-    paddingHorizontal: 6,
     borderRadius: 24,
     backgroundColor: 'transparent',
   },
   roleTabActive: {
-    backgroundColor: '#1E3A8A',
+    backgroundColor: '#0B1E36',
   },
   roleTabText: {
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: '700',
     color: '#64748B',
   },
   roleTabTextActive: {
     color: '#FFFFFF',
-    fontWeight: '700',
+    fontFamily: FontFamily.semiBold,
   },
 
   // Error Banner
@@ -974,8 +1013,8 @@ const styles = StyleSheet.create({
     borderColor: '#FCA5A5',
     paddingVertical: 10,
     paddingHorizontal: 12,
-    borderRadius: 14,
-    marginBottom: 18,
+    borderRadius: 12,
+    marginBottom: 16,
   },
   errorIcon: {
     marginRight: 8,
@@ -983,14 +1022,24 @@ const styles = StyleSheet.create({
   errorBannerText: {
     color: '#B91C1C',
     fontSize: 13,
-    fontWeight: '600',
+    fontFamily: FontFamily.semiBold,
     flex: 1,
     lineHeight: 18,
   },
 
-  roundedInputWrapper: {
-    borderRadius: 28,
-    paddingHorizontal: 18,
+  inputContainer: {
+    marginBottom: 12,
+  },
+  cleanInputWrapper: {
+    backgroundColor: '#F1F5F9',
+    borderColor: '#E2E8F0',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    minHeight: 54,
+  },
+  cleanInputCompact: {
+    minHeight: 50,
   },
   inputErrorBorder: {
     borderColor: '#EF4444',
@@ -999,21 +1048,26 @@ const styles = StyleSheet.create({
   },
   actionsRow: {
     alignItems: 'flex-end',
-    marginTop: -4,
-    marginBottom: 20,
+    marginTop: -2,
+    marginBottom: 14,
   },
   forgotText: {
-    fontSize: 13,
-    color: '#1E3A8A',
-    fontWeight: '600',
+    fontSize: 13.5,
+    color: '#0D9488',
+    fontFamily: FontFamily.semiBold,
   },
   submitBtn: {
-    backgroundColor: '#1E3A8A',
-    borderRadius: 28,
-    height: 52,
+    backgroundColor: '#0B1E36',
+    borderRadius: 14,
+    height: 56,
+  },
+  submitBtnText: {
+    fontSize: 16.5,
+    fontFamily: FontFamily.bold,
+    color: '#FFFFFF',
   },
   biometricWrapper: {
-    marginTop: 14,
+    marginTop: 16,
   },
   biometricDividerRow: {
     flexDirection: 'row',
@@ -1029,7 +1083,7 @@ const styles = StyleSheet.create({
   biometricDividerText: {
     fontSize: 12,
     color: '#94A3B8',
-    fontWeight: '600',
+    fontFamily: FontFamily.semiBold,
     textTransform: 'uppercase',
   },
   biometricBtn: {
@@ -1037,11 +1091,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 12,
-    backgroundColor: '#EFF6FF',
-    borderWidth: 1.5,
-    borderColor: '#BFDBFE',
-    borderRadius: 28,
-    paddingVertical: 11,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 14,
+    paddingVertical: 14,
     paddingHorizontal: 18,
   },
   biometricBtnTextGroup: {
@@ -1049,12 +1103,12 @@ const styles = StyleSheet.create({
   },
   biometricBtnTitle: {
     fontSize: 14,
-    fontWeight: '700',
-    color: '#1E3A8A',
+    fontFamily: FontFamily.bold,
+    color: '#0B1E36',
   },
   biometricBtnSub: {
     fontSize: 11.5,
-    fontWeight: '600',
+    fontFamily: FontFamily.medium,
     color: '#64748B',
   },
   pickerBackdrop: {
@@ -1231,23 +1285,25 @@ const styles = StyleSheet.create({
   // Footer / Support Notice
   footer: {
     alignItems: 'center',
-    marginTop: 28,
-    paddingHorizontal: 16,
-    gap: 6,
+    marginTop: 'auto',
+    paddingTop: 10,
+    paddingHorizontal: 12,
+    gap: 3,
   },
   securityRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
   },
   securityText: {
-    fontSize: 12,
+    fontSize: 11.5,
     color: '#64748B',
-    fontWeight: '500',
+    fontFamily: FontFamily.medium,
   },
   supportText: {
-    fontSize: 11.5,
+    fontSize: 12,
     color: '#94A3B8',
+    fontFamily: FontFamily.regular,
     textAlign: 'center',
   },
 });

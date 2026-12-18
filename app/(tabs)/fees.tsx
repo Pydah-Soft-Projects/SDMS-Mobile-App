@@ -1,14 +1,16 @@
 import React from 'react';
-import { View, StyleSheet } from 'react-native';
+import { View, StyleSheet, Text } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../src/context/AuthContext';
-import Header from '../../src/components/Header';
 import StaffFeesView from '../../src/components/StaffFeesView';
 import StudentFeesView from '../../src/components/StudentFeesView';
+import { FontFamily } from '../../src/theme/typography';
 
 export default function FeesScreen() {
+  const insets = useSafeAreaInsets();
   const { user, userType } = useAuth();
 
-  // If staff or admin user, render Staff Accounts & Fee Ledgers view
   if (userType === 'staff' || userType === 'admin') {
     return <StaffFeesView />;
   }
@@ -22,7 +24,10 @@ export default function FeesScreen() {
 
   return (
     <View style={styles.container}>
-      <Header title="Fee Management" subtitle="SDMS Financial Records & Dues" showBack />
+      <StatusBar style="dark" />
+      <View style={[styles.header, { paddingTop: Math.max(insets.top, 16) + 8 }]}>
+        <Text style={styles.title}>Fees</Text>
+      </View>
       <StudentFeesView admissionNo={admissionNo} user={user} />
     </View>
   );
@@ -31,6 +36,17 @@ export default function FeesScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F1F5F9',
+  },
+  header: {
+    paddingHorizontal: 16,
+    paddingBottom: 10,
+    backgroundColor: '#F1F5F9',
+  },
+  title: {
+    fontSize: 28,
+    fontFamily: FontFamily.bold,
+    color: '#0B1E36',
+    letterSpacing: -0.5,
   },
 });

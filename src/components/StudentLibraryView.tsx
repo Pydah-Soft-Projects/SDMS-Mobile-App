@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import {
   View,
   Text,
@@ -8,6 +8,7 @@ import {
   TextInput,
   Modal,
   Image,
+  ActivityIndicator,
 } from 'react-native';
 import {
   BookOpen,
@@ -23,10 +24,22 @@ import {
   GraduationCap,
   Monitor,
   FlaskConical,
-  ArrowRight,
-  ScanBarcode,
   BookMarked,
+  ArrowUpDown,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  HelpCircle,
 } from 'lucide-react-native';
+import api from '../config/api';
+
+export interface BookCopyDetail {
+  copy_number?: number;
+  serial_no?: string;
+  accession?: string;
+  barcode?: string;
+  status?: string;
+}
 
 export interface BookItem {
   _id?: string;
@@ -34,6 +47,7 @@ export interface BookItem {
   title: string;
   author: string;
   category?: string;
+  category_code?: string;
   shelf?: string;
   total?: number;
   available?: number;
@@ -43,19 +57,69 @@ export interface BookItem {
   accession?: string;
   barcode?: string;
   isbn?: string;
-  status?: string;
-  issuedAt?: string | null;
-  dueDate?: string | null;
-  returnedAt?: string | null;
-  fine?: number;
+  copies_detail?: BookCopyDetail[];
 }
 
-const formatLibraryDate = (val?: string | null): string => {
-  if (!val) return '';
-  const d = new Date(val);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-};
+interface LibraryCategoryItem {
+  name: string;
+  count?: number;
+}
+
+interface LibraryInfo {
+  id?: string;
+  name?: string;
+  code?: string;
+}
+
+interface StudentLibraryViewProps {
+  data: any;
+  onRefresh?: () => void;
+}
+
+const PRIMARY_CATEGORIES = [
+  {
+    id: 'General',
+    label: 'General',
+    icon: BookOpen,
+    iconColor: '#0052CC',
+    bgColor: '#EFF6FF',
+  },
+  {
+    id: 'Diploma',
+    label: 'Diploma',
+    icon: GraduationCap,
+    iconColor: '#16A34A',
+    bgColor: '#F0FDF4',
+  },
+  {
+    id: 'Computers',
+    label: 'Computers',
+    icon: Monitor,
+    iconColor: '#D97706',
+    bgColor: '#FFF7ED',
+  },
+  {
+    id: 'Science',
+    label: 'Science',
+    icon: FlaskConical,
+    iconColor: '#9333EA',
+    bgColor: '#FAF5FF',
+  },
+];
+
+const SORT_OPTIONS = [
+  { value: 'title_asc', label: 'Title (A → Z)' },
+  { value: 'title_desc', label: 'Title (Z → A)' },
+  { value: 'author_asc', label: 'Author (A → Z)' },
+  { value: 'available_desc', label: 'Highest Available' },
+  { value: 'newest', label: 'Recently Added' },
+];
+
+const AVAILABILITY_OPTIONS = [
+  { value: 'all', label: 'All' },
+  { value: 'available', label: 'In Stock' },
+  { value: 'issued', label: 'Out of Stock' },
+];
 
 const renderHighlightedText = (
   text: string,
@@ -80,200 +144,207 @@ const renderHighlightedText = (
   );
 };
 
-interface StudentLibraryViewProps {
-  data: any;
-  onRefresh?: () => void;
-}
-
-// 4 Primary Category Tiles matching reference image
-const PRIMARY_CATEGORIES = [
-  {
-    id: 'General',
-    label: 'General',
-    icon: BookOpen,
-    iconColor: '#0052CC',
-    bgColor: '#EFF6FF',
-    borderColor: '#DBEAFE',
-  },
-  {
-    id: 'Diploma',
-    label: 'Diploma',
-    icon: GraduationCap,
-    iconColor: '#16A34A',
-    bgColor: '#F0FDF4',
-    borderColor: '#DCFCE7',
-  },
-  {
-    id: 'Computers',
-    label: 'Computers',
-    icon: Monitor,
-    iconColor: '#D97706',
-    bgColor: '#FFF7ED',
-    borderColor: '#FFEDD5',
-  },
-  {
-    id: 'Science',
-    label: 'Science',
-    icon: FlaskConical,
-    iconColor: '#9333EA',
-    bgColor: '#FAF5FF',
-    borderColor: '#F3E8FF',
-  },
-];
-
-const SHOW_SUMMARY_METRICS: boolean = false;
-const SHOW_CATEGORIES: boolean = false;
+const normalizeBooksList = (source: any): BookItem[] => {
+  if (!source) return [];
+  if (Array.isArray(source)) return source;
+  if (Array.isArray(source.books)) return source.books;
+  if (source.data && Array.isArray(source.data.books)) return source.data.books;
+  if (source.data && Array.isArray(source.data)) return source.data;
+  return [];
+};
 
 export default function StudentLibraryView({ data }: StudentLibraryViewProps) {
+  const [books, setBooks] = useState<BookItem[]>(() => normalizeBooksList(data));
+  const [stats, setStats] = useState<any>(() => data?.stats || {});
+  const [pagination, setPagination] = useState<any>(() => data?.pagination || {
+    total: 0,
+    page: 1,
+    limit: 12,
+    totalPages: 1,
+  });
+  const [assignedLibrary, setAssignedLibrary] = useState<LibraryInfo | null>(
+    () => data?.library || data?.data?.library || null
+  );
+  const [hasMappedLibrary, setHasMappedLibrary] = useState<boolean>(
+    () => data?.hasMappedLibrary !== false && data?.data?.hasMappedLibrary !== false
+  );
+  const [isConnected, setIsConnected] = useState<boolean>(() => data?.isConnected !== false);
+
   const [searchQuery, setSearchQuery] = useState('');
-  const [showSuggestions, setShowSuggestions] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [selectedShelf, setSelectedShelf] = useState<string>('all');
+  const [availabilityFilter, setAvailabilityFilter] = useState<string>('all');
+  const [sortBy, setSortBy] = useState<string>('title_asc');
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [catalogLoading, setCatalogLoading] = useState<boolean>(false);
+
   const [selectedBook, setSelectedBook] = useState<BookItem | null>(null);
   const [showAllCategoriesModal, setShowAllCategoriesModal] = useState(false);
+  const [showShelvesModal, setShowShelvesModal] = useState(false);
+  const [showSortModal, setShowSortModal] = useState(false);
 
-  // 1. Normalize catalog books list (used for search suggestions only)
-  const books: BookItem[] = useMemo(() => {
-    if (!data) return [];
-    if (Array.isArray(data)) return data;
-    if (Array.isArray(data.books)) return data.books;
-    if (data.data && Array.isArray(data.data.books)) return data.data.books;
-    if (data.data && Array.isArray(data.data)) return data.data;
-    return [];
+  const hasInteractedRef = useRef(false);
+  const fetchCounterRef = useRef(0);
+
+  // Sync initial or refreshed payload from StudentModuleDetailModal
+  useEffect(() => {
+    const initialBooks = normalizeBooksList(data);
+    setBooks(initialBooks);
+    setStats(data?.stats || {});
+    setPagination(
+      data?.pagination || {
+        total: initialBooks.length,
+        page: 1,
+        limit: 12,
+        totalPages: 1,
+      }
+    );
+    setAssignedLibrary(data?.library || data?.data?.library || null);
+    setHasMappedLibrary(
+      data?.hasMappedLibrary !== false && data?.data?.hasMappedLibrary !== false
+    );
+    setIsConnected(data?.isConnected !== false);
+    setSearchQuery('');
+    setSelectedCategory('all');
+    setSelectedShelf('all');
+    setAvailabilityFilter('all');
+    setSortBy('title_asc');
+    setCurrentPage(data?.pagination?.page || 1);
+    hasInteractedRef.current = false;
   }, [data]);
 
-  // 1b. Logged-in student's taken books history only (no fallback sample data)
-  const booksHistory: BookItem[] = useMemo(() => {
-    if (!data) return [];
-    if (Array.isArray(data.history)) return data.history;
-    if (data.data && Array.isArray(data.data.history)) return data.data.history;
-    return [];
+  const fetchCatalogBooks = useCallback(
+    async (page = 1, overrides?: {
+      search?: string;
+      category?: string;
+      shelf?: string;
+      availability?: string;
+      sort?: string;
+    }) => {
+      const requestId = ++fetchCounterRef.current;
+      const activeSearch = overrides?.search ?? searchQuery;
+      const activeCategory = overrides?.category ?? selectedCategory;
+      const activeShelf = overrides?.shelf ?? selectedShelf;
+      const activeAvailability = overrides?.availability ?? availabilityFilter;
+      const activeSort = overrides?.sort ?? sortBy;
+
+      setCatalogLoading(true);
+      try {
+        const res = await api.get('/library/books', {
+          params: {
+            page,
+            limit: 12,
+            search: activeSearch.trim(),
+            category: activeCategory === 'all' ? '' : activeCategory,
+            shelf: activeShelf === 'all' ? '' : activeShelf,
+            availability: activeAvailability,
+            sort: activeSort,
+          },
+        });
+
+        if (requestId !== fetchCounterRef.current) return;
+        if (res.data?.success) {
+          const payload = res.data.data || {};
+          setBooks(payload.books || []);
+          setPagination(
+            payload.pagination || {
+              total: (payload.books || []).length,
+              page,
+              limit: 12,
+              totalPages: 1,
+            }
+          );
+          setCurrentPage(payload.pagination?.page || page);
+          if (payload.stats) {
+            setStats(payload.stats);
+          }
+          setAssignedLibrary(payload.library || res.data.library || null);
+          setHasMappedLibrary(
+            payload.hasMappedLibrary !== false && res.data.hasMappedLibrary !== false
+          );
+          setIsConnected(res.data.isConnected !== false);
+        }
+      } catch {
+        // Keep current visible catalog on transient network error
+      } finally {
+        if (requestId === fetchCounterRef.current) {
+          setCatalogLoading(false);
+        }
+      }
+    },
+    [searchQuery, selectedCategory, selectedShelf, availabilityFilter, sortBy]
+  );
+
+  // Debounced re-fetch when user searches or changes filters (matches web Library.jsx)
+  useEffect(() => {
+    if (!hasInteractedRef.current) return;
+    const timer = setTimeout(() => {
+      fetchCatalogBooks(1);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery, selectedCategory, selectedShelf, availabilityFilter, sortBy, fetchCatalogBooks]);
+
+  const categoriesList: LibraryCategoryItem[] = useMemo(() => {
+    const rawCats: any[] = data?.categories || [];
+    return rawCats
+      .map((c) => {
+        if (typeof c === 'string') return { name: c.trim() };
+        if (c && typeof c.name === 'string') return { name: c.name.trim(), count: c.count };
+        return null;
+      })
+      .filter((c): c is LibraryCategoryItem => Boolean(c && c.name));
   }, [data]);
 
-  // 2. Metrics (Total Books, Available, Issued)
-  const totalBooksCount = useMemo(() => {
-    if (data?.stats?.totalCopies) return data.stats.totalCopies;
-    if (data?.stats?.totalTitles) return data.stats.totalTitles;
-    return 1248;
+  const shelvesList: string[] = useMemo(() => {
+    const rawShelves: any[] = data?.shelves || [];
+    return rawShelves.map((s) => String(s || '').trim()).filter(Boolean);
   }, [data]);
 
-  const availableBooksCount = useMemo(() => {
-    if (data?.stats?.availableCopies !== undefined && data?.stats?.availableCopies !== null) {
-      return data.stats.availableCopies;
-    }
-    return 972;
-  }, [data]);
+  const totalBooksCount = Number(
+    stats?.totalCopies || stats?.totalTitles || pagination?.total || books.length || 0
+  );
+  const availableBooksCount = Number(stats?.availableCopies || 0);
+  const issuedBooksCount = Math.max(0, totalBooksCount - availableBooksCount);
 
-  const issuedBooksCount = useMemo(() => {
-    const diff = totalBooksCount - availableBooksCount;
-    return diff > 0 ? diff : 276;
-  }, [totalBooksCount, availableBooksCount]);
+  const totalPages = Math.max(1, Number(pagination?.totalPages || 1));
+  const totalMatchingBooks = Number(pagination?.total ?? books.length ?? 0);
 
-  // 3. Derive distinct categories list
-  const allCategoriesList = useMemo(() => {
-    const rawCategories: any[] = data?.categories || [];
-    const catSet = new Set<string>(['General', 'Diploma', 'Computers', 'Science']);
-    if (rawCategories.length > 0) {
-      rawCategories.forEach((c) => {
-        const name = typeof c === 'string' ? c : c.name || '';
-        if (name.trim()) catSet.add(name.trim());
-      });
-    }
-    books.forEach((b) => {
-      if (b.category && b.category.trim()) catSet.add(b.category.trim());
-    });
-    return Array.from(catSet);
-  }, [data, books]);
-
-  // 4. Filtered student books history based on Search Query
-  const filteredBooks = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-
-    return booksHistory.filter((book) => {
-      if (selectedCategory !== 'all') {
-        const bookCat = (book.category || '').toLowerCase();
-        if (!bookCat.includes(selectedCategory.toLowerCase())) return false;
-      }
-
-      if (query) {
-        const matchTitle = (book.title || '').toLowerCase().includes(query);
-        const matchAuthor = (book.author || '').toLowerCase().includes(query);
-        const matchCategory = (book.category || '').toLowerCase().includes(query);
-        const matchShelf = (book.shelf || '').toLowerCase().includes(query);
-        const matchBarcode = (book.barcode || '').toLowerCase().includes(query);
-        const matchAccession = (book.accession || '').toLowerCase().includes(query);
-        const matchIsbn = (book.isbn || '').toLowerCase().includes(query);
-        const matchStatus = (book.status || '').toLowerCase().includes(query);
-        return (
-          matchTitle ||
-          matchAuthor ||
-          matchCategory ||
-          matchShelf ||
-          matchBarcode ||
-          matchAccession ||
-          matchIsbn ||
-          matchStatus
-        );
-      }
-
-      return true;
-    });
-  }, [booksHistory, searchQuery, selectedCategory]);
-
-  const searchSuggestions = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-    if (!query) return [];
-
-    const sourceList = books.length > 0 ? books : booksHistory;
-    const scored: Array<{ book: BookItem; score: number }> = [];
-    for (const book of sourceList) {
-      const title = (book.title || '').toLowerCase();
-      const author = (book.author || '').toLowerCase();
-      const category = (book.category || '').toLowerCase();
-      const barcode = (book.barcode || '').toLowerCase();
-      const accession = (book.accession || '').toLowerCase();
-      const isbn = (book.isbn || '').toLowerCase();
-
-      let score = 0;
-      if (title.startsWith(query)) score = 4;
-      else if (title.includes(query)) score = 3;
-      else if (author.startsWith(query) || author.includes(query)) score = 2;
-      else if (
-        category.includes(query) ||
-        barcode.includes(query) ||
-        accession.includes(query) ||
-        isbn.includes(query)
-      ) {
-        score = 1;
-      }
-
-      if (score > 0) {
-        scored.push({ book, score });
-      }
-    }
-
-    scored.sort((a, b) => b.score - a.score);
-    return scored.slice(0, 6).map((item) => item.book);
-  }, [books, booksHistory, searchQuery]);
+  const hasActiveFilters =
+    searchQuery.trim().length > 0 ||
+    selectedCategory !== 'all' ||
+    selectedShelf !== 'all' ||
+    availabilityFilter !== 'all' ||
+    sortBy !== 'title_asc';
 
   const resetFilters = () => {
+    hasInteractedRef.current = true;
     setSearchQuery('');
-    setShowSuggestions(false);
     setSelectedCategory('all');
+    setSelectedShelf('all');
+    setAvailabilityFilter('all');
+    setSortBy('title_asc');
   };
 
   const handleCategoryPress = (catId: string) => {
-    if (selectedCategory === catId) {
-      setSelectedCategory('all');
-    } else {
-      setSelectedCategory(catId);
-    }
+    hasInteractedRef.current = true;
+    setSelectedCategory((prev) =>
+      prev.toLowerCase() === catId.toLowerCase() ? 'all' : catId
+    );
   };
 
-  const isConnected = data?.isConnected !== false;
+  const handlePageChange = (newPage: number) => {
+    if (newPage < 1 || newPage > totalPages || catalogLoading) return;
+    hasInteractedRef.current = true;
+    setCurrentPage(newPage);
+    fetchCatalogBooks(newPage);
+  };
+
+  const activeSortLabel =
+    SORT_OPTIONS.find((opt) => opt.value === sortBy)?.label || 'Title (A → Z)';
 
   return (
     <View style={styles.container}>
-      {/* Database Setup Notice (only if disconnected) */}
+      {/* Disconnection Notice */}
       {!isConnected && (
         <View style={styles.noticeCard}>
           <AlertCircle size={18} color="#D97706" style={{ marginTop: 2 }} />
@@ -286,7 +357,20 @@ export default function StudentLibraryView({ data }: StudentLibraryViewProps) {
         </View>
       )}
 
-      {/* 1. HERO BANNER CARD (WITH ASSET WEBP BACKGROUND & INTEGRATED SEARCH BAR) */}
+      {/* Unmapped College Library Notice */}
+      {isConnected && !hasMappedLibrary && (
+        <View style={styles.unmappedNoticeCard}>
+          <AlertCircle size={18} color="#2563EB" style={{ marginTop: 2 }} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.unmappedNoticeTitle}>No Library Assigned to Your College</Text>
+            <Text style={styles.unmappedNoticeSub}>
+              Your college has not been mapped to a library yet. Please contact the library administrator.
+            </Text>
+          </View>
+        </View>
+      )}
+
+      {/* 1. HERO BANNER CARD WITH SEARCH BAR */}
       <View style={styles.heroCard}>
         <Image
           source={require('../../assets/Library-Books.webp')}
@@ -294,33 +378,34 @@ export default function StudentLibraryView({ data }: StudentLibraryViewProps) {
           resizeMode="cover"
         />
 
-        <View style={styles.heroCardContent}>
-          {/* Top Text Content (Search & Explore + Subtitle) */}
-          <View style={styles.heroTopRow}>
-            <View style={styles.heroTextContainer}>
-              <Text style={styles.heroTitle}>Search & Explore</Text>
-              <Text style={styles.heroSubtitle}>
-                Books, Journals, E-Resources{'\n'}and More
+        <View style={styles.heroOverlay}>
+          {assignedLibrary?.name ? (
+            <View style={styles.libraryBadgePill}>
+              <Building2 size={11} color="#FFFFFF" />
+              <Text style={styles.libraryBadgeText} numberOfLines={1}>
+                {assignedLibrary.name}
+                {assignedLibrary.code ? ` (${assignedLibrary.code})` : ''}
               </Text>
             </View>
+          ) : null}
+
+          <View>
+            <Text style={styles.heroTitle}>Search &amp; Explore</Text>
+            <Text style={styles.heroSubtitle}>
+              Books, Journals, E-Resources{'\n'}and More
+            </Text>
           </View>
 
-          {/* Integrated Search Input Pill */}
           <View style={styles.searchBar}>
-            <Search size={18} color="#64748B" style={styles.searchIcon} />
+            <Search size={17} color="#64748B" style={styles.searchIcon} />
             <TextInput
               style={styles.searchInput}
               placeholder="Search by title, author, barcode..."
               placeholderTextColor="#94A3B8"
               value={searchQuery}
               onChangeText={(val) => {
+                hasInteractedRef.current = true;
                 setSearchQuery(val);
-                setShowSuggestions(val.trim().length > 0);
-              }}
-              onFocus={() => {
-                if (searchQuery.trim().length > 0) {
-                  setShowSuggestions(true);
-                }
               }}
               autoCapitalize="none"
               autoCorrect={false}
@@ -328,218 +413,186 @@ export default function StudentLibraryView({ data }: StudentLibraryViewProps) {
             {searchQuery.length > 0 ? (
               <TouchableOpacity
                 onPress={() => {
+                  hasInteractedRef.current = true;
                   setSearchQuery('');
-                  setShowSuggestions(false);
                 }}
                 hitSlop={8}
                 style={styles.clearBtn}
               >
                 <X size={16} color="#64748B" />
               </TouchableOpacity>
-            ) : (
-              <TouchableOpacity activeOpacity={0.7} style={styles.scanBtn}>
-                <ScanBarcode size={21} color="#0F172A" />
-              </TouchableOpacity>
-            )}
+            ) : null}
           </View>
-
-          {showSuggestions && searchQuery.trim().length > 0 && (
-            <View style={styles.suggestionsBox}>
-              {searchSuggestions.length > 0 ? (
-                searchSuggestions.map((book, sIdx) => {
-                  const isAvail = (book.available ?? 0) > 0;
-                  const trimmedQuery = searchQuery.trim();
-                  const qLower = trimmedQuery.toLowerCase();
-                  const matchedMeta =
-                    trimmedQuery.length > 0
-                      ? book.barcode && book.barcode.toLowerCase().includes(qLower)
-                        ? { label: 'Barcode', value: book.barcode }
-                        : book.accession && book.accession.toLowerCase().includes(qLower)
-                          ? { label: 'Accession', value: book.accession }
-                          : book.isbn && book.isbn.toLowerCase().includes(qLower)
-                            ? { label: 'ISBN', value: book.isbn }
-                            : null
-                      : null;
-
-                  return (
-                    <TouchableOpacity
-                      key={book._id || book.id || `${book.title}_${sIdx}`}
-                      style={[
-                        styles.suggestionRow,
-                        sIdx === searchSuggestions.length - 1 && styles.suggestionRowLast,
-                      ]}
-                      activeOpacity={0.75}
-                      onPress={() => {
-                        setSelectedBook(book);
-                        setShowSuggestions(false);
-                      }}
-                    >
-                      <BookOpen size={15} color="#0047BA" style={{ marginRight: 10, marginTop: 2 }} />
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.suggestionTitle}>
-                          {renderHighlightedText(book.title || '', trimmedQuery, styles.searchHighlight)}
-                        </Text>
-                        <Text style={styles.suggestionSub}>
-                          {renderHighlightedText(
-                            book.author || 'Central Library',
-                            trimmedQuery,
-                            styles.searchHighlight
-                          )}
-                          {book.category ? ' • ' : ''}
-                          {book.category
-                            ? renderHighlightedText(book.category, trimmedQuery, styles.searchHighlight)
-                            : null}
-                        </Text>
-                        {matchedMeta ? (
-                          <Text style={styles.suggestionMatchMeta}>
-                            {matchedMeta.label}:{' '}
-                            {renderHighlightedText(
-                              matchedMeta.value,
-                              trimmedQuery,
-                              styles.searchHighlight
-                            )}
-                          </Text>
-                        ) : null}
-                      </View>
-                      <View
-                        style={[
-                          styles.suggestionBadge,
-                          { backgroundColor: isAvail ? '#DCFCE7' : '#FEE2E2' },
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.suggestionBadgeText,
-                            { color: isAvail ? '#15803D' : '#B91C1C' },
-                          ]}
-                        >
-                          {isAvail ? `${book.available} avail` : 'Issued'}
-                        </Text>
-                      </View>
-                    </TouchableOpacity>
-                  );
-                })
-              ) : (
-                <View style={styles.suggestionEmptyRow}>
-                  <Text style={styles.suggestionEmptyText}>
-                    No matching books for &ldquo;{searchQuery.trim()}&rdquo;
-                  </Text>
-                </View>
-              )}
-            </View>
-          )}
         </View>
       </View>
 
-      {/* 2. THREE SUMMARY METRIC CARDS (Total Books, Available, Issued) */}
-      {SHOW_SUMMARY_METRICS && (
-        <View style={styles.metricsRow}>
-          {/* Card 1: Total Books */}
-          <View style={[styles.metricCard, styles.metricCardBlue]}>
-            <View style={styles.metricIconWrap}>
-              <BookOpen size={22} color="#0047BA" />
-            </View>
-            <Text style={styles.metricNumber}>{totalBooksCount.toLocaleString()}</Text>
-            <Text style={styles.metricLabel}>Total Books</Text>
+      {/* 2. THREE SUMMARY METRIC CARDS */}
+      <View style={styles.metricsRow}>
+        <View style={[styles.metricCard, styles.metricCardBlue]}>
+          <View style={styles.metricIconWrap}>
+            <BookOpen size={22} color="#0047BA" />
           </View>
-
-          {/* Card 2: Available */}
-          <View style={[styles.metricCard, styles.metricCardGreen]}>
-            <View style={styles.metricIconWrap}>
-              <Layers size={22} color="#16A34A" />
-            </View>
-            <Text style={styles.metricNumber}>{availableBooksCount.toLocaleString()}</Text>
-            <Text style={styles.metricLabel}>Available</Text>
-          </View>
-
-          {/* Card 3: Issued */}
-          <View style={[styles.metricCard, styles.metricCardOrange]}>
-            <View style={styles.metricIconWrap}>
-              <User size={22} color="#EA580C" />
-            </View>
-            <Text style={styles.metricNumber}>{issuedBooksCount.toLocaleString()}</Text>
-            <Text style={styles.metricLabel}>Issued</Text>
-          </View>
+          <Text style={styles.metricNumber}>{totalBooksCount.toLocaleString()}</Text>
+          <Text style={styles.metricLabel}>Total Books</Text>
         </View>
-      )}
+
+        <View style={[styles.metricCard, styles.metricCardGreen]}>
+          <View style={styles.metricIconWrap}>
+            <Layers size={22} color="#16A34A" />
+          </View>
+          <Text style={styles.metricNumber}>{availableBooksCount.toLocaleString()}</Text>
+          <Text style={styles.metricLabel}>Available</Text>
+        </View>
+
+        <View style={[styles.metricCard, styles.metricCardOrange]}>
+          <View style={styles.metricIconWrap}>
+            <User size={22} color="#EA580C" />
+          </View>
+          <Text style={styles.metricNumber}>{issuedBooksCount.toLocaleString()}</Text>
+          <Text style={styles.metricLabel}>Issued</Text>
+        </View>
+      </View>
 
       {/* 3. CATEGORIES SECTION */}
-      {SHOW_CATEGORIES && (
-        <View style={styles.categoriesSection}>
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>Categories</Text>
-            <TouchableOpacity
-              onPress={() => setShowAllCategoriesModal(true)}
-              activeOpacity={0.7}
-              style={styles.viewAllBtn}
-            >
-              <Text style={styles.viewAllText}>View All →</Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* 4 Category Tiles Row */}
-          <View style={styles.categoryTilesRow}>
-            {PRIMARY_CATEGORIES.map((cat) => {
-              const isSelected = selectedCategory.toLowerCase() === cat.id.toLowerCase();
-              const IconComp = cat.icon;
-              return (
-                <TouchableOpacity
-                  key={cat.id}
-                  style={[
-                    styles.categoryTile,
-                    { backgroundColor: cat.bgColor },
-                    isSelected && styles.categoryTileSelected,
-                  ]}
-                  onPress={() => handleCategoryPress(cat.id)}
-                  activeOpacity={0.8}
-                >
-                  <View style={styles.categoryTileIconBox}>
-                    <IconComp size={24} color={cat.iconColor} />
-                  </View>
-                  <Text
-                    style={[
-                      styles.categoryTileLabel,
-                      isSelected && styles.categoryTileLabelSelected,
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {cat.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
+      <View style={styles.categoriesSection}>
+        <View style={styles.sectionHeaderRow}>
+          <Text style={styles.sectionTitle}>Categories</Text>
+          <TouchableOpacity
+            onPress={() => setShowAllCategoriesModal(true)}
+            activeOpacity={0.7}
+            style={styles.viewAllBtn}
+          >
+            <Text style={styles.viewAllText}>View All →</Text>
+          </TouchableOpacity>
         </View>
-      )}
 
-      {/* ACTIVE FILTER RESET ROW (when searching or category selected) */}
-      {(searchQuery.trim().length > 0 || selectedCategory !== 'all') && (
+        <View style={styles.categoryTilesRow}>
+          {PRIMARY_CATEGORIES.map((cat) => {
+            const isSelected = selectedCategory.toLowerCase() === cat.id.toLowerCase();
+            const IconComp = cat.icon;
+            return (
+              <TouchableOpacity
+                key={cat.id}
+                style={[
+                  styles.categoryTile,
+                  { backgroundColor: cat.bgColor },
+                  isSelected && styles.categoryTileSelected,
+                ]}
+                onPress={() => handleCategoryPress(cat.id)}
+                activeOpacity={0.8}
+              >
+                <View style={styles.categoryTileIconBox}>
+                  <IconComp size={22} color={cat.iconColor} />
+                </View>
+                <Text
+                  style={[
+                    styles.categoryTileLabel,
+                    isSelected && styles.categoryTileLabelSelected,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {cat.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      </View>
+
+      {/* FILTER & SORT CONTROLS */}
+      <View style={styles.filterControlsCard}>
+        <View style={styles.availabilityRow}>
+          {AVAILABILITY_OPTIONS.map((opt) => {
+            const active = availabilityFilter === opt.value;
+            return (
+              <TouchableOpacity
+                key={opt.value}
+                onPress={() => {
+                  hasInteractedRef.current = true;
+                  setAvailabilityFilter(opt.value);
+                }}
+                activeOpacity={0.8}
+                style={[styles.availPill, active && styles.availPillActive]}
+              >
+                {opt.value === 'available' ? (
+                  <View style={[styles.statusDot, { backgroundColor: '#16A34A' }]} />
+                ) : null}
+                {opt.value === 'issued' ? (
+                  <View style={[styles.statusDot, { backgroundColor: '#DC2626' }]} />
+                ) : null}
+                <Text
+                  style={[
+                    styles.availPillText,
+                    active &&
+                      (opt.value === 'available'
+                        ? { color: '#15803D' }
+                        : opt.value === 'issued'
+                          ? { color: '#DC2626' }
+                          : { color: '#0F172A' }),
+                  ]}
+                >
+                  {opt.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        <View style={styles.dropdownRow}>
+          {shelvesList.length > 0 ? (
+            <TouchableOpacity
+              style={styles.filterDropdownBtn}
+              onPress={() => setShowShelvesModal(true)}
+              activeOpacity={0.75}
+            >
+              <MapPin size={13} color="#64748B" />
+              <Text style={styles.filterDropdownText} numberOfLines={1}>
+                {selectedShelf === 'all' ? 'All Shelves' : selectedShelf}
+              </Text>
+              <ChevronDown size={13} color="#64748B" />
+            </TouchableOpacity>
+          ) : null}
+
+          <TouchableOpacity
+            style={styles.filterDropdownBtn}
+            onPress={() => setShowSortModal(true)}
+            activeOpacity={0.75}
+          >
+            <ArrowUpDown size={13} color="#64748B" />
+            <Text style={styles.filterDropdownText} numberOfLines={1}>
+              {activeSortLabel}
+            </Text>
+            <ChevronDown size={13} color="#64748B" />
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {/* ACTIVE FILTER RESET ROW */}
+      {hasActiveFilters ? (
         <View style={styles.resetRow}>
           <Text style={styles.resultsCountText}>
-            Showing {filteredBooks.length} {filteredBooks.length === 1 ? 'book' : 'books'}
+            Showing {books.length} of {totalMatchingBooks} books
             {selectedCategory !== 'all' ? ` in ${selectedCategory}` : ''}
           </Text>
           <TouchableOpacity onPress={resetFilters} hitSlop={6}>
             <Text style={styles.resetFilterText}>Clear Filters</Text>
           </TouchableOpacity>
         </View>
-      )}
+      ) : null}
 
-      {/* 4. BOOKS HISTORY SECTION (Student-specific taken books only) */}
+      {/* 4. RECENT BOOKS (LIBRARY CATALOG) SECTION */}
       <View style={styles.recentBooksSection}>
-        <Text style={styles.sectionTitle}>Books History</Text>
+        <View style={styles.sectionHeaderRow}>
+          <Text style={styles.sectionTitle}>Recent Books</Text>
+          {catalogLoading ? <ActivityIndicator size="small" color="#0047BA" /> : null}
+        </View>
 
-        {filteredBooks.length > 0 ? (
+        {books.length > 0 ? (
           <View style={styles.booksList}>
-            {filteredBooks.map((book, idx) => {
-              const rawStatus = String(book.status || (book.returnedAt ? 'Returned' : 'Issued')).trim();
-              const lowerStatus = rawStatus.toLowerCase();
-              const isReturned = lowerStatus.includes('return');
-              const isOverdue = lowerStatus.includes('overdue');
+            {books.map((book, idx) => {
+              const avail = book.available ?? book.available_copies ?? 0;
+              const inStock = avail > 0;
               const isEven = idx % 2 === 0;
-              const takenLabel = formatLibraryDate(book.issuedAt);
-              const returnedLabel = formatLibraryDate(book.returnedAt);
-              const dueLabel = formatLibraryDate(book.dueDate);
 
               return (
                 <TouchableOpacity
@@ -548,7 +601,6 @@ export default function StudentLibraryView({ data }: StudentLibraryViewProps) {
                   onPress={() => setSelectedBook(book)}
                   activeOpacity={0.85}
                 >
-                  {/* Left Book Graphic/Icon Box */}
                   <View
                     style={[
                       styles.bookIconBox,
@@ -556,15 +608,14 @@ export default function StudentLibraryView({ data }: StudentLibraryViewProps) {
                     ]}
                   >
                     {isEven ? (
-                      <BookMarked size={22} color="#0052CC" />
+                      <BookMarked size={21} color="#0052CC" />
                     ) : (
-                      <BookOpen size={22} color="#7C3AED" />
+                      <BookOpen size={21} color="#7C3AED" />
                     )}
                   </View>
 
-                  {/* Center Info Column */}
                   <View style={styles.bookInfoCol}>
-                    <Text style={styles.bookTitle}>
+                    <Text style={styles.bookTitle} numberOfLines={2}>
                       {renderHighlightedText(book.title || '', searchQuery, styles.searchHighlight)}
                     </Text>
                     <Text style={styles.bookAuthor} numberOfLines={1}>
@@ -577,151 +628,290 @@ export default function StudentLibraryView({ data }: StudentLibraryViewProps) {
                         )}
                       </Text>
                     </Text>
-                    {(takenLabel || returnedLabel || dueLabel) ? (
-                      <Text style={styles.historyDateText} numberOfLines={1}>
-                        {takenLabel ? `Taken: ${takenLabel}` : ''}
-                        {takenLabel && (returnedLabel || dueLabel) ? ' • ' : ''}
-                        {isReturned && returnedLabel
-                          ? `Returned: ${returnedLabel}`
-                          : !isReturned && dueLabel
-                            ? `Due: ${dueLabel}`
-                            : ''}
-                      </Text>
-                    ) : null}
                   </View>
 
-                  {/* Right Status Pill */}
                   <View
                     style={[
                       styles.copiesPill,
-                      isReturned
-                        ? styles.copiesPillGreen
-                        : isOverdue
-                          ? styles.copiesPillRed
-                          : styles.copiesPillAmber,
+                      inStock ? styles.copiesPillGreen : styles.copiesPillRed,
                     ]}
                   >
                     <Text
                       style={[
                         styles.copiesPillText,
-                        isReturned
-                          ? styles.copiesPillTextGreen
-                          : isOverdue
-                            ? styles.copiesPillTextRed
-                            : styles.copiesPillTextAmber,
+                        inStock ? styles.copiesPillTextGreen : styles.copiesPillTextRed,
                       ]}
                     >
-                      {rawStatus}
+                      {inStock ? `${avail} ${avail === 1 ? 'Copy' : 'Copies'}` : 'Issued'}
                     </Text>
                   </View>
                 </TouchableOpacity>
               );
             })}
           </View>
-        ) : booksHistory.length === 0 ? (
-          <View style={styles.emptyCard}>
-            <BookOpen size={36} color="#94A3B8" />
-            <Text style={styles.emptyTitle}>No books taken</Text>
-            <Text style={styles.emptySub}>
-              You have not taken any books from the library yet.
-            </Text>
-          </View>
         ) : (
           <View style={styles.emptyCard}>
             <BookOpen size={36} color="#94A3B8" />
-            <Text style={styles.emptyTitle}>No Matching Books Found</Text>
-            <Text style={styles.emptySub}>
-              No taken books matched &ldquo;{searchQuery || selectedCategory}&rdquo;. Try another search keyword.
+            <Text style={styles.emptyTitle}>
+              {hasActiveFilters ? 'No Matching Books Found' : 'No Books Found'}
             </Text>
-            <TouchableOpacity
-              style={styles.resetBtn}
-              onPress={resetFilters}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.resetBtnText}>Clear Search</Text>
-            </TouchableOpacity>
+            <Text style={styles.emptySub}>
+              {hasActiveFilters
+                ? 'No books match your search or filter criteria. Try clearing some filters.'
+                : 'There are currently no books cataloged in the library database.'}
+            </Text>
+            {hasActiveFilters ? (
+              <TouchableOpacity
+                style={styles.resetBtn}
+                onPress={resetFilters}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.resetBtnText}>Clear Search &amp; Filters</Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
         )}
+
+        {/* Pagination Bar */}
+        {totalPages > 1 ? (
+          <View style={styles.paginationCard}>
+            <Text style={styles.paginationText}>
+              Page <Text style={styles.paginationBold}>{currentPage}</Text> of{' '}
+              <Text style={styles.paginationBold}>{totalPages}</Text> ({totalMatchingBooks} books)
+            </Text>
+            <View style={styles.paginationBtnRow}>
+              <TouchableOpacity
+                onPress={() => handlePageChange(currentPage - 1)}
+                disabled={currentPage <= 1 || catalogLoading}
+                style={[
+                  styles.pageNavBtn,
+                  (currentPage <= 1 || catalogLoading) && styles.pageNavBtnDisabled,
+                ]}
+                activeOpacity={0.75}
+              >
+                <ChevronLeft size={14} color="#334155" />
+                <Text style={styles.pageNavBtnText}>Previous</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => handlePageChange(currentPage + 1)}
+                disabled={currentPage >= totalPages || catalogLoading}
+                style={[
+                  styles.pageNavBtn,
+                  (currentPage >= totalPages || catalogLoading) && styles.pageNavBtnDisabled,
+                ]}
+                activeOpacity={0.75}
+              >
+                <Text style={styles.pageNavBtnText}>Next</Text>
+                <ChevronRight size={14} color="#334155" />
+              </TouchableOpacity>
+            </View>
+          </View>
+        ) : null}
       </View>
 
       {/* 5. VIEW ALL CATEGORIES MODAL */}
-      {SHOW_CATEGORIES && (
-        <Modal
-          visible={showAllCategoriesModal}
-          transparent
-          animationType="fade"
-          onRequestClose={() => setShowAllCategoriesModal(false)}
-        >
-          <View style={styles.modalBackdrop}>
-            <View style={styles.modalCard}>
-              <View style={styles.modalHeaderRow}>
-                <Text style={styles.modalHeading}>Library Categories</Text>
-                <TouchableOpacity
-                  style={styles.modalCloseIconBtn}
-                  onPress={() => setShowAllCategoriesModal(false)}
-                  hitSlop={8}
-                >
-                  <X size={18} color="#64748B" />
-                </TouchableOpacity>
-              </View>
+      <Modal
+        visible={showAllCategoriesModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowAllCategoriesModal(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeaderRow}>
+              <Text style={styles.modalHeading}>Library Categories</Text>
+              <TouchableOpacity
+                style={styles.modalCloseIconBtnInline}
+                onPress={() => setShowAllCategoriesModal(false)}
+                hitSlop={8}
+              >
+                <X size={18} color="#64748B" />
+              </TouchableOpacity>
+            </View>
 
-              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.categoryModalList}>
-                <TouchableOpacity
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.categoryModalList}
+            >
+              <TouchableOpacity
+                style={[
+                  styles.categoryModalItem,
+                  selectedCategory === 'all' && styles.categoryModalItemActive,
+                ]}
+                onPress={() => {
+                  hasInteractedRef.current = true;
+                  setSelectedCategory('all');
+                  setShowAllCategoriesModal(false);
+                }}
+              >
+                <Text
                   style={[
-                    styles.categoryModalItem,
-                    selectedCategory === 'all' && styles.categoryModalItemActive,
+                    styles.categoryModalItemText,
+                    selectedCategory === 'all' && styles.categoryModalItemTextActive,
                   ]}
-                  onPress={() => {
-                    setSelectedCategory('all');
-                    setShowAllCategoriesModal(false);
-                  }}
                 >
-                  <Text
+                  All Categories
+                </Text>
+              </TouchableOpacity>
+
+              {categoriesList.map((cat) => {
+                const isSelected = selectedCategory.toLowerCase() === cat.name.toLowerCase();
+                return (
+                  <TouchableOpacity
+                    key={cat.name}
                     style={[
-                      styles.categoryModalItemText,
-                      selectedCategory === 'all' && styles.categoryModalItemTextActive,
+                      styles.categoryModalItem,
+                      isSelected && styles.categoryModalItemActive,
                     ]}
+                    onPress={() => {
+                      hasInteractedRef.current = true;
+                      setSelectedCategory(cat.name);
+                      setShowAllCategoriesModal(false);
+                    }}
                   >
-                    All Categories ({books.length} Books)
-                  </Text>
-                </TouchableOpacity>
-
-                {allCategoriesList.map((cat) => {
-                  const count = books.filter(
-                    (b) => (b.category || '').toLowerCase().includes(cat.toLowerCase())
-                  ).length;
-                  const isSelected = selectedCategory.toLowerCase() === cat.toLowerCase();
-
-                  return (
-                    <TouchableOpacity
-                      key={cat}
+                    <Text
                       style={[
-                        styles.categoryModalItem,
-                        isSelected && styles.categoryModalItemActive,
+                        styles.categoryModalItemText,
+                        isSelected && styles.categoryModalItemTextActive,
                       ]}
-                      onPress={() => {
-                        setSelectedCategory(cat);
-                        setShowAllCategoriesModal(false);
-                      }}
                     >
-                      <Text
-                        style={[
-                          styles.categoryModalItemText,
-                          isSelected && styles.categoryModalItemTextActive,
-                        ]}
-                      >
-                        {cat} ({count})
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
+                      {cat.name}
+                      {cat.count !== undefined ? ` (${cat.count})` : ''}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* SHELVES MODAL */}
+      <Modal
+        visible={showShelvesModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowShelvesModal(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeaderRow}>
+              <Text style={styles.modalHeading}>Select Shelf / Stack</Text>
+              <TouchableOpacity
+                style={styles.modalCloseIconBtnInline}
+                onPress={() => setShowShelvesModal(false)}
+                hitSlop={8}
+              >
+                <X size={18} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.categoryModalList}
+            >
+              <TouchableOpacity
+                style={[
+                  styles.categoryModalItem,
+                  selectedShelf === 'all' && styles.categoryModalItemActive,
+                ]}
+                onPress={() => {
+                  hasInteractedRef.current = true;
+                  setSelectedShelf('all');
+                  setShowShelvesModal(false);
+                }}
+              >
+                <Text
+                  style={[
+                    styles.categoryModalItemText,
+                    selectedShelf === 'all' && styles.categoryModalItemTextActive,
+                  ]}
+                >
+                  All Shelves / Stacks
+                </Text>
+              </TouchableOpacity>
+              {shelvesList.map((sh) => {
+                const isSelected = selectedShelf === sh;
+                return (
+                  <TouchableOpacity
+                    key={sh}
+                    style={[
+                      styles.categoryModalItem,
+                      isSelected && styles.categoryModalItemActive,
+                    ]}
+                    onPress={() => {
+                      hasInteractedRef.current = true;
+                      setSelectedShelf(sh);
+                      setShowShelvesModal(false);
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.categoryModalItemText,
+                        isSelected && styles.categoryModalItemTextActive,
+                      ]}
+                    >
+                      {sh}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* SORT MODAL */}
+      <Modal
+        visible={showSortModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowSortModal(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeaderRow}>
+              <Text style={styles.modalHeading}>Sort Books By</Text>
+              <TouchableOpacity
+                style={styles.modalCloseIconBtnInline}
+                onPress={() => setShowSortModal(false)}
+                hitSlop={8}
+              >
+                <X size={18} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+            <View style={styles.categoryModalList}>
+              {SORT_OPTIONS.map((opt) => {
+                const isSelected = sortBy === opt.value;
+                return (
+                  <TouchableOpacity
+                    key={opt.value}
+                    style={[
+                      styles.categoryModalItem,
+                      isSelected && styles.categoryModalItemActive,
+                    ]}
+                    onPress={() => {
+                      hasInteractedRef.current = true;
+                      setSortBy(opt.value);
+                      setShowSortModal(false);
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.categoryModalItemText,
+                        isSelected && styles.categoryModalItemTextActive,
+                      ]}
+                    >
+                      {opt.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
           </View>
-        </Modal>
-      )}
+        </View>
+      </Modal>
 
-      {/* 6. BOOK DETAILS MODAL */}
+      {/* 6. BOOK DETAILS & COPY-BY-COPY MODAL (Matching Web Library.jsx) */}
       <Modal
         visible={!!selectedBook}
         transparent
@@ -738,141 +928,85 @@ export default function StudentLibraryView({ data }: StudentLibraryViewProps) {
               <X size={18} color="#64748B" />
             </TouchableOpacity>
 
-            {selectedBook && (
+            {selectedBook ? (
               <ScrollView showsVerticalScrollIndicator={false}>
                 <View style={styles.modalBookHeader}>
-                  <View style={styles.modalCategoryBadge}>
-                    <Text style={styles.modalCategoryBadgeText}>
-                      {selectedBook.category || 'General'}
-                    </Text>
+                  <View style={styles.modalBadgeRow}>
+                    <View style={styles.modalCategoryBadge}>
+                      <Text style={styles.modalCategoryBadgeText}>
+                        {selectedBook.category || 'General'}
+                      </Text>
+                    </View>
+                    {selectedBook.accession ? (
+                      <Text style={styles.modalAccessionTop}>
+                        Acc: {selectedBook.accession}
+                      </Text>
+                    ) : null}
                   </View>
 
                   <Text style={styles.modalBookTitle}>{selectedBook.title}</Text>
                   <Text style={styles.modalBookAuthor}>
-                    by <Text style={styles.modalAuthorBold}>{selectedBook.author}</Text>
+                    Author:{' '}
+                    <Text style={styles.modalAuthorBold}>
+                      {selectedBook.author || 'Unknown'}
+                    </Text>
                   </Text>
                 </View>
 
-                {/* Status / Availability Callout */}
-                {selectedBook.status || selectedBook.issuedAt || selectedBook.returnedAt || selectedBook.dueDate ? (
-                  (() => {
-                    const st = String(selectedBook.status || (selectedBook.returnedAt ? 'Returned' : 'Issued'));
-                    const isRet = st.toLowerCase().includes('return');
-                    const isOvd = st.toLowerCase().includes('overdue');
-                    const takenStr = formatLibraryDate(selectedBook.issuedAt);
-                    const dueStr = formatLibraryDate(selectedBook.dueDate);
-                    const retStr = formatLibraryDate(selectedBook.returnedAt);
-                    const parts: string[] = [];
-                    if (takenStr) parts.push(`Taken: ${takenStr}`);
-                    if (dueStr && !isRet) parts.push(`Due: ${dueStr}`);
-                    if (retStr && isRet) parts.push(`Returned: ${retStr}`);
-
-                    return (
-                      <View
-                        style={[
-                          styles.modalStockCallout,
-                          {
-                            backgroundColor: isRet ? '#ECFDF5' : isOvd ? '#FEE2E2' : '#FFFBEB',
-                            borderColor: isRet ? '#A7F3D0' : isOvd ? '#FECACA' : '#FDE68A',
-                          },
-                        ]}
-                      >
-                        {isRet ? (
-                          <CheckCircle2 size={18} color="#059669" />
-                        ) : (
-                          <AlertCircle size={18} color={isOvd ? '#DC2626' : '#D97706'} />
-                        )}
-                        <View style={{ flex: 1 }}>
-                          <Text
-                            style={[
-                              styles.modalStockTitle,
-                              {
-                                color: isRet ? '#065F46' : isOvd ? '#991B1B' : '#92400E',
-                              },
-                            ]}
-                          >
-                            Status: {st}
-                          </Text>
-                          <Text
-                            style={[
-                              styles.modalStockSub,
-                              {
-                                color: isRet ? '#047857' : isOvd ? '#B91C1C' : '#B45309',
-                              },
-                            ]}
-                          >
-                            {parts.length > 0
-                              ? parts.join(' • ')
-                              : 'Issued to your student library account'}
-                          </Text>
-                        </View>
+                {/* Availability Banner */}
+                {(() => {
+                  const avail = selectedBook.available ?? selectedBook.available_copies ?? 0;
+                  const total = selectedBook.total ?? avail;
+                  const isAvail = avail > 0;
+                  return (
+                    <View
+                      style={[
+                        styles.modalStockCallout,
+                        {
+                          backgroundColor: isAvail ? '#ECFDF5' : '#FEE2E2',
+                          borderColor: isAvail ? '#A7F3D0' : '#FECACA',
+                        },
+                      ]}
+                    >
+                      {isAvail ? (
+                        <CheckCircle2 size={18} color="#059669" />
+                      ) : (
+                        <AlertCircle size={18} color="#DC2626" />
+                      )}
+                      <View style={{ flex: 1 }}>
+                        <Text
+                          style={[
+                            styles.modalStockTitle,
+                            { color: isAvail ? '#065F46' : '#991B1B' },
+                          ]}
+                        >
+                          {isAvail
+                            ? `${avail} of ${total} Copies Available`
+                            : 'Currently Checked Out (0 Available)'}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.modalStockSub,
+                            { color: isAvail ? '#047857' : '#B91C1C' },
+                          ]}
+                        >
+                          {isAvail
+                            ? 'Ready for issue at the Central Library Circulation Desk'
+                            : 'All copies are currently checked out.'}
+                        </Text>
                       </View>
-                    );
-                  })()
-                ) : (
-                  <View
-                    style={[
-                      styles.modalStockCallout,
-                      {
-                        backgroundColor:
-                          (selectedBook.available ?? 0) > 0 ? '#ECFDF5' : '#FEE2E2',
-                        borderColor:
-                          (selectedBook.available ?? 0) > 0 ? '#A7F3D0' : '#FECACA',
-                      },
-                    ]}
-                  >
-                    {(selectedBook.available ?? 0) > 0 ? (
-                      <CheckCircle2 size={18} color="#059669" />
-                    ) : (
-                      <AlertCircle size={18} color="#DC2626" />
-                    )}
-                    <View style={{ flex: 1 }}>
-                      <Text
-                        style={[
-                          styles.modalStockTitle,
-                          {
-                            color: (selectedBook.available ?? 0) > 0 ? '#065F46' : '#991B1B',
-                          },
-                        ]}
-                      >
-                        {(selectedBook.available ?? 0) > 0
-                          ? `${selectedBook.available} of ${selectedBook.total || selectedBook.available} Copies Available`
-                          : 'Currently Checked Out (0 Available)'}
-                      </Text>
-                      <Text
-                        style={[
-                          styles.modalStockSub,
-                          {
-                            color: (selectedBook.available ?? 0) > 0 ? '#047857' : '#B91C1C',
-                          },
-                        ]}
-                      >
-                        {(selectedBook.available ?? 0) > 0
-                          ? 'Ready for issue at the Central Library Circulation Desk'
-                          : 'Please check back or request a reservation from the librarian.'}
-                      </Text>
                     </View>
-                  </View>
-                )}
+                  );
+                })()}
 
-                {/* Details Grid */}
+                {/* 6-Field Metadata Grid (Matching Web Library.jsx) */}
                 <View style={styles.detailGrid}>
                   <View style={styles.detailItem}>
-                    <Text style={styles.detailItemLabel}>Shelf Location</Text>
+                    <Text style={styles.detailItemLabel}>Shelf / Stack</Text>
                     <View style={styles.detailItemValRow}>
                       <MapPin size={12} color="#0052CC" />
                       <Text style={styles.detailItemVal} numberOfLines={1}>
-                        {selectedBook.shelf || 'Stack Row A'}
-                      </Text>
-                    </View>
-                  </View>
-
-                  <View style={styles.detailItem}>
-                    <Text style={styles.detailItemLabel}>Accession No.</Text>
-                    <View style={styles.detailItemValRow}>
-                      <Barcode size={12} color="#0052CC" />
-                      <Text style={styles.detailItemVal} numberOfLines={1}>
-                        {selectedBook.accession || 'ACC-N/A'}
+                        {selectedBook.shelf || 'Central Stack'}
                       </Text>
                     </View>
                   </View>
@@ -882,7 +1016,7 @@ export default function StudentLibraryView({ data }: StudentLibraryViewProps) {
                     <View style={styles.detailItemValRow}>
                       <Building2 size={12} color="#0052CC" />
                       <Text style={styles.detailItemVal} numberOfLines={1}>
-                        {selectedBook.publisher || 'Standard Edition'}
+                        {selectedBook.publisher || 'Institutional Press'}
                       </Text>
                     </View>
                   </View>
@@ -890,9 +1024,132 @@ export default function StudentLibraryView({ data }: StudentLibraryViewProps) {
                   <View style={styles.detailItem}>
                     <Text style={styles.detailItemLabel}>Edition</Text>
                     <Text style={styles.detailItemVal} numberOfLines={1}>
-                      {selectedBook.edition || 'Latest Edition'}
+                      {selectedBook.edition || 'Standard Edition'}
                     </Text>
                   </View>
+
+                  <View style={styles.detailItem}>
+                    <Text style={styles.detailItemLabel}>ISBN</Text>
+                    <Text style={styles.detailItemVal} numberOfLines={1}>
+                      {selectedBook.isbn || 'N/A'}
+                    </Text>
+                  </View>
+
+                  <View style={styles.detailItem}>
+                    <Text style={styles.detailItemLabel}>Master Barcode</Text>
+                    <View style={styles.detailItemValRow}>
+                      <Barcode size={12} color="#0052CC" />
+                      <Text style={styles.detailItemVal} numberOfLines={1}>
+                        {selectedBook.barcode || 'N/A'}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.detailItem}>
+                    <Text style={styles.detailItemLabel}>Availability</Text>
+                    <Text
+                      style={[
+                        styles.detailItemVal,
+                        {
+                          color:
+                            (selectedBook.available ?? selectedBook.available_copies ?? 0) > 0
+                              ? '#15803D'
+                              : '#DC2626',
+                        },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {selectedBook.available ?? selectedBook.available_copies ?? 0} of{' '}
+                      {selectedBook.total ?? selectedBook.available ?? 0} Available
+                    </Text>
+                  </View>
+                </View>
+
+                {/* Copy-by-Copy Status Details (Matching Web Library.jsx) */}
+                <View style={styles.copiesSection}>
+                  <View style={styles.copiesSectionHeader}>
+                    <View style={styles.copiesTitleRow}>
+                      <Layers size={15} color="#0047BA" />
+                      <Text style={styles.copiesSectionTitle}>Copy-by-Copy Status Details</Text>
+                    </View>
+                    <Text style={styles.copiesCountLabel}>
+                      {selectedBook.copies_detail?.length || selectedBook.total || 0} Total Copies
+                    </Text>
+                  </View>
+
+                  {Array.isArray(selectedBook.copies_detail) &&
+                  selectedBook.copies_detail.length > 0 ? (
+                    <View style={styles.copiesListBox}>
+                      {selectedBook.copies_detail.map((copy, cIdx) => {
+                        const isCopyAvail =
+                          String(copy.status || 'Available').toLowerCase() === 'available';
+                        return (
+                          <View
+                            key={cIdx}
+                            style={[
+                              styles.copyRow,
+                              cIdx === selectedBook.copies_detail!.length - 1 && styles.copyRowLast,
+                            ]}
+                          >
+                            <View style={{ flex: 1 }}>
+                              <Text style={styles.copyMainText}>
+                                #{copy.copy_number || cIdx + 1} •{' '}
+                                {copy.serial_no || `SN-${cIdx + 1}`}
+                              </Text>
+                              <Text style={styles.copySubText}>
+                                {copy.accession || selectedBook.accession || 'N/A'}
+                                {copy.barcode ? ` • ${copy.barcode}` : ''}
+                              </Text>
+                            </View>
+                            <View
+                              style={[
+                                styles.copyStatusPill,
+                                { backgroundColor: isCopyAvail ? '#DCFCE7' : '#FEF3C7' },
+                              ]}
+                            >
+                              <View
+                                style={[
+                                  styles.statusDot,
+                                  { backgroundColor: isCopyAvail ? '#16A34A' : '#D97706' },
+                                ]}
+                              />
+                              <Text
+                                style={[
+                                  styles.copyStatusText,
+                                  { color: isCopyAvail ? '#15803D' : '#B45309' },
+                                ]}
+                              >
+                                {copy.status || 'Available'}
+                              </Text>
+                            </View>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  ) : (
+                    <View style={styles.copiesFallbackBox}>
+                      <Text style={styles.copiesFallbackText}>
+                        No individual copy barcodes have been registered for this title yet.
+                      </Text>
+                      {(selectedBook.available ?? selectedBook.available_copies ?? 0) > 0 ? (
+                        <Text style={styles.copiesFallbackAvail}>
+                          {selectedBook.available ?? selectedBook.available_copies} copies are
+                          registered in the main stack.
+                        </Text>
+                      ) : (
+                        <Text style={styles.copiesFallbackOut}>
+                          All copies currently checked out.
+                        </Text>
+                      )}
+                    </View>
+                  )}
+                </View>
+
+                <View style={styles.circulationHintRow}>
+                  <HelpCircle size={13} color="#64748B" />
+                  <Text style={styles.circulationHintText}>
+                    Visit the central circulation desk to borrow physical copies.
+                  </Text>
                 </View>
 
                 <TouchableOpacity
@@ -900,10 +1157,10 @@ export default function StudentLibraryView({ data }: StudentLibraryViewProps) {
                   onPress={() => setSelectedBook(null)}
                   activeOpacity={0.8}
                 >
-                  <Text style={styles.modalDoneBtnText}>Done</Text>
+                  <Text style={styles.modalDoneBtnText}>Close</Text>
                 </TouchableOpacity>
               </ScrollView>
-            )}
+            ) : null}
           </View>
         </View>
       </Modal>
@@ -918,7 +1175,7 @@ const styles = StyleSheet.create({
   noticeCard: {
     flexDirection: 'row',
     gap: 10,
-    backgroundColor: '#FEF3C7',
+    backgroundColor: '#FFFBEB',
     borderWidth: 1,
     borderColor: '#FDE68A',
     borderRadius: 14,
@@ -935,66 +1192,88 @@ const styles = StyleSheet.create({
     marginTop: 2,
     lineHeight: 16,
   },
+  unmappedNoticeCard: {
+    flexDirection: 'row',
+    gap: 10,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    borderRadius: 14,
+    padding: 12,
+  },
+  unmappedNoticeTitle: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#1E3A8A',
+  },
+  unmappedNoticeSub: {
+    fontSize: 11,
+    color: '#1D4ED8',
+    marginTop: 2,
+    lineHeight: 16,
+  },
 
   // 1. HERO BANNER CARD
   heroCard: {
-    borderRadius: 22,
+    borderRadius: 20,
     overflow: 'hidden',
-    backgroundColor: '#0047BA',
-    shadowColor: '#0047BA',
+    backgroundColor: '#0F172A',
+    shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
+    shadowOpacity: 0.18,
     shadowRadius: 10,
     elevation: 4,
     position: 'relative',
-    minHeight: 185,
   },
   heroBgImage: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    width: 580,
+    ...StyleSheet.absoluteFillObject,
+    width: '100%',
     height: '100%',
   },
-  heroCardContent: {
+  heroOverlay: {
     padding: 16,
-    paddingTop: 18,
-    paddingBottom: 16,
-    justifyContent: 'space-between',
-    minHeight: 185,
+    backgroundColor: 'rgba(15, 23, 42, 0.65)',
   },
-  heroTopRow: {
+  libraryBadgePill: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.28)',
+    marginBottom: 8,
   },
-  heroTextContainer: {
-    maxWidth: '65%',
-  },
-  heroTitle: {
-    fontSize: 22,
+  libraryBadgeText: {
+    fontSize: 10.5,
     fontWeight: '700',
     color: '#FFFFFF',
-    letterSpacing: -0.3,
+  },
+  heroTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    letterSpacing: -0.2,
   },
   heroSubtitle: {
-    fontSize: 12.5,
-    fontWeight: '600',
+    fontSize: 12,
+    fontWeight: '500',
     color: 'rgba(255, 255, 255, 0.9)',
     lineHeight: 17,
     marginTop: 4,
+    marginBottom: 14,
   },
-
-  // Integrated Search Bar inside hero card
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
+    borderRadius: 999,
     paddingHorizontal: 14,
-    height: 48,
-    marginTop: 18,
+    height: 42,
+    gap: 8,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
@@ -1002,130 +1281,63 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   searchIcon: {
-    marginRight: 8,
+    flexShrink: 0,
   },
   searchInput: {
     flex: 1,
-    fontSize: 13,
+    fontSize: 12.5,
     color: '#0F172A',
-    paddingVertical: 8,
+    paddingVertical: 6,
     fontWeight: '500',
   },
   clearBtn: {
     padding: 4,
   },
-  scanBtn: {
-    padding: 4,
-  },
-  suggestionsBox: {
-    marginTop: 8,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 4,
-    overflow: 'hidden',
-  },
-  suggestionRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
-  },
-  suggestionRowLast: {
-    borderBottomWidth: 0,
-  },
-  suggestionTitle: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#0F172A',
-    lineHeight: 18,
-  },
-  suggestionSub: {
-    fontSize: 11,
-    color: '#64748B',
-    marginTop: 2,
-    lineHeight: 15,
-  },
-  suggestionMatchMeta: {
-    fontSize: 10.5,
-    color: '#475569',
-    marginTop: 2,
-    fontWeight: '500',
-  },
-  searchHighlight: {
-    backgroundColor: '#FEF08A',
-    color: '#0F172A',
-    fontWeight: '800',
-  },
-  suggestionBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
-    marginLeft: 8,
-    marginTop: 1,
-  },
-  suggestionBadgeText: {
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  suggestionEmptyRow: {
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  suggestionEmptyText: {
-    fontSize: 12,
-    color: '#64748B',
-  },
 
-  // 2. METRICS ROW
+  // 2. THREE SUMMARY METRIC CARDS
   metricsRow: {
     flexDirection: 'row',
     gap: 10,
   },
   metricCard: {
     flex: 1,
-    borderRadius: 18,
-    paddingVertical: 14,
+    borderRadius: 16,
+    paddingVertical: 12,
     paddingHorizontal: 8,
     alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 1,
   },
   metricCardBlue: {
     backgroundColor: '#EFF6FF',
+    borderColor: '#DBEAFE',
   },
   metricCardGreen: {
     backgroundColor: '#F0FDF4',
+    borderColor: '#DCFCE7',
   },
   metricCardOrange: {
     backgroundColor: '#FFF7ED',
+    borderColor: '#FFEDD5',
   },
   metricIconWrap: {
-    marginBottom: 6,
+    marginBottom: 4,
   },
   metricNumber: {
-    fontSize: 20,
+    fontSize: 17,
     fontWeight: '700',
     color: '#0F172A',
-    letterSpacing: -0.3,
   },
   metricLabel: {
-    fontSize: 11.5,
+    fontSize: 11,
     fontWeight: '600',
-    color: '#64748B',
-    marginTop: 2,
+    color: '#475569',
+    marginTop: 1,
   },
 
   // 3. CATEGORIES SECTION
   categoriesSection: {
     gap: 10,
-    marginTop: 2,
   },
   sectionHeaderRow: {
     flexDirection: 'row',
@@ -1133,35 +1345,34 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   sectionTitle: {
-    fontSize: 18,
+    fontSize: 15,
     fontWeight: '700',
-    color: '#0F172A',
-    letterSpacing: -0.2,
+    color: '#1E293B',
   },
   viewAllBtn: {
-    paddingVertical: 4,
+    paddingVertical: 2,
     paddingHorizontal: 4,
   },
   viewAllText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '700',
-    color: '#0052CC',
+    color: '#2563EB',
   },
   categoryTilesRow: {
     flexDirection: 'row',
-    gap: 10,
+    gap: 8,
   },
   categoryTile: {
     flex: 1,
-    borderRadius: 16,
-    paddingVertical: 14,
-    paddingHorizontal: 6,
+    borderRadius: 14,
+    paddingVertical: 10,
+    paddingHorizontal: 4,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
   },
   categoryTileSelected: {
-    borderWidth: 2,
     borderColor: '#0047BA',
   },
   categoryTileIconBox: {
@@ -1169,15 +1380,82 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   categoryTileLabel: {
-    fontSize: 12.5,
+    fontSize: 11,
     fontWeight: '700',
-    color: '#0F172A',
+    color: '#334155',
+    marginTop: 6,
   },
   categoryTileLabelSelected: {
     color: '#0047BA',
   },
 
-  // Filter Reset Row
+  // FILTER & SORT CONTROLS
+  filterControlsCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 10,
+    gap: 8,
+  },
+  availabilityRow: {
+    flexDirection: 'row',
+    backgroundColor: '#F1F5F9',
+    borderRadius: 10,
+    padding: 3,
+    gap: 4,
+  },
+  availPill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  availPillActive: {
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  availPillText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  statusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  dropdownRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  filterDropdownBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  filterDropdownText: {
+    flex: 1,
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#334155',
+  },
+
+  // ACTIVE FILTER RESET ROW
   resetRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1192,13 +1470,12 @@ const styles = StyleSheet.create({
   resetFilterText: {
     fontSize: 11.5,
     fontWeight: '700',
-    color: '#0052CC',
+    color: '#0047BA',
   },
 
   // 4. RECENT BOOKS SECTION
   recentBooksSection: {
     gap: 10,
-    marginTop: 2,
   },
   booksList: {
     gap: 10,
@@ -1207,22 +1484,16 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    borderRadius: 18,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
+    borderRadius: 16,
+    padding: 12,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 5,
-    elevation: 1,
+    gap: 12,
   },
   bookIconBox: {
     width: 44,
     height: 44,
-    borderRadius: 14,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1234,142 +1505,182 @@ const styles = StyleSheet.create({
   },
   bookInfoCol: {
     flex: 1,
-    marginHorizontal: 12,
   },
   bookTitle: {
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: '700',
     color: '#0F172A',
     lineHeight: 18,
   },
   bookAuthor: {
-    fontSize: 12,
+    fontSize: 11.5,
     color: '#64748B',
     marginTop: 2,
-    fontWeight: '500',
   },
   authorName: {
-    color: '#475569',
+    color: '#334155',
     fontWeight: '600',
   },
-  historyDateText: {
-    fontSize: 11,
-    color: '#64748B',
-    marginTop: 3,
-    fontWeight: '500',
+  searchHighlight: {
+    backgroundColor: '#FEF08A',
+    color: '#0F172A',
+    fontWeight: '800',
   },
   copiesPill: {
     paddingHorizontal: 10,
     paddingVertical: 4.5,
-    borderRadius: 8,
+    borderRadius: 999,
   },
   copiesPillGreen: {
     backgroundColor: '#DCFCE7',
-  },
-  copiesPillAmber: {
-    backgroundColor: '#FEF3C7',
   },
   copiesPillRed: {
     backgroundColor: '#FEE2E2',
   },
   copiesPillText: {
-    fontSize: 11.5,
+    fontSize: 10.5,
     fontWeight: '700',
   },
   copiesPillTextGreen: {
-    color: '#16A34A',
-  },
-  copiesPillTextAmber: {
-    color: '#B45309',
+    color: '#15803D',
   },
   copiesPillTextRed: {
-    color: '#DC2626',
+    color: '#B91C1C',
   },
 
-  // Empty State
+  // EMPTY STATE
   emptyCard: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    borderRadius: 18,
-    padding: 24,
+    borderRadius: 16,
+    padding: 28,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 6,
   },
   emptyTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#1E293B',
+    color: '#0F172A',
     textAlign: 'center',
+    marginTop: 4,
   },
   emptySub: {
     fontSize: 12,
     color: '#64748B',
     textAlign: 'center',
-    lineHeight: 18,
+    lineHeight: 17,
   },
   resetBtn: {
-    marginTop: 6,
+    marginTop: 8,
     backgroundColor: '#0047BA',
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 10,
   },
   resetBtnText: {
     color: '#FFFFFF',
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: '700',
   },
 
-  // Modals
+  // PAGINATION
+  paginationCard: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 14,
+    padding: 12,
+    gap: 10,
+    alignItems: 'center',
+  },
+  paginationText: {
+    fontSize: 12,
+    color: '#64748B',
+  },
+  paginationBold: {
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  paginationBtnRow: {
+    flexDirection: 'row',
+    gap: 10,
+    width: '100%',
+  },
+  pageNavBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
+  },
+  pageNavBtnDisabled: {
+    opacity: 0.45,
+  },
+  pageNavBtnText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#334155',
+  },
+
+  // MODALS
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.65)',
+    backgroundColor: 'rgba(15, 23, 42, 0.55)',
     justifyContent: 'center',
-    padding: 16,
+    padding: 18,
   },
   modalCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 20,
     padding: 18,
-    maxHeight: '80%',
+    maxHeight: '85%',
     position: 'relative',
   },
   modalHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 14,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+    marginBottom: 10,
   },
   modalHeading: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
     color: '#0F172A',
+  },
+  modalCloseIconBtnInline: {
+    padding: 6,
+    borderRadius: 999,
+    backgroundColor: '#F1F5F9',
   },
   modalCloseIconBtn: {
     position: 'absolute',
     top: 14,
     right: 14,
     padding: 6,
-    borderRadius: 12,
+    borderRadius: 999,
     backgroundColor: '#F1F5F9',
     zIndex: 10,
   },
   categoryModalList: {
-    gap: 8,
+    gap: 6,
   },
   categoryModalItem: {
-    paddingVertical: 12,
-    paddingHorizontal: 14,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
     borderRadius: 12,
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
   },
   categoryModalItemActive: {
-    backgroundColor: '#0047BA',
-    borderColor: '#0047BA',
+    backgroundColor: '#EFF6FF',
   },
   categoryModalItemText: {
     fontSize: 13,
@@ -1377,13 +1688,19 @@ const styles = StyleSheet.create({
     color: '#334155',
   },
   categoryModalItemTextActive: {
-    color: '#FFFFFF',
-    fontWeight: '700',
+    color: '#0047BA',
   },
 
+  // BOOK DETAILS MODAL
   modalBookHeader: {
     paddingRight: 32,
     marginBottom: 12,
+  },
+  modalBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 6,
   },
   modalCategoryBadge: {
     backgroundColor: '#EFF6FF',
@@ -1392,13 +1709,16 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     paddingHorizontal: 8,
     paddingVertical: 2.5,
-    alignSelf: 'flex-start',
-    marginBottom: 6,
   },
   modalCategoryBadgeText: {
-    fontSize: 10,
+    fontSize: 10.5,
     fontWeight: '700',
     color: '#0052CC',
+  },
+  modalAccessionTop: {
+    fontSize: 11,
+    color: '#64748B',
+    fontWeight: '600',
   },
   modalBookTitle: {
     fontSize: 16,
@@ -1413,7 +1733,7 @@ const styles = StyleSheet.create({
   },
   modalAuthorBold: {
     fontWeight: '700',
-    color: '#1E293B',
+    color: '#0F172A',
   },
   modalStockCallout: {
     flexDirection: 'row',
@@ -1422,7 +1742,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 12,
     padding: 10,
-    marginBottom: 14,
+    marginBottom: 12,
   },
   modalStockTitle: {
     fontSize: 12,
@@ -1436,7 +1756,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
-    marginBottom: 16,
+    marginBottom: 14,
   },
   detailItem: {
     width: '48%',
@@ -1463,8 +1783,109 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#0F172A',
   },
+  copiesSection: {
+    gap: 8,
+    marginBottom: 12,
+  },
+  copiesSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  copiesTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  copiesSectionTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  copiesCountLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  copiesListBox: {
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 12,
+    overflow: 'hidden',
+  },
+  copyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+    backgroundColor: '#FFFFFF',
+  },
+  copyRowLast: {
+    borderBottomWidth: 0,
+  },
+  copyMainText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  copySubText: {
+    fontSize: 10.5,
+    color: '#64748B',
+    marginTop: 1,
+  },
+  copyStatusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  copyStatusText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+  },
+  copiesFallbackBox: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 12,
+    padding: 12,
+    alignItems: 'center',
+  },
+  copiesFallbackText: {
+    fontSize: 11.5,
+    color: '#64748B',
+    textAlign: 'center',
+  },
+  copiesFallbackAvail: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#15803D',
+    marginTop: 4,
+  },
+  copiesFallbackOut: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#DC2626',
+    marginTop: 4,
+  },
+  circulationHintRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 12,
+  },
+  circulationHintText: {
+    flex: 1,
+    fontSize: 11,
+    color: '#64748B',
+  },
   modalDoneBtn: {
-    backgroundColor: '#0047BA',
+    backgroundColor: '#0F172A',
     borderRadius: 12,
     paddingVertical: 11,
     alignItems: 'center',

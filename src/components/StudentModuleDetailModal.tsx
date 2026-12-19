@@ -802,16 +802,13 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
             history: historyRes.data?.data || [],
           });
         } else if (module.id === 'library') {
-          const [booksRes, catRes, historyRes] = await Promise.all([
-            api.get('/library/books', { params: { limit: 100 } }).catch((err) => {
+          const [booksRes, catRes, shelfRes] = await Promise.all([
+            api.get('/library/books', { params: { page: 1, limit: 12, sort: 'title_asc' } }).catch((err) => {
               logger.warn('MODULE_DETAIL', `Failed to fetch library books: ${err.message}`);
               return { data: { success: false, data: { books: [] } } };
             }),
             api.get('/library/categories').catch(() => ({ data: { success: false, data: [] } })),
-            api.get('/library/my-history').catch((err) => {
-              logger.warn('MODULE_DETAIL', `Failed to fetch student library history: ${err.message}`);
-              return { data: { success: false, data: { history: [] } } };
-            }),
+            api.get('/library/shelves').catch(() => ({ data: { success: false, data: [] } })),
           ]);
 
           const rawData = booksRes.data?.data;
@@ -824,23 +821,17 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
             booksList = booksRes.data.books;
           }
 
-          const rawHistory = historyRes.data?.data;
-          let historyList: any[] = [];
-          if (Array.isArray(rawHistory?.history)) {
-            historyList = rawHistory.history;
-          } else if (Array.isArray(rawHistory)) {
-            historyList = rawHistory;
-          } else if (Array.isArray(historyRes.data?.history)) {
-            historyList = historyRes.data.history;
-          }
-
-          const categoriesList = Array.isArray(catRes.data?.data)
-            ? catRes.data.data
-            : [];
+          const categoriesList = Array.isArray(catRes.data?.data) ? catRes.data.data : [];
+          const shelvesList = Array.isArray(shelfRes.data?.data) ? shelfRes.data.data : [];
 
           setData({
             books: booksList,
-            history: historyList,
+            pagination: rawData?.pagination || {
+              total: booksList.length,
+              page: 1,
+              limit: 12,
+              totalPages: 1,
+            },
             stats: rawData?.stats || {
               totalTitles: booksList.length,
               availableCopies: booksList.reduce(
@@ -855,9 +846,11 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
               categoriesCount: new Set(booksList.map((b: any) => b.category).filter(Boolean)).size,
             },
             categories: categoriesList,
-            isConnected:
-              booksRes.data?.isConnected !== false &&
-              historyRes.data?.isConnected !== false,
+            shelves: shelvesList,
+            library: rawData?.library || booksRes.data?.library || null,
+            hasMappedLibrary:
+              rawData?.hasMappedLibrary !== false && booksRes.data?.hasMappedLibrary !== false,
+            isConnected: booksRes.data?.isConnected !== false,
           });
         } else if (module.id === 'transport') {
           const res = await api
@@ -1257,7 +1250,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
 
             {/* 7. Campus Library */}
             {module.id === 'library' && (
-              <StudentLibraryView data={data} />
+              <StudentLibraryView data={data} onRefresh={() => fetchModuleData(true)} />
             )}
 
             {/* 8. Transport Details */}

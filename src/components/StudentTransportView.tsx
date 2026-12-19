@@ -227,6 +227,14 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
   const [mapFocusMode, setMapFocusMode] = useState<'bus' | 'stop' | 'campus' | 'fit'>('bus');
   const [isManualMapMove, setIsManualMapMove] = useState(false);
   const [animatedBusCoords, setAnimatedBusCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [isEveningTrip, setIsEveningTrip] = useState(() => new Date().getHours() >= 14);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setIsEveningTrip(new Date().getHours() >= 14);
+    }, 60000);
+    return () => clearInterval(timer);
+  }, []);
 
   const pollIntervalRef = useRef<any>(null);
   const webViewRef = useRef<any>(null);
@@ -436,27 +444,33 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
     return null;
   }, [activePass, allRouteStages]);
 
-  // Student's stage index (1-based)
+  // Ordered stages for active trip direction (Morning: Origin -> Campus, Evening >= 2 PM: Campus -> Origin)
+  const orderedRouteStages: any[] = useMemo(
+    () => (isEveningTrip ? [...allRouteStages].reverse() : allRouteStages),
+    [allRouteStages, isEveningTrip]
+  );
+
+  // Student's stage index (1-based on active trip direction)
   const studentStageIndex = useMemo(() => {
-    if (!activePass?.stopName || !allRouteStages.length) return null;
+    if (!activePass?.stopName || !orderedRouteStages.length) return null;
     const target = String(activePass.stopName).trim().toLowerCase();
-    const idx = allRouteStages.findIndex(
+    const idx = orderedRouteStages.findIndex(
       (s) => s.stageName && String(s.stageName).trim().toLowerCase() === target
     );
     return idx !== -1 ? idx + 1 : null;
-  }, [activePass, allRouteStages]);
+  }, [activePass, orderedRouteStages]);
 
   const timelineCols = 5;
 
   const busRouteProgress = useMemo(
     () =>
       computeBusRouteProgress(
-        allRouteStages,
+        orderedRouteStages,
         animatedBusCoords
           ? { latitude: animatedBusCoords.lat, longitude: animatedBusCoords.lng }
           : liveBusData?.location
       ),
-    [allRouteStages, animatedBusCoords, liveBusData]
+    [orderedRouteStages, animatedBusCoords, liveBusData]
   );
 
   const serpentineRows = useMemo(() => {
@@ -1202,7 +1216,7 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
   const destinationDisplayName =
     activePass.routeDetails?.destination?.name || 'Pydah College Campus';
 
-  const totalStages = allRouteStages.length;
+  const totalStages = orderedRouteStages.length;
   const crossedCount = busRouteProgress.hasGps
     ? Math.max(0, Math.min(totalStages, busRouteProgress.reachedIdx + 1))
     : 0;
@@ -1211,7 +1225,7 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
     : 0;
   const nextStageName =
     totalStages > 0 && busRouteProgress.reachedIdx < totalStages - 1
-      ? allRouteStages[nextStageIdx]?.stageName
+      ? orderedRouteStages[nextStageIdx]?.stageName
       : null;
 
   // Vehicle status tag (Moving / Idle / Stopped / Offline) from live GPS API
@@ -1425,7 +1439,7 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
                 ]}
               />
             )}
-            {allRouteStages.slice(0, 10).map((_: any, idx: number) => {
+            {orderedRouteStages.slice(0, 10).map((_: any, idx: number) => {
               const stepCount = Math.min(totalStages, 10);
               const dotPct = stepCount > 1 ? (idx / (stepCount - 1)) * 100 : 0;
               const mappedIdx =
@@ -1487,8 +1501,8 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
         </View>
 
         <View style={{ marginTop: 6 }}>
-          {allRouteStages.map((stage: any, index: number) => {
-            const isLast = index === allRouteStages.length - 1;
+          {orderedRouteStages.map((stage: any, index: number) => {
+            const isLast = index === orderedRouteStages.length - 1;
             const isStudentStop = studentStageIndex != null && index + 1 === studentStageIndex;
             const isBusHere =
               busRouteProgress.hasGps &&
@@ -1497,7 +1511,8 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
             const isPassed =
               busRouteProgress.hasGps && busRouteProgress.reachedIdx > index && !isBusHere;
             const metrics = getStageMetrics(stage);
-            const timeLabel = metrics?.morningScheduledTime || '';
+            const timeLabel =
+              (isEveningTrip ? metrics?.eveningScheduledTime : metrics?.morningScheduledTime) || '';
             const statusTime = isPassed
               ? `${index === 0 ? pt('Left') : pt('Crossed')}${timeLabel ? ` ${timeLabel}` : ''}`
               : isBusHere

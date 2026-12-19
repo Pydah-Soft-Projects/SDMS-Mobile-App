@@ -148,6 +148,7 @@ const computeBusRouteProgress = (stages: any[], liveLocation: any) => {
       atStageIndex: nearestIdx,
       inTransitAfterIdx: null as number | null,
       reachedIdx: nearestIdx,
+      progressPct: stages.length > 1 ? (nearestIdx / (stages.length - 1)) * 100 : 100,
       statusText: `At ${stages[nearestIdx].stageName}`,
     };
   }
@@ -158,6 +159,7 @@ const computeBusRouteProgress = (stages: any[], liveLocation: any) => {
       atStageIndex: 0,
       inTransitAfterIdx: null as number | null,
       reachedIdx: 0,
+      progressPct: 100,
       statusText: `Near ${stages[0].stageName}`,
     };
   }
@@ -178,11 +180,17 @@ const computeBusRouteProgress = (stages: any[], liveLocation: any) => {
     }
   }
 
+  const dFrom = dists[bestSegIdx] || 0;
+  const dTo = dists[bestSegIdx + 1] || 0;
+  const segT = dFrom + dTo > 0 ? Math.max(0, Math.min(1, dFrom / (dFrom + dTo))) : 0;
+  const progressPct = Math.max(0, Math.min(100, ((bestSegIdx + segT) / (stages.length - 1)) * 100));
+
   return {
     hasGps: true,
     atStageIndex: null as number | null,
     inTransitAfterIdx: bestSegIdx,
     reachedIdx: bestSegIdx,
+    progressPct,
     statusText: `Between ${stages[bestSegIdx].stageName} → ${stages[bestSegIdx + 1].stageName}`,
   };
 };
@@ -218,6 +226,7 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
   const [heroCardHeight, setHeroCardHeight] = useState(190);
   const [mapFocusMode, setMapFocusMode] = useState<'bus' | 'stop' | 'campus' | 'fit'>('bus');
   const [isManualMapMove, setIsManualMapMove] = useState(false);
+  const [animatedBusCoords, setAnimatedBusCoords] = useState<{ lat: number; lng: number } | null>(null);
 
   const pollIntervalRef = useRef<any>(null);
   const webViewRef = useRef<any>(null);
@@ -440,8 +449,14 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
   const timelineCols = 5;
 
   const busRouteProgress = useMemo(
-    () => computeBusRouteProgress(allRouteStages, liveBusData?.location),
-    [allRouteStages, liveBusData]
+    () =>
+      computeBusRouteProgress(
+        allRouteStages,
+        animatedBusCoords
+          ? { latitude: animatedBusCoords.lat, longitude: animatedBusCoords.lng }
+          : liveBusData?.location
+      ),
+    [allRouteStages, animatedBusCoords, liveBusData]
   );
 
   const serpentineRows = useMemo(() => {
@@ -956,6 +971,7 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
             var speedMps = speed > 0 ? (speed * 1000) / 3600 : 8;
             var durationMs = Math.max(900, Math.min(5800, (totalDist / speedMps) * 1000));
             var startTime = performance.now();
+            var lastPostTime = 0;
 
             function step(now) {
               var elapsed = now - startTime;
@@ -982,6 +998,13 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
 
               window.busMarker.setLatLng(currentBusPos);
               setArrowHeading(segBearing);
+
+              if (window.ReactNativeWebView && (now - lastPostTime >= 120 || tGlobal >= 1)) {
+                lastPostTime = now;
+                window.ReactNativeWebView.postMessage(
+                  JSON.stringify({ type: 'anim_pos', lat: curLat, lng: curLng })
+                );
+              }
 
               if (moving) {
                 var reachedPts = waypoints.slice(1, segIdx + 1);
@@ -1257,6 +1280,8 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
                 if (payload.type === 'manual_map_move') {
                   isManualMapMoveRef.current = true;
                   setIsManualMapMove(true);
+                } else if (payload.type === 'anim_pos' && payload.lat != null && payload.lng != null) {
+                  setAnimatedBusCoords({ lat: Number(payload.lat), lng: Number(payload.lng) });
                 }
               } catch {}
             }}
@@ -1388,47 +1413,55 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
           </View>
         </View>
 
-        {/* Horizontal Route Stage Progress Dots */}
+        {/* Horizontal Route Stage Progress Line (Synced with Map Animation) */}
         {totalStages > 0 && (
           <View style={styles.liveTrackWrap}>
-            {allRouteStages.slice(0, 10).map((st: any, idx: number) => {
+            <View style={styles.liveTrackBgLine} />
+            {busRouteProgress.hasGps && (
+              <View
+                style={[
+                  styles.liveTrackFillLine,
+                  { width: `${Math.max(0, Math.min(100, (busRouteProgress as any).progressPct || 0))}%` },
+                ]}
+              />
+            )}
+            {allRouteStages.slice(0, 10).map((_: any, idx: number) => {
               const stepCount = Math.min(totalStages, 10);
+              const dotPct = stepCount > 1 ? (idx / (stepCount - 1)) * 100 : 0;
               const mappedIdx =
                 totalStages <= 10 ? idx : Math.round((idx / (stepCount - 1)) * (totalStages - 1));
-              const isBusHere =
+              const progressPct = (busRouteProgress as any).progressPct || 0;
+              const isPassed =
                 busRouteProgress.hasGps &&
-                (busRouteProgress.atStageIndex === mappedIdx ||
-                  busRouteProgress.inTransitAfterIdx === mappedIdx ||
-                  (idx === 0 && busRouteProgress.reachedIdx < 0));
-              const isPassed = busRouteProgress.hasGps && busRouteProgress.reachedIdx > mappedIdx;
+                (progressPct >= dotPct - 0.5 || busRouteProgress.reachedIdx > mappedIdx);
               const isStudentStop =
                 studentStageIndex != null && mappedIdx + 1 === studentStageIndex;
-              const isLast = idx === stepCount - 1;
 
               return (
-                <React.Fragment key={`prog_${idx}`}>
-                  {isBusHere ? (
-                    <View style={styles.liveTrackBusNode}>
-                      <Bus size={13} color="#0B1E36" />
-                    </View>
-                  ) : isStudentStop && !isPassed ? (
+                <View
+                  key={`prog_${idx}`}
+                  style={[styles.liveTrackDotAnchor, { left: `${dotPct}%` }]}
+                >
+                  {isStudentStop && !isPassed ? (
                     <View style={styles.liveTrackStudentRing} />
                   ) : isPassed ? (
                     <View style={styles.liveTrackPassedDot} />
                   ) : (
                     <View style={styles.liveTrackPendingDot} />
                   )}
-                  {!isLast && (
-                    <View
-                      style={[
-                        styles.liveTrackLine,
-                        isPassed && styles.liveTrackLinePassed,
-                      ]}
-                    />
-                  )}
-                </React.Fragment>
+                </View>
               );
             })}
+            {busRouteProgress.hasGps && (
+              <View
+                style={[
+                  styles.liveTrackBusNodeMoving,
+                  { left: `${Math.max(0, Math.min(100, (busRouteProgress as any).progressPct || 0))}%` },
+                ]}
+              >
+                <Bus size={13} color="#0B1E36" />
+              </View>
+            )}
           </View>
         )}
 
@@ -3206,9 +3239,45 @@ const styles = StyleSheet.create({
     letterSpacing: 0.2,
   },
   liveTrackWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    position: 'relative',
+    height: 26,
+    justifyContent: 'center',
     marginBottom: 12,
+    marginHorizontal: 8,
+  },
+  liveTrackBgLine: {
+    height: 2.5,
+    width: '100%',
+    backgroundColor: '#334155',
+    borderRadius: 2,
+  },
+  liveTrackFillLine: {
+    position: 'absolute',
+    left: 0,
+    height: 2.5,
+    backgroundColor: '#2DD4BF',
+    borderRadius: 2,
+  },
+  liveTrackDotAnchor: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
+    marginLeft: -6,
+  },
+  liveTrackBusNodeMoving: {
+    position: 'absolute',
+    top: 1,
+    marginLeft: -12,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#2DD4BF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: 'rgba(45,212,191,0.35)',
+    zIndex: 10,
   },
   liveTrackPassedDot: {
     width: 10,

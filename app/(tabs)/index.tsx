@@ -1160,7 +1160,7 @@ function StudentDashboardView() {
 
             {/* 7. CAMPUS HIGHLIGHTS CAROUSEL (only shown when events exist & enabled) */}
             {isEnabled('events') && eventItems.length > 0 && (
-              <>
+              <View style={styles.highlightsSection}>
                 <View style={styles.sectionPlainHeader}>
                   <View style={styles.sectionTitleGroup}>
                     <View style={styles.tealAccentBar} />
@@ -1248,7 +1248,7 @@ function StudentDashboardView() {
                     ))}
                   </View>
                 )}
-              </>
+              </View>
             )}
 
             {/* 8. SPOTLIGHT CARD */}
@@ -2092,6 +2092,9 @@ const styles = StyleSheet.create({
   },
 
   // Campus Highlights
+  highlightsSection: {
+    marginBottom: 24,
+  },
   highlightCard: {
     borderRadius: 22,
     padding: 18,
@@ -2148,8 +2151,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    marginTop: 10,
-    marginBottom: 16,
+    marginTop: 12,
+    marginBottom: 0,
   },
   dotIndicator: {
     height: 6,

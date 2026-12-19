@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StudentModuleView } from '../../src/components/StudentModuleDetailModal';
 import { getStudentModuleById } from '../../src/components/StudentSidebarDrawer';
 import { useAuth } from '../../src/context/AuthContext';
+import studentService from '../../src/services/studentService';
 import RegistrationPendingModal from '../../src/components/RegistrationPendingModal';
 import {
   isAllowedWhenRegistrationPending,
@@ -16,17 +17,40 @@ export default function StudentModuleScreen() {
   const { id, clubId } = useLocalSearchParams();
   const moduleId = String(id || '');
 
-  React.useEffect(() => {
-    if (moduleId === 'timetable') {
-      router.replace('/(tabs)/attendance' as any);
-    }
-  }, [moduleId, router]);
+  const isMergedClassesModule =
+    moduleId === 'timetable' || moduleId === 'academic' || moduleId === 'academic-content';
 
-  if (moduleId === 'timetable') {
+  const [layoutSettings, setLayoutSettings] = React.useState<Record<string, boolean>>({});
+  const moduleItem = getStudentModuleById(moduleId);
+
+  React.useEffect(() => {
+    const unsub = studentService.subscribeLayoutSettings((s) => {
+      if (s) setLayoutSettings(s);
+    });
+    studentService.getLayoutSettings().then((s) => {
+      if (s) setLayoutSettings(s);
+    });
+    return unsub;
+  }, []);
+
+  const isDisabledByLayout =
+    userType === 'student' &&
+    Boolean(moduleItem?.layoutKey) &&
+    layoutSettings[moduleItem.layoutKey] === false;
+
+  React.useEffect(() => {
+    if (isMergedClassesModule) {
+      router.replace('/(tabs)/attendance' as any);
+    } else if (moduleId === 'my-documents') {
+      router.replace('/student-module/services' as any);
+    } else if (isDisabledByLayout) {
+      router.replace('/(tabs)' as any);
+    }
+  }, [isMergedClassesModule, isDisabledByLayout, moduleId, router]);
+
+  if (isMergedClassesModule || moduleId === 'my-documents' || isDisabledByLayout) {
     return <View style={{ flex: 1, backgroundColor: '#F1F5F9' }} />;
   }
-
-  const moduleItem = getStudentModuleById(moduleId);
 
   const isRestricted =
     isRegistrationPendingForUser(user, userType) &&

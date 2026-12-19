@@ -1,5 +1,5 @@
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import React, { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import {
@@ -17,6 +17,7 @@ import {
   Dimensions,
   Animated,
   Text,
+  Share,
 } from 'react-native';
 import {
   Bell,
@@ -167,6 +168,28 @@ export default function AnnouncementsScreen() {
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [events, setEvents] = useState<any[]>([]);
   const [polls, setPolls] = useState<any[]>([]);
+  const [eventCategory, setEventCategory] = useState<string>('All');
+  const [eventScope, setEventScope] = useState<'all' | 'registered'>('all');
+
+  const eventCategories = useMemo(() => {
+    const set = new Set<string>(['All']);
+    for (const ev of events) {
+      const cat = String(ev?.event_type || '').trim();
+      if (cat) set.add(cat.charAt(0).toUpperCase() + cat.slice(1).toLowerCase());
+    }
+    return Array.from(set);
+  }, [events]);
+
+  const filteredEvents = useMemo(() => {
+    return (events || []).filter((ev) => {
+      if (eventScope === 'registered' && !(ev.is_registered || ev.registered)) return false;
+      if (eventCategory !== 'All') {
+        const cat = String(ev?.event_type || '').trim().toLowerCase();
+        if (cat !== eventCategory.toLowerCase()) return false;
+      }
+      return true;
+    });
+  }, [events, eventScope, eventCategory]);
 
   // Pagination states
   const [hasMoreMap, setHasMoreMap] = useState<{
@@ -506,7 +529,11 @@ export default function AnnouncementsScreen() {
           <ChevronLeft size={22} color="#0B1E36" />
         </TouchableOpacity>
         <Text style={styles.notifScreenTitle}>
-          {isStaff ? 'Campus Circulars' : 'Notifications'}
+          {activeTab === 'events'
+            ? 'Campus highlights'
+            : isStaff
+            ? 'Campus Circulars'
+            : 'Notifications'}
         </Text>
       </View>
 
@@ -743,128 +770,147 @@ export default function AnnouncementsScreen() {
             ) : null}
           </View>
 
-          {/* TAB 2: CAMPUS EVENTS */}
+          {/* TAB 2: CAMPUS EVENTS (Redesigned Campus Highlights UI) */}
           <View style={{ display: activeTab === 'events' ? 'flex' : 'none' }}>
-            {events.length > 0 ? (
-              events.map((event: any, idx: number) => {
-                  const formattedDate = event.event_date
-                    ? new Date(event.event_date).toLocaleDateString('en-IN', {
-                        day: 'numeric',
-                        month: 'short',
-                        year: 'numeric',
-                      })
-                    : 'Scheduled';
+            {/* Segmented Pill Switch (Events | Registered) */}
+            <View style={styles.evSegmentTrack}>
+              <TouchableOpacity
+                style={[styles.evSegmentBtn, eventScope === 'all' && styles.evSegmentBtnActive]}
+                onPress={() => setEventScope('all')}
+                activeOpacity={0.85}
+              >
+                <Text style={[styles.evSegmentText, eventScope === 'all' && styles.evSegmentTextActive]}>
+                  {pt('Events')}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.evSegmentBtn, eventScope === 'registered' && styles.evSegmentBtnActive]}
+                onPress={() => setEventScope('registered')}
+                activeOpacity={0.85}
+              >
+                <Text style={[styles.evSegmentText, eventScope === 'registered' && styles.evSegmentTextActive]}>
+                  {pt('Registered')}
+                </Text>
+              </TouchableOpacity>
+            </View>
 
+            {/* Category Filter Pills */}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.evCatRow}
+            >
+              {eventCategories.map((cat: string) => {
+                const isActive = eventCategory === cat;
+                return (
+                  <TouchableOpacity
+                    key={cat}
+                    style={[styles.evCatPill, isActive && styles.evCatPillActive]}
+                    onPress={() => setEventCategory(cat)}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={[styles.evCatText, isActive && styles.evCatTextActive]}>{cat}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+
+            {filteredEvents.length > 0 ? (
+              filteredEvents.map((event: any, idx: number) => {
+                  const evDate = event.event_date ? new Date(event.event_date) : null;
+                  const dayNum = evDate && !Number.isNaN(evDate.getTime()) ? String(evDate.getDate()) : '—';
+                  const monStr = evDate && !Number.isNaN(evDate.getTime())
+                    ? evDate.toLocaleDateString('en-US', { month: 'short' })
+                    : 'Soon';
                   const isRegistered = event.is_registered || event.registered;
                   const isProcessing = registeringEventId === event.id;
 
                   return (
                     <TouchableOpacity
                       key={event.id || idx}
-                      style={styles.card}
-                      activeOpacity={0.9}
+                      style={styles.evCard}
+                      activeOpacity={0.92}
                       onPress={() => setSelectedDetail({ type: 'event', data: event })}
                     >
-                      <View style={styles.cardHeader}>
-                        <View style={[styles.priorityBadge, { backgroundColor: '#EFF6FF' }]}>
-                          <Sparkles size={12} color="#2563EB" />
-                          <Text style={[styles.priorityText, { color: '#1D4ED8' }]}>
-                            {String(event.event_type || 'CAMPUS EVENT').toUpperCase()}
-                          </Text>
-                        </View>
-                        <View style={styles.dateRow}>
-                          <Calendar size={12} color="#94A3B8" />
-                          <Text style={styles.dateText}>{formattedDate}</Text>
-                        </View>
-                      </View>
-
-                      <Text style={styles.title} numberOfLines={2}>
-                        {event.title}
-                      </Text>
-
-                      {/* Event Poster */}
-                      <View style={styles.cardImageWrapper}>
+                      <View style={styles.evBannerBox}>
                         <SafeAnnouncementImage
-                          uri={event.image_url || event.poster_url}
-                          style={styles.cardImage}
-                          resizeMode="contain"
+                          uri={event.image_url || event.poster_url || event.banner_image}
+                          style={styles.evBannerImg}
+                          resizeMode="cover"
                           index={idx}
                         />
-                        <View style={styles.imageTapHint}>
-                          <Maximize2 size={11} color="#FFFFFF" />
-                          <Text style={styles.imageTapHintText}>{pt('Tap for full view')}</Text>
-                        </View>
-                      </View>
-
-                      {/* Event Meta Row (Time & Venue) */}
-                      <View style={styles.eventMetaRow}>
-                        {event.start_time ? (
-                          <View style={styles.metaItem}>
-                            <Clock size={13} color="#64748B" />
-                            <Text style={styles.metaItemText}>
-                              {event.start_time} {event.end_time ? `- ${event.end_time}` : ''}
-                            </Text>
-                          </View>
-                        ) : null}
-
-                        {event.location || event.venue ? (
-                          <View style={styles.metaItem}>
-                            <MapPin size={13} color="#64748B" />
-                            <Text style={styles.metaItemText}>
-                              {event.location || event.venue}
-                            </Text>
-                          </View>
-                        ) : null}
-                      </View>
-
-                      {event.description ? (
-                        <View style={styles.bodyContainer}>
-                          <Text style={styles.body} numberOfLines={3} ellipsizeMode="tail">
-                            {event.description}
+                        <View style={styles.evCatBadge}>
+                          <Text style={styles.evCatBadgeText}>
+                            {String(event.event_type || 'EVENT').toUpperCase()}
                           </Text>
-                          <View style={styles.readMoreRow}>
-                            <Text style={styles.readMoreText}>{pt('Read more')}</Text>
-                            <ChevronRight size={14} color="#1E3A8A" />
-                          </View>
                         </View>
-                      ) : null}
+                        <View style={styles.evDateFloat}>
+                          <Text style={styles.evDateDay}>{dayNum}</Text>
+                          <Text style={styles.evDateMon}>{monStr}</Text>
+                        </View>
+                      </View>
 
-                      {/* Event Registration Action */}
-                      <TouchableOpacity
-                        style={[
-                          styles.eventActionBtn,
-                          isRegistered && styles.eventActionBtnRegistered,
-                        ]}
-                        onPress={(e) => {
-                          e.stopPropagation?.();
-                          handleEventRegistration(event);
-                        }}
-                        disabled={isProcessing}
-                        activeOpacity={0.8}
-                      >
-                        {isProcessing ? (
-                          <ActivityIndicator size="small" color="#FFFFFF" />
-                        ) : isRegistered ? (
-                          <>
-                            <CheckCircle2 size={16} color="#FFFFFF" />
-                            <Text style={styles.eventActionBtnText}>{pt('Registered • Tap to Cancel')}</Text>
-                          </>
-                        ) : (
-                          <>
-                            <CalendarDays size={16} color="#FFFFFF" />
-                            <Text style={styles.eventActionBtnText}>{pt('Register for Event')}</Text>
-                          </>
-                        )}
-                      </TouchableOpacity>
+                      <View style={styles.evBody}>
+                        <Text style={styles.evTitle} numberOfLines={2}>
+                          {event.title}
+                        </Text>
+                        <Text style={styles.evMetaLine} numberOfLines={1}>
+                          {[
+                            event.start_time || '',
+                            event.location || event.venue || 'Campus',
+                          ]
+                            .filter(Boolean)
+                            .join(' • ')}
+                        </Text>
+
+                        <View style={styles.evFooterRow}>
+                          <Text style={styles.evSpotsText} numberOfLines={1}>
+                            {event.max_participants
+                              ? `${event.max_participants} max spots`
+                              : isRegistered
+                              ? 'You are registered'
+                              : 'Open for students'}
+                          </Text>
+                          <TouchableOpacity
+                            style={[
+                              styles.evRegisterBtn,
+                              isRegistered && styles.evRegisterBtnDone,
+                            ]}
+                            onPress={(e) => {
+                              e.stopPropagation?.();
+                              if (isRegistered) {
+                                setSelectedDetail({ type: 'event', data: event });
+                              } else {
+                                handleEventRegistration(event);
+                              }
+                            }}
+                            disabled={isProcessing}
+                            activeOpacity={0.85}
+                          >
+                            {isProcessing ? (
+                              <ActivityIndicator size="small" color="#FFFFFF" />
+                            ) : (
+                              <Text
+                                style={[
+                                  styles.evRegisterBtnText,
+                                  isRegistered && { color: '#0F766E' },
+                                ]}
+                              >
+                                {isRegistered ? pt('Registered ✓') : pt('View & register')}
+                              </Text>
+                            )}
+                          </TouchableOpacity>
+                        </View>
+                      </View>
                     </TouchableOpacity>
                   );
                 })
               ) : (
                 <View style={styles.emptyContainer}>
                   <Calendar size={36} color="#CBD5E1" />
-                  <Text style={styles.emptyTitle}>{pt('No Upcoming Events')}</Text>
+                  <Text style={styles.emptyTitle}>{pt('No Campus Events')}</Text>
                   <Text style={styles.emptyText}>
-                    {pt('There are no scheduled campus events at this moment. Check back soon!')}
+                    {pt('No matching events found right now.')}
                   </Text>
                 </View>
               )}
@@ -1121,223 +1167,319 @@ export default function AnnouncementsScreen() {
       {/* ── DETAIL MODAL (FULL IMAGE & FULL DESCRIPTION) ── */}
       <Modal
         visible={!!selectedDetail}
-        animationType="fade"
-        transparent={true}
+        animationType="slide"
+        transparent={false}
         onRequestClose={() => setSelectedDetail(null)}
         statusBarTranslucent
       >
-        <View style={styles.modalBackdrop}>
-          <TouchableOpacity
-            style={styles.modalBackdropTouchDismiss}
-            activeOpacity={1}
-            onPress={() => setSelectedDetail(null)}
-          />
-          <View style={[styles.modalCard, { maxHeight: Dimensions.get('window').height * 0.9 }]}>
-            {/* Top Handle Pill */}
-            <View style={styles.modalHandlePill} />
+        {selectedDetail?.type === 'event' ? (() => {
+          const ev = selectedDetail.data;
+          const evImgUri = ev.image_url || ev.poster_url || ev.banner_image;
+          const evDateStr = ev.event_date
+            ? new Date(ev.event_date).toLocaleDateString('en-US', {
+                weekday: 'short',
+                day: 'numeric',
+                month: 'short',
+              })
+            : '';
+          const whenText = [evDateStr, [ev.start_time, ev.end_time].filter(Boolean).join(' to ')]
+            .filter(Boolean)
+            .join(', ');
+          const organizerText = ev.organizer || ev.club_name || ev.coordinator || ev.host || '';
+          const venueText = ev.location || ev.venue || '';
+          const feeText =
+            ev.fee && Number(ev.fee) > 0
+              ? `₹${Number(ev.fee).toLocaleString('en-IN')}`
+              : ev.registration_fee && Number(ev.registration_fee) > 0
+              ? `₹${Number(ev.registration_fee).toLocaleString('en-IN')}`
+              : 'Free';
+          const formatText = ev.max_team_size
+            ? `Team of ${ev.max_team_size}`
+            : ev.team_size
+            ? `Team of ${ev.team_size}`
+            : ev.format || '';
+          const isReg = Boolean(ev.is_registered || ev.registered);
+          const isBusy = registeringEventId === ev.id;
 
-            {/* Header Row: Badge, Date, Close Button */}
-            <View style={styles.modalHeaderRow}>
-              <View style={{ flex: 1, paddingRight: 8 }}>
-                <View style={styles.modalCategoryRow}>
-                  {selectedDetail?.type === 'announcement' ? (
-                    <View
-                      style={[
-                        styles.priorityBadge,
-                        { backgroundColor: getPriorityStyle(selectedDetail.data.priority).bg },
-                      ]}
-                    >
-                      <AlertCircle size={12} color={getPriorityStyle(selectedDetail.data.priority).text} />
-                      <Text
-                        style={[
-                          styles.priorityText,
-                          { color: getPriorityStyle(selectedDetail.data.priority).text },
-                        ]}
-                      >
-                        {String(selectedDetail.data.priority || 'NORMAL').toUpperCase()}
-                      </Text>
-                    </View>
-                  ) : (
-                    <View style={[styles.priorityBadge, { backgroundColor: '#EFF6FF' }]}>
-                      <Sparkles size={12} color="#2563EB" />
-                      <Text style={[styles.priorityText, { color: '#1D4ED8' }]}>
-                        {String(selectedDetail?.data.event_type || 'CAMPUS EVENT').toUpperCase()}
-                      </Text>
-                    </View>
-                  )}
-                  <View style={styles.dateRow}>
-                    <Calendar size={12} color="#94A3B8" />
-                    <Text style={styles.dateText}>
-                      {selectedDetail?.type === 'announcement'
-                        ? new Date(selectedDetail.data.createdAt).toLocaleDateString('en-IN', {
-                            day: 'numeric',
-                            month: 'short',
-                            year: 'numeric',
-                          })
-                        : selectedDetail?.data.event_date
-                        ? new Date(selectedDetail.data.event_date).toLocaleDateString('en-IN', {
-                            day: 'numeric',
-                            month: 'short',
-                            year: 'numeric',
-                          })
-                        : 'Scheduled'}
-                    </Text>
-                  </View>
-                </View>
-              </View>
-
-              <TouchableOpacity
-                style={styles.modalCloseButton}
-                onPress={() => setSelectedDetail(null)}
-                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                activeOpacity={0.7}
+          return (
+            <View style={styles.evDetailScreen}>
+              <ScrollView
+                style={{ flex: 1 }}
+                contentContainerStyle={{ paddingBottom: 100 }}
+                showsVerticalScrollIndicator={false}
               >
-                <X size={18} color="#475569" />
-              </TouchableOpacity>
-            </View>
+                {/* Hero Banner */}
+                <View style={styles.evDetailHero}>
+                  <SafeAnnouncementImage
+                    uri={evImgUri}
+                    style={styles.evDetailHeroImg}
+                    resizeMode="cover"
+                    immediate={true}
+                  />
+                  <View style={styles.evDetailHeroOverlay} />
 
-            {/* Scrollable Content */}
-            <ScrollView
-              showsVerticalScrollIndicator={true}
-              contentContainerStyle={styles.modalScrollContent}
-              overScrollMode="never"
-            >
-              {/* Full Title */}
-              <Text style={styles.modalTitle}>{selectedDetail?.data.title}</Text>
-
-              {/* Event Time & Venue (if Event) */}
-              {selectedDetail?.type === 'event' && (
-                <View style={styles.eventMetaRow}>
-                  {selectedDetail.data.start_time ? (
-                    <View style={styles.metaItem}>
-                      <Clock size={13} color="#64748B" />
-                      <Text style={styles.metaItemText}>
-                        {selectedDetail.data.start_time}{' '}
-                        {selectedDetail.data.end_time ? `- ${selectedDetail.data.end_time}` : ''}
-                      </Text>
-                    </View>
-                  ) : null}
-
-                  {selectedDetail.data.location || selectedDetail.data.venue ? (
-                    <View style={styles.metaItem}>
-                      <MapPin size={13} color="#64748B" />
-                      <Text style={styles.metaItemText}>
-                        {selectedDetail.data.location || selectedDetail.data.venue}
-                      </Text>
-                    </View>
-                  ) : null}
-                </View>
-              )}
-
-              {/* FULL IMAGE (Non-cropped full view) */}
-              {(() => {
-                const imgUri =
-                  selectedDetail?.type === 'announcement'
-                    ? selectedDetail.data.imageUrl
-                    : selectedDetail?.data.image_url || selectedDetail?.data.poster_url;
-
-                if (!imgUri) return null;
-
-                return (
-                  <View style={styles.modalImageWrapper}>
-                    <SafeAnnouncementImage
-                      uri={imgUri}
-                      style={styles.modalFullImage}
-                      resizeMode="contain"
-                      immediate={true}
-                    />
+                  {/* Top Floating Bar: Back + Share */}
+                  <View style={[styles.evDetailTopBar, { paddingTop: Math.max(insets.top, 14) + 8 }]}>
                     <TouchableOpacity
-                      style={styles.zoomButton}
-                      onPress={() => setFullScreenImageUrl(getStaticFileUrl(imgUri))}
+                      style={styles.evDetailCircleBtn}
+                      onPress={() => setSelectedDetail(null)}
                       activeOpacity={0.85}
                     >
-                      <Maximize2 size={13} color="#FFFFFF" />
-                      <Text style={styles.zoomButtonText}>{pt('Full Screen')}</Text>
+                      <ChevronLeft size={22} color="#0B1E36" />
                     </TouchableOpacity>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      {evImgUri ? (
+                        <TouchableOpacity
+                          style={styles.evDetailShareBtn}
+                          onPress={() => setFullScreenImageUrl(getStaticFileUrl(evImgUri))}
+                          activeOpacity={0.85}
+                        >
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                            <Maximize2 size={14} color="#0B1E36" />
+                            <Text style={styles.evDetailShareText}>{pt('Full image')}</Text>
+                          </View>
+                        </TouchableOpacity>
+                      ) : null}
+                      <TouchableOpacity
+                        style={styles.evDetailShareBtn}
+                        onPress={() => {
+                          Share.share({
+                            message: `${ev.title}${whenText ? `\n${whenText}` : ''}${venueText ? `\nVenue: ${venueText}` : ''}`,
+                          }).catch(() => {});
+                        }}
+                        activeOpacity={0.85}
+                      >
+                        <Text style={styles.evDetailShareText}>{pt('Share')}</Text>
+                      </TouchableOpacity>
+                    </View>
                   </View>
-                );
-              })()}
 
-              {/* FULL DESCRIPTION CONTAINER */}
-              <View style={styles.modalBodyContainer}>
-                <Text style={styles.modalBodyHeading}>
-                  {selectedDetail?.type === 'announcement'
-                    ? pt('Official Circular Details')
-                    : pt('Event Overview & Information')}
-                </Text>
-                <Text style={styles.modalBodyText}>
-                  {selectedDetail?.type === 'announcement'
-                    ? selectedDetail?.data.content || pt('No additional content provided.')
-                    : selectedDetail?.data.description || pt('No additional description provided.')}
-                </Text>
-              </View>
-
-              {/* Category Pill */}
-              {selectedDetail?.data.category && (
-                <View style={[styles.footerRow, { marginBottom: 12 }]}>
-                  <View style={styles.categoryPill}>
-                    <Text style={styles.categoryText}>#{selectedDetail.data.category}</Text>
+                  {/* Hero Bottom Title & Organizer */}
+                  <View style={styles.evDetailHeroBottom}>
+                    <View style={styles.evDetailCatPill}>
+                      <Text style={styles.evDetailCatText}>
+                        {String(ev.event_type || 'EVENT').toUpperCase()}
+                      </Text>
+                    </View>
+                    <Text style={styles.evDetailTitle}>{ev.title}</Text>
+                    {organizerText ? (
+                      <Text style={styles.evDetailOrg}>by {organizerText} ›</Text>
+                    ) : null}
                   </View>
                 </View>
-              )}
 
-              {/* Actions: Attachment Button for Circular */}
-              {selectedDetail?.type === 'announcement' && selectedDetail.data.attachmentUrl ? (
-                <TouchableOpacity
-                  style={styles.attachmentButton}
-                  onPress={() => openAttachment(selectedDetail.data.attachmentUrl)}
-                  activeOpacity={0.8}
-                >
-                  <ExternalLink size={15} color="#FFFFFF" />
-                  <Text style={styles.attachmentButtonText}>{pt('Open Official Attachment')}</Text>
-                </TouchableOpacity>
-              ) : null}
+                {/* White Rounded Details Card */}
+                <View style={styles.evDetailBodyWrap}>
+                  <View style={styles.evDetailCard}>
+                    {whenText ? (
+                      <View style={[styles.evDetailRow, styles.evDetailDivider]}>
+                        <Text style={styles.evDetailLabel}>{pt('When')}</Text>
+                        <Text style={styles.evDetailValue}>{whenText}</Text>
+                      </View>
+                    ) : null}
 
-              {/* Actions: Event Registration Button for Events */}
-              {selectedDetail?.type === 'event' && (
+                    {venueText ? (
+                      <View style={[styles.evDetailRow, styles.evDetailDivider]}>
+                        <Text style={styles.evDetailLabel}>{pt('Venue')}</Text>
+                        <Text style={styles.evDetailValue}>{venueText}</Text>
+                      </View>
+                    ) : null}
+
+                    {organizerText ? (
+                      <View style={[styles.evDetailRow, styles.evDetailDivider]}>
+                        <Text style={styles.evDetailLabel}>{pt('Organiser')}</Text>
+                        <Text style={styles.evDetailValue}>{organizerText}</Text>
+                      </View>
+                    ) : null}
+
+                    {ev.eligibility || ev.target_audience ? (
+                      <View style={[styles.evDetailRow, styles.evDetailDivider]}>
+                        <Text style={styles.evDetailLabel}>{pt('Who can join')}</Text>
+                        <Text style={styles.evDetailValue}>{ev.eligibility || ev.target_audience}</Text>
+                      </View>
+                    ) : null}
+
+                    {formatText ? (
+                      <View style={[styles.evDetailRow, styles.evDetailDivider]}>
+                        <Text style={styles.evDetailLabel}>{pt('Format')}</Text>
+                        <Text style={styles.evDetailValue}>{formatText}</Text>
+                      </View>
+                    ) : null}
+
+                    <View style={[styles.evDetailRow, ev.description ? styles.evDetailDivider : null]}>
+                      <Text style={styles.evDetailLabel}>{pt('Fee')}</Text>
+                      <Text style={styles.evDetailValue}>{feeText}</Text>
+                    </View>
+
+                    {ev.description ? (
+                      <View style={{ paddingTop: 14 }}>
+                        <Text style={styles.evDetailDesc}>{ev.description}</Text>
+                      </View>
+                    ) : null}
+                  </View>
+                </View>
+              </ScrollView>
+
+              {/* Sticky Bottom CTA Button */}
+              <View style={[styles.evDetailFooter, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}>
                 <TouchableOpacity
-                  style={[
-                    styles.eventActionBtn,
-                    (selectedDetail.data.is_registered || selectedDetail.data.registered) &&
-                      styles.eventActionBtnRegistered,
-                    { marginTop: 10, marginBottom: 16 },
-                  ]}
+                  style={[styles.evDetailCtaBtn, isReg && styles.evDetailCtaBtnDone]}
                   onPress={async () => {
-                    await handleEventRegistration(selectedDetail.data);
+                    await handleEventRegistration(ev);
                     setSelectedDetail((prev) => {
                       if (!prev) return null;
                       const isNowReg = !(prev.data.is_registered || prev.data.registered);
                       return {
                         ...prev,
-                        data: {
-                          ...prev.data,
-                          is_registered: isNowReg,
-                          registered: isNowReg,
-                        },
+                        data: { ...prev.data, is_registered: isNowReg, registered: isNowReg },
                       };
                     });
                   }}
-                  disabled={registeringEventId === selectedDetail.data.id}
-                  activeOpacity={0.8}
+                  disabled={isBusy}
+                  activeOpacity={0.85}
                 >
-                  {registeringEventId === selectedDetail.data.id ? (
+                  {isBusy ? (
                     <ActivityIndicator size="small" color="#FFFFFF" />
-                  ) : (selectedDetail.data.is_registered || selectedDetail.data.registered) ? (
-                    <>
-                      <CheckCircle2 size={16} color="#FFFFFF" />
-                      <Text style={styles.eventActionBtnText}>{pt('Registered • Tap to Cancel')}</Text>
-                    </>
                   ) : (
-                    <>
-                      <CalendarDays size={16} color="#FFFFFF" />
-                      <Text style={styles.eventActionBtnText}>{pt('Register for Event')}</Text>
-                    </>
+                    <Text style={[styles.evDetailCtaText, isReg && { color: '#0F766E' }]}>
+                      {isReg ? pt('Registered • Tap to Cancel') : pt('Register for event')}
+                    </Text>
                   )}
                 </TouchableOpacity>
-              )}
-            </ScrollView>
-          </View>
-        </View>
+              </View>
+            </View>
+          );
+        })() : selectedDetail?.type === 'announcement' ? (() => {
+          const ann = selectedDetail.data;
+          const annDateStr = ann.createdAt
+            ? new Date(ann.createdAt).toLocaleDateString('en-US', {
+                weekday: 'short',
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric',
+              })
+            : 'Recent';
+          const priorityLabel = String(ann.priority || 'NORMAL').toUpperCase();
+
+          return (
+            <View style={styles.evDetailScreen}>
+              <ScrollView
+                style={{ flex: 1 }}
+                contentContainerStyle={{ paddingBottom: 100 }}
+                showsVerticalScrollIndicator={false}
+              >
+                {/* Hero Banner */}
+                <View style={styles.evDetailHero}>
+                  <SafeAnnouncementImage
+                    uri={ann.imageUrl}
+                    style={styles.evDetailHeroImg}
+                    resizeMode="cover"
+                    immediate={true}
+                  />
+                  <View style={styles.evDetailHeroOverlay} />
+
+                  {/* Top Floating Bar: Back + Share */}
+                  <View style={[styles.evDetailTopBar, { paddingTop: Math.max(insets.top, 14) + 8 }]}>
+                    <TouchableOpacity
+                      style={styles.evDetailCircleBtn}
+                      onPress={() => setSelectedDetail(null)}
+                      activeOpacity={0.85}
+                    >
+                      <ChevronLeft size={22} color="#0B1E36" />
+                    </TouchableOpacity>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      {ann.imageUrl ? (
+                        <TouchableOpacity
+                          style={styles.evDetailShareBtn}
+                          onPress={() => setFullScreenImageUrl(getStaticFileUrl(ann.imageUrl))}
+                          activeOpacity={0.85}
+                        >
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                            <Maximize2 size={14} color="#0B1E36" />
+                            <Text style={styles.evDetailShareText}>{pt('Full image')}</Text>
+                          </View>
+                        </TouchableOpacity>
+                      ) : null}
+                      <TouchableOpacity
+                        style={styles.evDetailShareBtn}
+                        onPress={() => {
+                          Share.share({
+                            message: `${ann.title}\n${ann.content || ''}`,
+                          }).catch(() => {});
+                        }}
+                        activeOpacity={0.85}
+                      >
+                        <Text style={styles.evDetailShareText}>{pt('Share')}</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+
+                  {/* Hero Bottom Title & Category */}
+                  <View style={styles.evDetailHeroBottom}>
+                    <View style={styles.evDetailCatPill}>
+                      <Text style={styles.evDetailCatText}>{priorityLabel}</Text>
+                    </View>
+                    <Text style={styles.evDetailTitle}>{ann.title}</Text>
+                    {ann.category ? (
+                      <Text style={styles.evDetailOrg}>#{ann.category} • {annDateStr}</Text>
+                    ) : (
+                      <Text style={styles.evDetailOrg}>{annDateStr}</Text>
+                    )}
+                  </View>
+                </View>
+
+                {/* White Rounded Details Card */}
+                <View style={styles.evDetailBodyWrap}>
+                  <View style={styles.evDetailCard}>
+                    <View style={[styles.evDetailRow, styles.evDetailDivider]}>
+                      <Text style={styles.evDetailLabel}>{pt('Published')}</Text>
+                      <Text style={styles.evDetailValue}>{annDateStr}</Text>
+                    </View>
+
+                    {ann.category ? (
+                      <View style={[styles.evDetailRow, styles.evDetailDivider]}>
+                        <Text style={styles.evDetailLabel}>{pt('Category')}</Text>
+                        <Text style={styles.evDetailValue}>{ann.category}</Text>
+                      </View>
+                    ) : null}
+
+                    <View style={[styles.evDetailRow, ann.content ? styles.evDetailDivider : null]}>
+                      <Text style={styles.evDetailLabel}>{pt('Priority')}</Text>
+                      <Text style={styles.evDetailValue}>{priorityLabel}</Text>
+                    </View>
+
+                    {ann.content ? (
+                      <View style={{ paddingTop: 14 }}>
+                        <Text style={styles.evDetailDesc}>{ann.content}</Text>
+                      </View>
+                    ) : null}
+                  </View>
+                </View>
+              </ScrollView>
+
+              {/* Sticky Bottom CTA Button */}
+              <View style={[styles.evDetailFooter, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}>
+                {ann.attachmentUrl ? (
+                  <TouchableOpacity
+                    style={styles.evDetailCtaBtn}
+                    onPress={() => openAttachment(ann.attachmentUrl)}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={styles.evDetailCtaText}>{pt('Open Official Attachment')}</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <TouchableOpacity
+                    style={styles.evDetailCtaBtn}
+                    onPress={() => setSelectedDetail(null)}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={styles.evDetailCtaText}>{pt('Done')}</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            </View>
+          );
+        })() : null}
       </Modal>
 
       {/* ── FULL SCREEN IMAGE VIEWER MODAL ── */}
@@ -2302,5 +2444,301 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '500',
     color: '#94A3B8',
+  },
+
+  // Campus Highlights (Events) Redesigned Styles
+  evSegmentTrack: {
+    flexDirection: 'row',
+    backgroundColor: '#E2E8F0',
+    borderRadius: 16,
+    padding: 4,
+    marginBottom: 12,
+  },
+  evSegmentBtn: {
+    flex: 1,
+    paddingVertical: 9,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  evSegmentBtnActive: {
+    backgroundColor: '#FFFFFF',
+  },
+  evSegmentText: {
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  evSegmentTextActive: {
+    color: '#0B1E36',
+    fontWeight: '700',
+  },
+  evCatRow: {
+    gap: 8,
+    paddingBottom: 14,
+  },
+  evCatPill: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  evCatPillActive: {
+    backgroundColor: '#0B1E36',
+    borderColor: '#0B1E36',
+  },
+  evCatText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#475569',
+  },
+  evCatTextActive: {
+    color: '#FFFFFF',
+  },
+  evCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginBottom: 14,
+  },
+  evBannerBox: {
+    width: '100%',
+    height: 168,
+    backgroundColor: '#0B1E36',
+    position: 'relative',
+  },
+  evBannerImg: {
+    width: '100%',
+    height: '100%',
+  },
+  evCatBadge: {
+    position: 'absolute',
+    top: 12,
+    left: 12,
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 10,
+  },
+  evCatBadgeText: {
+    color: '#0B1E36',
+    fontSize: 10.5,
+    fontWeight: '800',
+    letterSpacing: 0.4,
+  },
+  evDateFloat: {
+    position: 'absolute',
+    bottom: -16,
+    right: 14,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    shadowColor: '#0B1E36',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    elevation: 3,
+    minWidth: 48,
+  },
+  evDateDay: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0B1E36',
+    lineHeight: 19,
+  },
+  evDateMon: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  evBody: {
+    padding: 16,
+    paddingTop: 18,
+  },
+  evTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#0B1E36',
+    marginBottom: 4,
+    paddingRight: 52,
+  },
+  evMetaLine: {
+    fontSize: 12.5,
+    color: '#64748B',
+    marginBottom: 14,
+  },
+  evFooterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  evSpotsText: {
+    flex: 1,
+    fontSize: 12.5,
+    color: '#64748B',
+    fontWeight: '500',
+  },
+  evRegisterBtn: {
+    backgroundColor: '#0B1E36',
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 14,
+  },
+  evRegisterBtnDone: {
+    backgroundColor: '#CCFBF1',
+  },
+  evRegisterBtnText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+
+  // Event Details Full-Screen Modal
+  evDetailScreen: {
+    flex: 1,
+    backgroundColor: '#F1F5F9',
+  },
+  evDetailHero: {
+    height: 270,
+    backgroundColor: '#0B1E36',
+    position: 'relative',
+    justifyContent: 'space-between',
+  },
+  evDetailHeroImg: {
+    ...StyleSheet.absoluteFillObject,
+    width: '100%',
+    height: '100%',
+  },
+  evDetailHeroOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(11,30,54,0.62)',
+  },
+  evDetailTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    zIndex: 2,
+  },
+  evDetailCircleBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  evDetailShareBtn: {
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 20,
+  },
+  evDetailShareText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#0B1E36',
+  },
+  evDetailHeroBottom: {
+    paddingHorizontal: 20,
+    paddingBottom: 22,
+    zIndex: 2,
+  },
+  evDetailCatPill: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 12,
+    marginBottom: 10,
+  },
+  evDetailCatText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#0B1E36',
+    letterSpacing: 0.4,
+  },
+  evDetailTitle: {
+    fontSize: 26,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: -0.4,
+    marginBottom: 4,
+  },
+  evDetailOrg: {
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: '#2DD4BF',
+  },
+  evDetailBodyWrap: {
+    paddingHorizontal: 16,
+    paddingTop: 16,
+  },
+  evDetailCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    paddingHorizontal: 18,
+    paddingVertical: 6,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  evDetailRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    paddingVertical: 14,
+    gap: 12,
+  },
+  evDetailDivider: {
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  evDetailLabel: {
+    width: 96,
+    fontSize: 13,
+    color: '#64748B',
+    fontWeight: '500',
+  },
+  evDetailValue: {
+    flex: 1,
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#0B1E36',
+    lineHeight: 19,
+  },
+  evDetailDesc: {
+    fontSize: 13.5,
+    color: '#475569',
+    lineHeight: 20,
+    paddingBottom: 12,
+  },
+  evDetailFooter: {
+    backgroundColor: '#FFFFFF',
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+    paddingHorizontal: 16,
+    paddingTop: 12,
+  },
+  evDetailCtaBtn: {
+    backgroundColor: '#0B1E36',
+    borderRadius: 16,
+    height: 50,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  evDetailCtaBtnDone: {
+    backgroundColor: '#E6FBF6',
+  },
+  evDetailCtaText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
   },
 });

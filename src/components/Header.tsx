@@ -93,7 +93,7 @@ export const Header: React.FC<HeaderProps> = ({
         : title.toLowerCase().includes('good');
     if (shouldShow) {
       resolvedTagText = 'Buddy';
-      resolvedTagColor = tagColor || '#1E3A8A';
+      resolvedTagColor = tagColor || '#0F766E';
     }
   }
 
@@ -176,7 +176,7 @@ export const Header: React.FC<HeaderProps> = ({
               hitSlop={8}
               activeOpacity={0.7}
             >
-              <BellRing size={19} color="#0047BA" />
+              <BellRing size={19} color="#0B1E36" />
               {unreadCount > 0 && (
                 <View style={styles.badge}>
                   <Text style={styles.badgeText}>{unreadCount > 9 ? '9+' : unreadCount}</Text>
@@ -260,13 +260,13 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     fontSize: 16,
     fontWeight: '700',
-    color: '#0F172A',
+    color: '#0B1E36',
     letterSpacing: -0.2,
   },
   cursiveText: {
     fontFamily: 'DancingScript-Bold',
     fontSize: 20,
-    color: '#1E3A8A',
+    color: '#0F766E',
     marginLeft: 3,
     transform: [{ translateY: -1 }],
   },
@@ -319,12 +319,12 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#1E3A8A',
+    backgroundColor: '#0B1E36',
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
     borderWidth: 1.5,
-    borderColor: '#DBEAFE',
+    borderColor: '#CCFBF1',
   },
   profileBtnImg: {
     width: '100%',

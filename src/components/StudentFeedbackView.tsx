@@ -905,7 +905,7 @@ export const StudentFeedbackView: React.FC<StudentFeedbackViewProps> = ({
 
                 {/* Privacy Assurance Banner */}
                 <View style={styles.privacyNoteBox}>
-                  <AlertCircle size={14} color="#1E3A8A" />
+                  <AlertCircle size={14} color="#0B1E36" />
                   <Text style={styles.privacyNoteText}>
                     Your submission is 100% anonymous. Feedback is aggregated securely without revealing student identity to faculty.
                   </Text>
@@ -958,7 +958,7 @@ const styles = StyleSheet.create({
     marginBottom: 14,
     position: 'relative',
     justifyContent: 'center',
-    shadowColor: '#0047BA',
+    shadowColor: '#0F766E',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.16,
     shadowRadius: 8,
@@ -995,7 +995,7 @@ const styles = StyleSheet.create({
   heroEyebrowText: {
     fontSize: 9.5,
     fontWeight: '700',
-    color: '#DBEAFE',
+    color: '#CCFBF1',
     letterSpacing: 0.7,
   },
   heroTitle: {
@@ -1071,8 +1071,8 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   sessionPillActive: {
-    backgroundColor: '#1E3A8A',
-    borderColor: '#1E3A8A',
+    backgroundColor: '#0B1E36',
+    borderColor: '#0B1E36',
   },
   sessionPillText: {
     fontSize: 12,
@@ -1155,7 +1155,7 @@ const styles = StyleSheet.create({
   progressValue: {
     fontSize: 11.5,
     fontWeight: '700',
-    color: '#0047BA',
+    color: '#0F766E',
   },
   progressBarTrack: {
     height: 7,
@@ -1165,7 +1165,7 @@ const styles = StyleSheet.create({
   },
   progressBarFill: {
     height: '100%',
-    backgroundColor: '#0047BA',
+    backgroundColor: '#0F766E',
     borderRadius: 4,
   },
   // Segmented Buttons (All | Pending | Completed)
@@ -1200,7 +1200,7 @@ const styles = StyleSheet.create({
     color: '#64748B',
   },
   segmentBtnTextActive: {
-    color: '#0047BA',
+    color: '#0F766E',
     fontWeight: '700',
   },
   // Search Bar
@@ -1256,12 +1256,12 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   codeBadge: {
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
     paddingHorizontal: 7,
     paddingVertical: 2.5,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: '#DBEAFE',
+    borderColor: '#CCFBF1',
   },
   codeBadgeText: {
     color: '#1D4ED8',
@@ -1339,7 +1339,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#1E3A8A',
+    backgroundColor: '#0B1E36',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1381,7 +1381,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: '#1E3A8A',
+    backgroundColor: '#0B1E36',
     paddingVertical: 11,
     borderRadius: 10,
   },
@@ -1444,7 +1444,7 @@ const styles = StyleSheet.create({
   modalSubjectCode: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#1E3A8A',
+    color: '#0B1E36',
     letterSpacing: 0.5,
   },
   modalSubjectTitle: {
@@ -1569,8 +1569,8 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   optionPillActive: {
-    backgroundColor: '#1E3A8A',
-    borderColor: '#1E3A8A',
+    backgroundColor: '#0B1E36',
+    borderColor: '#0B1E36',
   },
   optionPillText: {
     fontSize: 12,
@@ -1597,8 +1597,8 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   yesNoBtnActive: {
-    backgroundColor: '#1E3A8A',
-    borderColor: '#1E3A8A',
+    backgroundColor: '#0B1E36',
+    borderColor: '#0B1E36',
   },
   yesNoBtnText: {
     fontSize: 13,
@@ -1656,8 +1656,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   checkboxPillActive: {
-    borderColor: '#1E3A8A',
-    backgroundColor: '#EFF6FF',
+    borderColor: '#0B1E36',
+    backgroundColor: '#F0FDFA',
   },
   checkboxPillText: {
     fontSize: 12.5,
@@ -1665,7 +1665,7 @@ const styles = StyleSheet.create({
     color: '#475569',
   },
   checkboxPillTextActive: {
-    color: '#1E3A8A',
+    color: '#0B1E36',
     fontWeight: '700',
   },
   checkboxIndicator: {
@@ -1679,23 +1679,23 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   checkboxIndicatorActive: {
-    borderColor: '#1E3A8A',
-    backgroundColor: '#1E3A8A',
+    borderColor: '#0B1E36',
+    backgroundColor: '#0B1E36',
   },
   privacyNoteBox: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
     borderRadius: 10,
     padding: 10,
     borderWidth: 1,
-    borderColor: '#DBEAFE',
+    borderColor: '#CCFBF1',
   },
   privacyNoteText: {
     flex: 1,
     fontSize: 11,
-    color: '#1E3A8A',
+    color: '#0B1E36',
     lineHeight: 16,
     fontWeight: '500',
   },
@@ -1727,7 +1727,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingVertical: 12,
     borderRadius: 12,
-    backgroundColor: '#1E3A8A',
+    backgroundColor: '#0B1E36',
   },
   submitBtnText: {
     fontSize: 13,

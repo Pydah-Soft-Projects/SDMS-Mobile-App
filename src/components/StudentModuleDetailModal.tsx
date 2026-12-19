@@ -61,6 +61,7 @@ import {
   Wind,
   Home,
   ImagePlus,
+  ChevronLeft,
 } from 'lucide-react-native';
 import * as ImagePicker from '../utils/imagePickerWrapper';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -80,7 +81,14 @@ import StudentServicesView from './StudentServicesView';
 import StudentHostelView from './StudentHostelView';
 import StudentAcademicsView from './StudentAcademicsView';
 import StudentSemesterRegistrationView from './StudentSemesterRegistrationView';
-import { ModuleContentSkeleton } from './SkeletonLoader';
+import {
+  ModuleContentSkeleton,
+  FeedbackSkeleton,
+  OperationsSkeleton,
+  FeesSkeleton,
+  AttendanceSkeleton,
+  TransportSkeleton,
+} from './SkeletonLoader';
 import logger from '../utils/logger';
 import studentService from '../services/studentService';
 import Header from './Header';
@@ -175,8 +183,8 @@ const getComplaintCategoryConfig = (categoryName?: string) => {
   }
   return {
     Icon: Wrench,
-    color: '#0047BA',
-    bg: '#EFF6FF',
+    color: '#0F766E',
+    bg: '#F0FDFA',
     border: '#BFDBFE',
     label: categoryName || 'Maintenance',
   };
@@ -254,6 +262,8 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
   const [borrowReturnDate, setBorrowReturnDate] = useState('');
   const [submittingBorrowRequest, setSubmittingBorrowRequest] = useState(false);
   const [joiningClubId, setJoiningClubId] = useState<number | string | null>(null);
+  const [clubSearchQuery, setClubSearchQuery] = useState('');
+  const [clubCategoryFilter, setClubCategoryFilter] = useState('All');
   const [complaintCategories, setComplaintCategories] = useState<any[]>([]);
   const [showComplaintModal, setShowComplaintModal] = useState(false);
   const [categoryDropdownOpen, setCategoryDropdownOpen] = useState(false);
@@ -747,16 +757,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                 branch_id: branchId,
               },
             })
-            .catch(() =>
-              api.get('/timetable', {
-                params: {
-                  branch: branchCode,
-                  year: currentYear,
-                  semester: currentSem,
-                  branch_id: branchId,
-                },
-              })
-            );
+            .catch(() => ({ data: { data: [] } }));
           setData(res.data?.data || res.data?.timetable || []);
         } else if (module.id === 'events') {
           const res = await api.get('/events/student', { params: { exclude_exam: 'true' } });
@@ -784,13 +785,25 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
           const res = await api.get(`/student-scholarship/${encodeURIComponent(admissionNo)}`);
           setData(res.data?.data || null);
         } else if (module.id === 'services') {
-          const [reqRes, listRes] = await Promise.all([
+          const [reqRes, listRes, submittedRes, historyRes] = await Promise.all([
             api.get('/services/requests').catch(() => ({ data: { data: [] } })),
             api.get('/services').catch(() => ({ data: { data: [] } })),
+            admissionNo
+              ? api
+                  .get(`/certificate-borrow/student/submitted-certificates/${encodeURIComponent(admissionNo)}`)
+                  .catch(() => ({ data: { data: [] } }))
+              : Promise.resolve({ data: { data: [] } }),
+            admissionNo
+              ? api
+                  .get(`/certificate-borrow/student/history/${encodeURIComponent(admissionNo)}`)
+                  .catch(() => ({ data: { data: [] } }))
+              : Promise.resolve({ data: { data: [] } }),
           ]);
           setData({
             requests: reqRes.data?.data || reqRes.data?.requests || [],
             availableServices: listRes.data?.data || listRes.data || [],
+            submittedDocuments: submittedRes.data?.data || submittedRes.data?.certificates || [],
+            documentHistory: historyRes.data?.data || [],
           });
         } else if (module.id === 'my-documents') {
           const [submittedRes, historyRes] = await Promise.all([
@@ -953,16 +966,37 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
 
   return (
     <View style={[styles.container, { paddingBottom: Math.max(insets.bottom, 16) + 16 }]}>
-        <Header
-          title={module.title}
-          subtitle={module.subtitle}
-          showBack
-          onBack={handleBack}
-        />
+        <View style={[styles.cleanTopBar, { paddingTop: Math.max(insets.top, 14) + 8 }]}>
+          <TouchableOpacity
+            style={styles.cleanTopBackBtn}
+            onPress={handleBack}
+            activeOpacity={0.8}
+          >
+            <ChevronLeft size={22} color="#0B1E36" />
+          </TouchableOpacity>
+          <Text style={styles.cleanTopTitle} numberOfLines={1}>
+            {module.title}
+          </Text>
+        </View>
 
         {loading ? (
-          <ScrollView contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 24) + 24 }]} showsVerticalScrollIndicator={false}>
-            <ModuleContentSkeleton />
+          <ScrollView
+            contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 24) + 24 }]}
+            showsVerticalScrollIndicator={false}
+          >
+            {module.id === 'feedback' ? (
+              <FeedbackSkeleton />
+            ) : module.id === 'fees' ? (
+              <FeesSkeleton />
+            ) : module.id === 'attendance' ? (
+              <AttendanceSkeleton />
+            ) : module.id === 'transport' ? (
+              <TransportSkeleton />
+            ) : ['my-tickets', 'services', 'my-documents', 'clubs', 'events', 'internship'].includes(module.id) ? (
+              <OperationsSkeleton />
+            ) : (
+              <ModuleContentSkeleton />
+            )}
           </ScrollView>
         ) : (
           <ScrollView
@@ -976,8 +1010,8 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                     ? handleRefreshComplaints
                     : () => fetchModuleData(true)
                 }
-                colors={['#0047BA']}
-                tintColor="#0047BA"
+                colors={['#0F766E']}
+                tintColor="#0F766E"
               />
             }
           >
@@ -1029,132 +1063,191 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
               />
             )}
 
-            {/* 4. Scholarship (JVD / RTF Live Data) */}
+            {/* 4. Scholarship (Redesigned Sanctioned / Received / Installment Cards) */}
             {module.id === 'scholarship' && (
               <View style={styles.section}>
-                {data && Array.isArray(data.years) && data.years.length > 0 ? (
-                  <>
-                    {/* Student Scholarship Overview Card */}
-                    <View style={styles.card}>
-                      <View style={styles.cardHeader}>
-                        <Text style={styles.cardTitle}>Jagananna Vidya Deevena (JVD)</Text>
-                        <View style={[styles.pillBadge, { backgroundColor: '#DCFCE7' }]}>
-                          <Text style={[styles.pillBadgeText, { color: '#15803D' }]}>
-                            {(data.student?.scholar_status || 'ELIGIBLE').toUpperCase()}
+                {data && Array.isArray(data.years) && data.years.length > 0 ? (() => {
+                  const yearsList = data.years as any[];
+                  const totalSanctioned = yearsList.reduce(
+                    (sum, y) => sum + Number(y.sanctioned_amount || 0),
+                    0
+                  );
+                  const totalReceived = yearsList.reduce((sum, y) => {
+                    const relSum = Array.isArray(y.releases)
+                      ? y.releases.reduce(
+                          (rs: number, r: any) => rs + Number(r.released_amount || r.paid_amount || 0),
+                          0
+                        )
+                      : 0;
+                    return sum + relSum;
+                  }, 0);
+                  const activeAyLabel =
+                    yearsList[0]?.academic_year_label ||
+                    data.student?.academic_year ||
+                    'Current AY';
+
+                  return (
+                    <>
+                      {/* Dark Navy Summary Hero Card */}
+                      <View style={styles.schHeroCard}>
+                        <View style={styles.schHeroCol}>
+                          <Text style={styles.schHeroLabel} numberOfLines={1}>
+                            Sanctioned • {activeAyLabel}
+                          </Text>
+                          <Text style={styles.schHeroAmountWhite} numberOfLines={1} adjustsFontSizeToFit>
+                            ₹{totalSanctioned.toLocaleString('en-IN')}
+                          </Text>
+                        </View>
+                        <View style={styles.schHeroCol}>
+                          <Text style={styles.schHeroLabel} numberOfLines={1}>
+                            Received so far
+                          </Text>
+                          <Text style={styles.schHeroAmountTeal} numberOfLines={1} adjustsFontSizeToFit>
+                            ₹{totalReceived.toLocaleString('en-IN')}
                           </Text>
                         </View>
                       </View>
-                      <View style={styles.infoRow}>
-                        <Text style={styles.infoLabel}>Admission No:</Text>
-                        <Text style={styles.infoVal}>{data.student?.admission_number || admissionNo}</Text>
-                      </View>
-                      <View style={styles.infoRow}>
-                        <Text style={styles.infoLabel}>Student Name:</Text>
-                        <Text style={styles.infoVal}>{data.student?.student_name || student?.name}</Text>
-                      </View>
-                      <View style={styles.infoRow}>
-                        <Text style={styles.infoLabel}>Admitted Quota:</Text>
-                        <Text style={styles.infoVal}>{data.student?.stud_type || quota || 'CONV'}</Text>
-                      </View>
-                      {data.student?.caste ? (
-                        <View style={styles.infoRow}>
-                          <Text style={styles.infoLabel}>Social Category:</Text>
-                          <Text style={styles.infoVal}>{data.student.caste}</Text>
-                        </View>
-                      ) : null}
-                    </View>
 
-                    {/* Academic Year Applications */}
-                    {data.years.map((year: any, yIdx: number) => (
-                      <View key={year.id || year.student_year || yIdx} style={styles.card}>
-                        <View style={styles.cardHeader}>
-                          <Text style={styles.cardTitle}>
-                            Year {year.student_year} ({year.academic_year_label || 'AY'})
-                          </Text>
-                          <View
-                            style={[
-                              styles.pillBadge,
-                              {
-                                backgroundColor:
-                                  year.eligible === 'eligible'
-                                    ? '#DCFCE7'
-                                    : year.eligible === 'not_eligible'
-                                    ? '#FEE2E2'
-                                    : '#FEF3C7',
-                              },
-                            ]}
-                          >
-                            <Text
-                              style={[
-                                styles.pillBadgeText,
-                                {
-                                  color:
-                                    year.eligible === 'eligible'
-                                      ? '#15803D'
-                                      : year.eligible === 'not_eligible'
-                                      ? '#B91C1C'
-                                      : '#B45309',
-                                },
-                              ]}
-                            >
-                              {(year.eligible || 'PENDING').toUpperCase()}
-                            </Text>
-                          </View>
-                        </View>
+                      {/* Per-Year Scholarship Cards */}
+                      {yearsList.map((year: any, yIdx: number) => {
+                        const ySanctioned = Number(year.sanctioned_amount || 0);
+                        const releases = Array.isArray(year.releases) ? year.releases : [];
+                        const yReceived = releases.reduce(
+                          (rs: number, r: any) => rs + Number(r.released_amount || r.paid_amount || 0),
+                          0
+                        );
+                        const eligStr = String(year.eligible || 'pending').toLowerCase();
+                        const isGood = eligStr === 'eligible' || eligStr === 'sanctioned';
+                        const isBad = eligStr === 'not_eligible' || eligStr === 'rejected';
 
-                        <View style={styles.infoRow}>
-                          <Text style={styles.infoLabel}>JVD Application ID:</Text>
-                          <Text style={[styles.infoVal, { fontWeight: '700', color: '#1E3A8A' }]}>
-                            {year.application_id || 'Not Assigned'}
-                          </Text>
-                        </View>
-
-                        {year.sanctioned_amount !== undefined && year.sanctioned_amount !== null ? (
-                          <View style={styles.infoRow}>
-                            <Text style={styles.infoLabel}>Sanctioned Amount:</Text>
-                            <Text style={[styles.infoVal, { color: '#059669', fontWeight: '700' }]}>
-                              ₹{Number(year.sanctioned_amount).toLocaleString('en-IN')}
-                            </Text>
-                          </View>
-                        ) : null}
-
-                        {/* Releases / Installments */}
-                        {Array.isArray(year.releases) && year.releases.length > 0 ? (
-                          <View style={{ marginTop: 10 }}>
-                            <Text style={styles.subSectionLabel}>Released Transactions</Text>
-                            {year.releases.map((rel: any, rIdx: number) => (
-                              <View key={rel.id || rIdx} style={styles.transactionRow}>
-                                <View style={{ flex: 1 }}>
-                                  <Text style={styles.transTitle}>{rel.proceeding || 'Govt Proceeding'}</Text>
-                                  <Text style={styles.transDate}>
-                                    {rel.from_date ? `Period: ${rel.from_date} to ${rel.to_date || 'Current'}` : 'RTF Release'}
-                                  </Text>
-                                </View>
-                                <Text style={styles.transAmount}>
-                                  ₹{Number(rel.released_amount || rel.paid_amount || 0).toLocaleString('en-IN')}
+                        return (
+                          <View key={year.id || year.student_year || yIdx} style={styles.schYearCard}>
+                            <View style={styles.schYearTop}>
+                              <Text style={styles.schYearKicker}>
+                                YEAR {year.student_year} • {year.academic_year_label || 'JVD / RTF'}
+                              </Text>
+                              <View
+                                style={[
+                                  styles.schStatusPill,
+                                  {
+                                    backgroundColor: isGood
+                                      ? '#E6FBF6'
+                                      : isBad
+                                      ? '#FEE2E2'
+                                      : '#FFF7ED',
+                                  },
+                                ]}
+                              >
+                                <Text
+                                  style={[
+                                    styles.schStatusPillText,
+                                    {
+                                      color: isGood ? '#0F766E' : isBad ? '#DC2626' : '#C2410C',
+                                    },
+                                  ]}
+                                >
+                                  {isGood && ySanctioned > 0
+                                    ? 'SANCTIONED'
+                                    : eligStr.replace('_', ' ').toUpperCase()}
                                 </Text>
                               </View>
-                            ))}
-                          </View>
-                        ) : null}
+                            </View>
 
-                        {/* Semesters */}
-                        {Array.isArray(year.semesters) && year.semesters.length > 0 ? (
-                          <View style={styles.semesterRow}>
-                            {year.semesters.map((s: any, sIdx: number) => (
-                              <View key={sIdx} style={styles.semPill}>
-                                <Text style={styles.semPillText}>
-                                  Sem {s.student_semester}: {(s.eligible || 'Eligible').toUpperCase()}
-                                  {s.fee_paid ? ' • Paid' : ''}
+                            <Text style={styles.schYearTitle}>
+                              {data.student?.stud_type === 'CONV' || data.student?.stud_type === 'CQ'
+                                ? 'State fee reimbursement'
+                                : 'Scholarship & fee status'}
+                            </Text>
+                            <Text style={styles.schAppId}>
+                              Application ID {year.application_id || 'Not assigned'}
+                            </Text>
+
+                            {/* Two Inner Stat Boxes */}
+                            <View style={styles.schStatsRow}>
+                              <View style={styles.schStatBox}>
+                                <Text style={styles.schStatLabel}>Sanctioned</Text>
+                                <Text style={styles.schStatValue}>
+                                  ₹{ySanctioned.toLocaleString('en-IN')}
                                 </Text>
                               </View>
-                            ))}
+                              <View style={styles.schStatBox}>
+                                <Text style={styles.schStatLabel}>Received</Text>
+                                <Text style={styles.schStatValue}>
+                                  ₹{yReceived.toLocaleString('en-IN')}
+                                </Text>
+                              </View>
+                            </View>
+
+                            {/* Releases / Installments */}
+                            {releases.length > 0 && (
+                              <View style={{ marginTop: 12, gap: 10 }}>
+                                {releases.map((rel: any, rIdx: number) => {
+                                  const relAmt = Number(rel.released_amount || rel.paid_amount || 0);
+                                  return (
+                                    <View key={rel.id || rIdx} style={styles.schInstallRow}>
+                                      <View style={{ flex: 1 }}>
+                                        <Text style={styles.schInstallTitle}>
+                                          Installment {rIdx + 1} • ₹{relAmt.toLocaleString('en-IN')}
+                                        </Text>
+                                        <Text style={styles.schInstallSub}>
+                                          {rel.from_date
+                                            ? `${rel.from_date}${rel.to_date ? ` – ${rel.to_date}` : ''}`
+                                            : rel.proceeding || 'RTF Release'}
+                                        </Text>
+                                      </View>
+                                      <View style={[styles.schSmallPill, { backgroundColor: '#E6FBF6' }]}>
+                                        <Text style={[styles.schSmallPillText, { color: '#0F766E' }]}>
+                                          Credited
+                                        </Text>
+                                      </View>
+                                    </View>
+                                  );
+                                })}
+                              </View>
+                            )}
+
+                            {/* Semester Eligibility Rows */}
+                            {Array.isArray(year.semesters) && year.semesters.length > 0 && (
+                              <View style={{ marginTop: 12, gap: 8 }}>
+                                {year.semesters.map((s: any, sIdx: number) => {
+                                  const semElig = String(s.eligible || 'pending').toLowerCase();
+                                  const semGood = semElig === 'eligible' || s.fee_paid;
+                                  return (
+                                    <View key={sIdx} style={styles.schInstallRow}>
+                                      <View style={{ flex: 1 }}>
+                                        <Text style={styles.schInstallTitle}>
+                                          Semester {s.student_semester}
+                                        </Text>
+                                        <Text style={styles.schInstallSub}>
+                                          {s.fee_paid ? 'Fee paid' : 'Status checked'}
+                                        </Text>
+                                      </View>
+                                      <View
+                                        style={[
+                                          styles.schSmallPill,
+                                          { backgroundColor: semGood ? '#E6FBF6' : '#FFF7ED' },
+                                        ]}
+                                      >
+                                        <Text
+                                          style={[
+                                            styles.schSmallPillText,
+                                            { color: semGood ? '#0F766E' : '#C2410C' },
+                                          ]}
+                                        >
+                                          {s.fee_paid ? 'Credited' : semElig.replace('_', ' ')}
+                                        </Text>
+                                      </View>
+                                    </View>
+                                  );
+                                })}
+                              </View>
+                            )}
                           </View>
-                        ) : null}
-                      </View>
-                    ))}
-                  </>
-                ) : (
+                        );
+                      })}
+                    </>
+                  );
+                })() : (
                   <View style={styles.emptyCard}>
                     <Award size={28} color="#94A3B8" />
                     <Text style={styles.emptyTitle}>No Scholarship Record</Text>
@@ -1316,7 +1409,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                                 ? { backgroundColor: '#DCFCE7' }
                                 : selectedClubDetail.userStatus === 'pending'
                                 ? { backgroundColor: '#FEF3C7' }
-                                : { backgroundColor: '#EFF6FF' },
+                                : { backgroundColor: '#F0FDFA' },
                             ]}
                           >
                             {selectedClubDetail.userStatus === 'approved' ? (
@@ -1354,7 +1447,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                         onPress={() => setClubDetailTab('about')}
                         activeOpacity={0.8}
                       >
-                        <Users size={14} color={clubDetailTab === 'about' ? '#1E3A8A' : '#64748B'} />
+                        <Users size={14} color={clubDetailTab === 'about' ? '#0B1E36' : '#64748B'} />
                         <Text style={[styles.clubTabItemText, clubDetailTab === 'about' && styles.clubTabItemTextActive]}>
                           Overview
                         </Text>
@@ -1364,7 +1457,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                         onPress={() => setClubDetailTab('activities')}
                         activeOpacity={0.8}
                       >
-                        <Calendar size={14} color={clubDetailTab === 'activities' ? '#1E3A8A' : '#64748B'} />
+                        <Calendar size={14} color={clubDetailTab === 'activities' ? '#0B1E36' : '#64748B'} />
                         <Text style={[styles.clubTabItemText, clubDetailTab === 'activities' && styles.clubTabItemTextActive]}>
                           Activities
                         </Text>
@@ -1441,7 +1534,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                           selectedClubDetail.activities.map((act: any, aIdx: number) => (
                             <View key={act.id || aIdx} style={styles.clubActivityCard}>
                               <View style={styles.clubActivityIconBox}>
-                                <Calendar size={18} color="#1E3A8A" />
+                                <Calendar size={18} color="#0B1E36" />
                               </View>
                               <View style={{ flex: 1 }}>
                                 <Text style={styles.clubActivityTitle}>{act.title || act.name}</Text>
@@ -1466,81 +1559,196 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                   </View>
                 ) : (
                   /* LIST OF CLUBS VIEW */
-                  Array.isArray(data) && data.length > 0 ? (
-                    data.map((item: any, idx: number) => (
-                      <TouchableOpacity
-                        key={item.id || idx}
-                        style={styles.card}
-                        onPress={() => handleSelectClub(item)}
-                        activeOpacity={0.88}
-                      >
-                        <View style={styles.cardBannerWrapper}>
-                          <Image
-                            source={
-                              item.image_url || item.image || item.club_image
-                                ? { uri: getStaticFileUrl(item.image_url || item.image || item.club_image) }
-                                : (item.has_image || item.id)
-                                ? { uri: getStaticFileUrl(`/api/clubs/${item.id}/image`) }
-                                : require('../../assets/campo-logo.png')
-                            }
-                            style={styles.cardBannerImg}
-                            resizeMode="contain"
-                          />
-                        </View>
-                        <View style={styles.cardHeader}>
-                          <Text style={styles.cardTitle}>{item.name || item.club_name || 'Student Club'}</Text>
-                          <View
-                            style={[
-                              styles.pillBadge,
-                              {
-                                backgroundColor:
-                                  item.userStatus === 'approved'
-                                    ? '#DCFCE7'
-                                    : item.userStatus === 'pending'
-                                    ? '#FEF3C7'
-                                    : '#EFF6FF',
-                              },
-                            ]}
-                          >
-                            <Text
-                              style={[
-                                styles.pillBadgeText,
-                                {
-                                  color:
-                                    item.userStatus === 'approved'
-                                      ? '#15803D'
-                                      : item.userStatus === 'pending'
-                                      ? '#B45309'
-                                      : '#1D4ED8',
-                                },
-                              ]}
-                            >
-                              {item.userStatus === 'approved'
-                                ? 'ACTIVE MEMBER'
-                                : item.userStatus === 'pending'
-                                ? 'PENDING APPROVAL'
-                                : 'OPEN TO JOIN'}
-                            </Text>
+                  Array.isArray(data) && data.length > 0 ? (() => {
+                    const allClubs = data as any[];
+                    const joinedClubs = allClubs.filter((c) => c.userStatus === 'approved');
+                    const catSet = new Set<string>(['All']);
+                    allClubs.forEach((c) => {
+                      const cat = String(c.category || '').trim();
+                      if (cat) catSet.add(cat);
+                    });
+                    const clubCategories = Array.from(catSet);
+                    const q = clubSearchQuery.trim().toLowerCase();
+                    const filteredClubs = allClubs.filter((c) => {
+                      if (clubCategoryFilter !== 'All' && String(c.category || '').trim().toLowerCase() !== clubCategoryFilter.toLowerCase()) {
+                        return false;
+                      }
+                      if (q) {
+                        const name = String(c.name || c.club_name || '').toLowerCase();
+                        const cat = String(c.category || '').toLowerCase();
+                        const desc = String(c.description || '').toLowerCase();
+                        if (!name.includes(q) && !cat.includes(q) && !desc.includes(q)) return false;
+                      }
+                      return true;
+                    });
+                    const badgePalette = ['#0B1E36', '#0F766E', '#3730A3', '#9D174D', '#B45309'];
+                    const getInitials = (name: string) => {
+                      const words = String(name || 'CL').trim().split(/\s+/);
+                      if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase();
+                      return String(name || 'CL').slice(0, 2).toUpperCase();
+                    };
+
+                    return (
+                      <View>
+                        {/* My clubs section */}
+                        {joinedClubs.length > 0 && (
+                          <View style={{ marginBottom: 16 }}>
+                            <View style={styles.clubSectionHeader}>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                                <View style={styles.clubTealBar} />
+                                <Text style={styles.clubListSectionTitle}>My clubs</Text>
+                              </View>
+                              <Text style={styles.clubSectionCount}>
+                                {joinedClubs.length} of {allClubs.length} joined
+                              </Text>
+                            </View>
+                            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+                              {joinedClubs.map((jc, jIdx) => (
+                                <TouchableOpacity
+                                  key={jc.id || jIdx}
+                                  style={styles.myClubMiniCard}
+                                  onPress={() => handleSelectClub(jc)}
+                                  activeOpacity={0.85}
+                                >
+                                  <View style={[styles.myClubMiniBadge, { backgroundColor: badgePalette[jIdx % badgePalette.length] }]}>
+                                    <Text style={styles.myClubMiniBadgeText}>{getInitials(jc.name || jc.club_name)}</Text>
+                                  </View>
+                                  <View>
+                                    <Text style={styles.myClubMiniName} numberOfLines={1}>
+                                      {jc.name || jc.club_name}
+                                    </Text>
+                                    <Text style={styles.myClubMiniRole}>Member</Text>
+                                  </View>
+                                </TouchableOpacity>
+                              ))}
+                            </ScrollView>
                           </View>
-                        </View>
-                        <Text style={styles.cardSub}>{item.description || 'Active campus student association.'}</Text>
-                        <View style={styles.cardFooter}>
-                          <Text style={styles.cardSub}>Members: {item.memberCount || item.member_count || 0}</Text>
-                          <Text style={styles.roomTag}>
-                            {Number(item.membership_fee) > 0 ? `₹${item.membership_fee}` : 'Free'}
-                          </Text>
+                        )}
+
+                        {/* Search clubs bar */}
+                        <View style={styles.clubSearchBox}>
+                          <Search size={16} color="#94A3B8" />
+                          <TextInput
+                            style={styles.clubSearchInput}
+                            placeholder="Search clubs"
+                            placeholderTextColor="#94A3B8"
+                            value={clubSearchQuery}
+                            onChangeText={setClubSearchQuery}
+                          />
+                          {clubSearchQuery.length > 0 && (
+                            <TouchableOpacity onPress={() => setClubSearchQuery('')}>
+                              <X size={15} color="#64748B" />
+                            </TouchableOpacity>
+                          )}
                         </View>
 
-                        {/* View Club Details button */}
-                        <View style={styles.clubCardActionRow}>
-                          <Text style={styles.clubCardActionText}>
-                            {item.userStatus === 'approved' ? 'View Club & Portal' : 'View Club Details'}
-                          </Text>
-                          <ChevronRight size={15} color="#1D4ED8" />
+                        {/* Category filter pills */}
+                        {clubCategories.length > 1 && (
+                          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.clubCatRow}>
+                            {clubCategories.map((cat) => {
+                              const isActive = clubCategoryFilter === cat;
+                              return (
+                                <TouchableOpacity
+                                  key={cat}
+                                  style={[styles.clubCatPill, isActive && styles.clubCatPillActive]}
+                                  onPress={() => setClubCategoryFilter(cat)}
+                                  activeOpacity={0.8}
+                                >
+                                  <Text style={[styles.clubCatText, isActive && styles.clubCatTextActive]}>{cat}</Text>
+                                </TouchableOpacity>
+                              );
+                            })}
+                          </ScrollView>
+                        )}
+
+                        {/* All clubs header */}
+                        <View style={[styles.clubSectionHeader, { marginBottom: 12 }]}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                            <View style={styles.clubTealBar} />
+                            <Text style={styles.clubListSectionTitle}>All clubs ({filteredClubs.length})</Text>
+                          </View>
                         </View>
-                      </TouchableOpacity>
-                    ))
-                  ) : (
+
+                        {filteredClubs.map((item: any, idx: number) => {
+                          const clubName = item.name || item.club_name || 'Student Club';
+                          const initials = getInitials(clubName);
+                          const badgeBg = badgePalette[idx % badgePalette.length];
+                          const isJoined = item.userStatus === 'approved';
+                          const isPending = item.userStatus === 'pending';
+                          const membersCount = item.memberCount || item.member_count || 0;
+                          const feeText = Number(item.membership_fee) > 0 ? `₹${item.membership_fee}` : 'Open to all';
+                          const subMeta = [item.category || 'Club', `${membersCount} members`, feeText].filter(Boolean).join(' • ');
+                          const scheduleLine = [item.meeting_schedule || item.schedule, item.venue || item.location]
+                            .filter(Boolean)
+                            .join(' • ') || item.description || 'Tap to view club activities';
+
+                          return (
+                            <TouchableOpacity
+                              key={item.id || idx}
+                              style={styles.clubRedesignCard}
+                              onPress={() => handleSelectClub(item)}
+                              activeOpacity={0.88}
+                            >
+                              <View style={styles.clubRedesignTop}>
+                                <View style={[styles.clubSquareBadge, { backgroundColor: badgeBg }]}>
+                                  <Text style={styles.clubSquareBadgeText}>{initials}</Text>
+                                </View>
+                                <View style={{ flex: 1 }}>
+                                  <Text style={styles.clubRedesignName} numberOfLines={1}>
+                                    {clubName}
+                                  </Text>
+                                  <Text style={styles.clubRedesignMeta} numberOfLines={2}>
+                                    {subMeta}
+                                  </Text>
+                                </View>
+                              </View>
+
+                              <View style={styles.clubRedesignBottom}>
+                                <Text style={styles.clubRedesignSchedule} numberOfLines={2}>
+                                  {scheduleLine}
+                                </Text>
+                                <TouchableOpacity
+                                  style={[
+                                    styles.clubActionPill,
+                                    isJoined && styles.clubActionPillMember,
+                                    isPending && styles.clubActionPillPending,
+                                  ]}
+                                  onPress={(e) => {
+                                    e.stopPropagation?.();
+                                    if (!isJoined && !isPending) {
+                                      joinClub(item);
+                                    } else {
+                                      handleSelectClub(item);
+                                    }
+                                  }}
+                                  disabled={joiningClubId === item.id}
+                                  activeOpacity={0.85}
+                                >
+                                  <Text
+                                    style={[
+                                      styles.clubActionPillText,
+                                      isJoined && { color: '#0F766E' },
+                                      isPending && { color: '#B45309' },
+                                    ]}
+                                  >
+                                    {joiningClubId === item.id
+                                      ? 'Joining...'
+                                      : isJoined
+                                      ? 'Member ✓'
+                                      : isPending
+                                      ? 'Pending'
+                                      : Number(item.membership_fee) > 0 || item.requires_approval
+                                      ? 'Request to join'
+                                      : 'Join'}
+                                  </Text>
+                                </TouchableOpacity>
+                              </View>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    );
+                  })() : (
                     <View style={styles.emptyCard}>
                       <Users size={28} color="#94A3B8" />
                       <Text style={styles.emptyTitle}>No Clubs Found</Text>
@@ -1627,9 +1835,9 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                       <Text style={[styles.ticketStatNum, { color: '#B45309' }]}>{pendingCount}</Text>
                       <Text style={[styles.ticketStatLabel, { color: '#92400E' }]}>Pending</Text>
                     </View>
-                    <View style={[styles.ticketStatCard, { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }]}>
+                    <View style={[styles.ticketStatCard, { backgroundColor: '#F0FDFA', borderColor: '#BFDBFE' }]}>
                       <Text style={[styles.ticketStatNum, { color: '#1D4ED8' }]}>{inProgCount}</Text>
-                      <Text style={[styles.ticketStatLabel, { color: '#1E40AF' }]}>In Progress</Text>
+                      <Text style={[styles.ticketStatLabel, { color: '#0F766E' }]}>In Progress</Text>
                     </View>
                     <View style={[styles.ticketStatCard, { backgroundColor: '#DCFCE7', borderColor: '#BBF7D0' }]}>
                       <Text style={[styles.ticketStatNum, { color: '#15803D' }]}>{completedCount}</Text>
@@ -1752,7 +1960,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
 
                             <View style={styles.complaintFooterAction}>
                               <Text style={styles.complaintViewDetailsText}>View Details</Text>
-                              <ChevronRight size={13} color="#0047BA" />
+                              <ChevronRight size={13} color="#0F766E" />
                             </View>
                           </View>
                         </TouchableOpacity>
@@ -1789,7 +1997,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                     <Text style={styles.crtFeatureText}>• Verbal Ability, Soft Skills & Mock Assessments</Text>
                   </View>
                   <TouchableOpacity
-                    style={[styles.actionBtn, { backgroundColor: '#4338CA', marginTop: 14 }]}
+                    style={[styles.actionBtn, { backgroundColor: '#0B1E36', marginTop: 14, borderRadius: 14 }]}
                     onPress={() => Linking.openURL(data?.ssoUrl || 'https://crt.pydah.edu.in')}
                   >
                     <ExternalLink size={14} color="#FFFFFF" />
@@ -2102,7 +2310,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                             </View>
                             <ChevronDown
                               size={16}
-                              color={categoryDropdownOpen ? '#0047BA' : '#64748B'}
+                              color={categoryDropdownOpen ? '#0F766E' : '#64748B'}
                               style={categoryDropdownOpen ? { transform: [{ rotate: '180deg' }] } : undefined}
                             />
                           </TouchableOpacity>
@@ -2134,7 +2342,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                                           {cat.name}
                                         </Text>
                                       </View>
-                                      {isSelected && <CheckCircle2 size={15} color="#0047BA" />}
+                                      {isSelected && <CheckCircle2 size={15} color="#0F766E" />}
                                     </TouchableOpacity>
                                   );
                                 })}
@@ -2176,7 +2384,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                             </Text>
                             <ChevronDown
                               size={16}
-                              color={subCategoryDropdownOpen ? '#0047BA' : '#64748B'}
+                              color={subCategoryDropdownOpen ? '#0F766E' : '#64748B'}
                               style={subCategoryDropdownOpen ? { transform: [{ rotate: '180deg' }] } : undefined}
                             />
                           </TouchableOpacity>
@@ -2202,7 +2410,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                                       <Text style={[styles.dropdownItemText, isSelected && styles.dropdownItemTextSelected]}>
                                         {sub.name}
                                       </Text>
-                                      {isSelected && <CheckCircle2 size={15} color="#0047BA" />}
+                                      {isSelected && <CheckCircle2 size={15} color="#0F766E" />}
                                     </TouchableOpacity>
                                   );
                                 })}
@@ -2297,7 +2505,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                         activeOpacity={0.7}
                       >
                         <View style={styles.complaintAttachIconCircle}>
-                          <ImagePlus size={18} color="#0047BA" />
+                          <ImagePlus size={18} color="#0F766E" />
                         </View>
                         <View style={{ flex: 1 }}>
                           <Text style={styles.complaintAttachText}>Add Image File (Optional)</Text>
@@ -2463,7 +2671,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                                   styles.complaintStepperCurrentBadge,
                                   isCompletedOrClosed
                                     ? { color: '#15803D', backgroundColor: '#DCFCE7' }
-                                    : { color: '#0047BA', backgroundColor: '#EFF6FF' },
+                                    : { color: '#0F766E', backgroundColor: '#F0FDFA' },
                                 ]}
                               >
                                 {progressSteps[currentStepIndex].label}
@@ -2479,7 +2687,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                                 const nodeColor = isAllDone && isCompleted
                                   ? '#16A34A'
                                   : isCompleted
-                                  ? '#0047BA'
+                                  ? '#0F766E'
                                   : '#F1F5F9';
 
                                 const nodeBorder = isAllDone && isCompleted
@@ -2487,7 +2695,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                                   : isCurrent
                                   ? '#BFDBFE'
                                   : isCompleted
-                                  ? '#0047BA'
+                                  ? '#0F766E'
                                   : '#CBD5E1';
 
                                 return (
@@ -2499,7 +2707,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                                           sIdx === 0 && { backgroundColor: 'transparent' },
                                           sIdx > 0 && {
                                             backgroundColor: sIdx <= currentStepIndex
-                                              ? (isAllDone ? '#16A34A' : '#0047BA')
+                                              ? (isAllDone ? '#16A34A' : '#0F766E')
                                               : '#E2E8F0',
                                           },
                                         ]}
@@ -2526,7 +2734,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                                           sIdx === progressSteps.length - 1 && { backgroundColor: 'transparent' },
                                           sIdx < progressSteps.length - 1 && {
                                             backgroundColor: sIdx < currentStepIndex
-                                              ? (isAllDone ? '#16A34A' : '#0047BA')
+                                              ? (isAllDone ? '#16A34A' : '#0F766E')
                                               : '#E2E8F0',
                                           },
                                         ]}
@@ -2598,8 +2806,8 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                                   hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }}
                                   style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
                                 >
-                                  <Eye size={12} color="#0047BA" />
-                                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#0047BA' }}>Full View</Text>
+                                  <Eye size={12} color="#0F766E" />
+                                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#0F766E' }}>Full View</Text>
                                 </TouchableOpacity>
                               </View>
                               <TouchableOpacity
@@ -2638,7 +2846,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                           <View style={{ gap: 8 }}>
                             {historyList.map((h: any, hIdx: number) => (
                               <View key={h.id || hIdx} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
-                                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#1E3A8A', marginTop: 5 }} />
+                                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#0B1E36', marginTop: 5 }} />
                                 <View style={{ flex: 1 }}>
                                   <Text style={{ fontSize: 12, fontWeight: '700', color: '#1E293B' }}>
                                     {h.new_status ? `${h.old_status || ''} ➔ ${h.new_status}`.trim() : (h.status || 'Updated')}
@@ -2883,7 +3091,32 @@ export const StudentModuleDetailModal: React.FC<StudentModuleDetailModalProps> =
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F1F5F9',
+  },
+  cleanTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingBottom: 10,
+    backgroundColor: '#F1F5F9',
+    gap: 12,
+  },
+  cleanTopBackBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  cleanTopTitle: {
+    flex: 1,
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#0B1E36',
+    letterSpacing: -0.3,
   },
   backBtn: {
     padding: 6,
@@ -2911,7 +3144,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -2934,12 +3167,12 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#1E3A8A',
+    backgroundColor: '#0B1E36',
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
     borderWidth: 1.5,
-    borderColor: '#DBEAFE',
+    borderColor: '#CCFBF1',
   },
   headerProfileImg: {
     width: '100%',
@@ -2951,7 +3184,7 @@ const styles = StyleSheet.create({
     height: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#1E3A8A',
+    backgroundColor: '#0B1E36',
   },
   headerProfileInitialText: {
     color: '#FFFFFF',
@@ -2959,11 +3192,11 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   enrolledScopeCard: {
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#DBEAFE',
+    borderBottomColor: '#CCFBF1',
   },
   enrolledScopeDetail: {
     fontSize: 13,
@@ -3027,14 +3260,14 @@ const styles = StyleSheet.create({
   },
   card: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
+    borderRadius: 20,
     padding: 16,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
+    shadowColor: '#0B1E36',
+    shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
-    shadowRadius: 2,
+    shadowRadius: 6,
     elevation: 1,
   },
   cardHeader: {
@@ -3044,16 +3277,16 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   cardTitle: {
-    fontSize: 14,
+    fontSize: 14.5,
     fontWeight: '700',
-    color: '#1E293B',
+    color: '#0B1E36',
     flex: 1,
     marginRight: 8,
   },
   cardHighlight: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#1D4ED8',
+    color: '#0F766E',
   },
   cardTime: {
     fontSize: 12,
@@ -3092,7 +3325,7 @@ const styles = StyleSheet.create({
   timeScheduleText: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#2563EB',
+    color: '#0F766E',
     marginTop: 6,
   },
   infoRow: {
@@ -3203,7 +3436,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: '#1E3A8A',
+    backgroundColor: '#0B1E36',
     paddingVertical: 10,
     borderRadius: 8,
     marginTop: 8,
@@ -3218,7 +3451,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: '#1E3A8A',
+    backgroundColor: '#0B1E36',
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderRadius: 8,
@@ -3283,7 +3516,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F1F5F9',
   },
   actionModalSubmitButton: {
-    backgroundColor: '#1E3A8A',
+    backgroundColor: '#0B1E36',
   },
   actionModalCancelText: {
     color: '#334155',
@@ -3346,7 +3579,7 @@ const styles = StyleSheet.create({
     color: '#1D4ED8',
   },
   clubHeroCard: {
-    backgroundColor: '#1E3A8A',
+    backgroundColor: '#0B1E36',
     borderRadius: 16,
     overflow: 'hidden',
     position: 'relative',
@@ -3396,7 +3629,7 @@ const styles = StyleSheet.create({
   clubAvatarText: {
     fontSize: 20,
     fontWeight: '700',
-    color: '#1E3A8A',
+    color: '#0B1E36',
   },
   clubHeroTitle: {
     fontSize: 17,
@@ -3445,7 +3678,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   clubTabItemActive: {
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
   },
   clubTabItemText: {
     fontSize: 12.5,
@@ -3453,7 +3686,7 @@ const styles = StyleSheet.create({
     color: '#64748B',
   },
   clubTabItemTextActive: {
-    color: '#1E3A8A',
+    color: '#0B1E36',
     fontWeight: '700',
   },
   clubTabContent: {
@@ -3495,7 +3728,7 @@ const styles = StyleSheet.create({
   clubStatNumber: {
     fontSize: 17,
     fontWeight: '700',
-    color: '#1E3A8A',
+    color: '#0B1E36',
   },
   clubStatLabel: {
     fontSize: 11,
@@ -3503,7 +3736,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   clubJoinActionBtn: {
-    backgroundColor: '#1E3A8A',
+    backgroundColor: '#0B1E36',
     borderRadius: 12,
     paddingVertical: 13,
     paddingHorizontal: 16,
@@ -3511,7 +3744,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    shadowColor: '#1E3A8A',
+    shadowColor: '#0B1E36',
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.2,
     shadowRadius: 6,
@@ -3568,11 +3801,11 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 10,
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: '#DBEAFE',
+    borderColor: '#CCFBF1',
   },
   clubActivityTitle: {
     fontSize: 13.5,
@@ -3628,11 +3861,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: '#0047BA',
+    backgroundColor: '#0F766E',
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 8,
-    shadowColor: '#0047BA',
+    shadowColor: '#0F766E',
     shadowOffset: { width: 0, height: 1.5 },
     shadowOpacity: 0.2,
     shadowRadius: 3,
@@ -3710,7 +3943,7 @@ const styles = StyleSheet.create({
     color: '#64748B',
   },
   ticketSegmentTextActive: {
-    color: '#0047BA',
+    color: '#0F766E',
     fontWeight: '700',
   },
   ticketSegmentBadge: {
@@ -3720,7 +3953,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   ticketSegmentBadgeActive: {
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
   },
   ticketSegmentBadgeText: {
     fontSize: 9.5,
@@ -3728,7 +3961,7 @@ const styles = StyleSheet.create({
     color: '#64748B',
   },
   ticketSegmentBadgeTextActive: {
-    color: '#0047BA',
+    color: '#0F766E',
   },
   complaintModalCard: {
     backgroundColor: '#FFFFFF',
@@ -3771,7 +4004,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   dropdownTriggerActive: {
-    borderColor: '#0047BA',
+    borderColor: '#0F766E',
     backgroundColor: '#FFFFFF',
     borderBottomLeftRadius: 4,
     borderBottomRightRadius: 4,
@@ -3804,7 +4037,7 @@ const styles = StyleSheet.create({
     borderBottomColor: '#F1F5F9',
   },
   dropdownItemSelected: {
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
   },
   dropdownItemText: {
     fontSize: 12.5,
@@ -3812,7 +4045,7 @@ const styles = StyleSheet.create({
     color: '#334155',
   },
   dropdownItemTextSelected: {
-    color: '#0047BA',
+    color: '#0F766E',
     fontWeight: '700',
   },
   complaintAttachBtn: {
@@ -3832,7 +4065,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -3979,7 +4212,7 @@ const styles = StyleSheet.create({
   complaintViewDetailsText: {
     fontSize: 11.5,
     fontWeight: '700',
-    color: '#0047BA',
+    color: '#0F766E',
   },
   complaintStepperCard: {
     backgroundColor: '#F8FAFC',
@@ -4044,7 +4277,7 @@ const styles = StyleSheet.create({
   complaintStepCircleActiveRing: {
     borderWidth: 3,
     borderColor: '#BFDBFE',
-    shadowColor: '#0047BA',
+    shadowColor: '#0F766E',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.25,
     shadowRadius: 2,
@@ -4067,7 +4300,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   complaintStepLabelCurrent: {
-    color: '#0047BA',
+    color: '#0F766E',
     fontWeight: '700',
   },
   maintenanceBannerCard: {
@@ -4075,7 +4308,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     borderWidth: 1.5,
     borderColor: '#E2E8F0',
-    shadowColor: '#1E3A8A',
+    shadowColor: '#0B1E36',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 10,
@@ -4086,7 +4319,7 @@ const styles = StyleSheet.create({
   maintenanceBannerImgContainer: {
     width: '100%',
     height: 140,
-    backgroundColor: '#1E3A8A',
+    backgroundColor: '#0B1E36',
     position: 'relative',
   },
   maintenanceBannerImg: {
@@ -4129,12 +4362,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#0047BA',
+    backgroundColor: '#0F766E',
     paddingVertical: 11,
     paddingHorizontal: 16,
     borderRadius: 12,
     gap: 6,
-    shadowColor: '#0047BA',
+    shadowColor: '#0F766E',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,
     shadowRadius: 4,
@@ -4145,5 +4378,288 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     letterSpacing: 0.2,
+  },
+
+  // Clubs Redesigned Layout
+  clubSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  clubTealBar: {
+    width: 4,
+    height: 18,
+    borderRadius: 2,
+    backgroundColor: '#14B8A6',
+  },
+  clubListSectionTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#0B1E36',
+  },
+  clubSectionCount: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  myClubMiniCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 12,
+    paddingRight: 18,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  myClubMiniBadge: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  myClubMiniBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  myClubMiniName: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#0B1E36',
+    maxWidth: 140,
+  },
+  myClubMiniRole: {
+    fontSize: 11.5,
+    color: '#64748B',
+  },
+  clubSearchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: 14,
+    height: 44,
+    gap: 10,
+    marginBottom: 12,
+  },
+  clubSearchInput: {
+    flex: 1,
+    fontSize: 13.5,
+    color: '#0B1E36',
+    paddingVertical: 0,
+  },
+  clubCatRow: {
+    gap: 8,
+    paddingBottom: 14,
+  },
+  clubCatPill: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    paddingHorizontal: 15,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  clubCatPillActive: {
+    backgroundColor: '#0B1E36',
+    borderColor: '#0B1E36',
+  },
+  clubCatText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#475569',
+  },
+  clubCatTextActive: {
+    color: '#FFFFFF',
+  },
+  clubRedesignCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginBottom: 12,
+    gap: 14,
+  },
+  clubRedesignTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  clubSquareBadge: {
+    width: 48,
+    height: 48,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  clubSquareBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  clubRedesignName: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0B1E36',
+    marginBottom: 2,
+  },
+  clubRedesignMeta: {
+    fontSize: 12.5,
+    color: '#64748B',
+    lineHeight: 17,
+  },
+  clubRedesignBottom: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  clubRedesignSchedule: {
+    flex: 1,
+    fontSize: 12,
+    color: '#64748B',
+    lineHeight: 17,
+  },
+  clubActionPill: {
+    backgroundColor: '#0B1E36',
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 14,
+  },
+  clubActionPillMember: {
+    backgroundColor: '#E6FBF6',
+  },
+  clubActionPillPending: {
+    backgroundColor: '#FEF3C7',
+  },
+  clubActionPillText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+
+  // Scholarship Redesigned Cards
+  schHeroCard: {
+    backgroundColor: '#0B1E36',
+    borderRadius: 22,
+    padding: 20,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  schHeroCol: {
+    flex: 1,
+  },
+  schHeroLabel: {
+    color: '#94A3B8',
+    fontSize: 12.5,
+    marginBottom: 4,
+  },
+  schHeroAmountWhite: {
+    color: '#FFFFFF',
+    fontSize: 26,
+    fontWeight: '800',
+    letterSpacing: -0.5,
+  },
+  schHeroAmountTeal: {
+    color: '#2DD4BF',
+    fontSize: 26,
+    fontWeight: '800',
+    letterSpacing: -0.5,
+  },
+  schYearCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  schYearTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+    gap: 8,
+  },
+  schYearKicker: {
+    color: '#0F766E',
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+    flex: 1,
+  },
+  schStatusPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 10,
+  },
+  schStatusPillText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    letterSpacing: 0.3,
+  },
+  schYearTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#0B1E36',
+    marginBottom: 3,
+  },
+  schAppId: {
+    fontSize: 12.5,
+    color: '#64748B',
+    marginBottom: 14,
+  },
+  schStatsRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  schStatBox: {
+    flex: 1,
+    backgroundColor: '#F1F5F9',
+    borderRadius: 14,
+    padding: 12,
+  },
+  schStatLabel: {
+    fontSize: 11.5,
+    color: '#64748B',
+    marginBottom: 4,
+  },
+  schStatValue: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#0B1E36',
+  },
+  schInstallRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  schInstallTitle: {
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: '#0B1E36',
+  },
+  schInstallSub: {
+    fontSize: 11.5,
+    color: '#64748B',
+    marginTop: 1,
+  },
+  schSmallPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 10,
+  },
+  schSmallPillText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    textTransform: 'capitalize',
   },
 });

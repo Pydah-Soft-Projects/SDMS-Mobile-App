@@ -16,6 +16,7 @@ import {
   Text,
 } from 'react-native';
 import { WebView } from 'react-native-webview';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Bus,
   MapPin,
@@ -43,8 +44,9 @@ import {
   Check,
 } from 'lucide-react-native';
 import api from '../config/api';
+import notificationService from '../services/notificationService';
 import SweetAlert from './SweetAlert';
-import { ModuleContentSkeleton } from './SkeletonLoader';
+import { TransportSkeleton } from './SkeletonLoader';
 import { useParentTranslation } from '../utils/parentTranslations';
 
 const RNWebView = WebView as any;
@@ -212,15 +214,19 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
   const [isRefreshingGps, setIsRefreshingGps] = useState<boolean>(false);
 
   // Opens directly with the 'bus' option active by default
+  const insets = useSafeAreaInsets();
+  const [heroCardHeight, setHeroCardHeight] = useState(190);
   const [mapFocusMode, setMapFocusMode] = useState<'bus' | 'stop' | 'campus' | 'fit'>('bus');
 
   const pollIntervalRef = useRef<any>(null);
   const webViewRef = useRef<any>(null);
 
-  // Dynamic responsive map height tailored to device viewport height
+  // Dynamic responsive map height filling remaining screen below top header + hero card
   const responsiveMapHeight = useMemo(() => {
-    return Math.max(280, Math.min(420, Math.round(screenHeight * 0.38)));
-  }, [screenHeight]);
+    const topBarAndGaps = 104;
+    const available = screenHeight - insets.top - insets.bottom - heroCardHeight - topBarAndGaps;
+    return Math.max(320, Math.round(available));
+  }, [screenHeight, insets.top, insets.bottom, heroCardHeight]);
 
   // Sync initialData when parent updates
   useEffect(() => {
@@ -559,6 +565,24 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
     };
   }, [distanceBusToStop, liveSpeed]);
 
+  // Notify student when the bus is 5 minutes or less from their boarding stop
+  useEffect(() => {
+    if (!hasActivePass || !busRouteProgress.hasGps || !etaToStop) return;
+    if (etaToStop.minutes <= 5) {
+      const label =
+        activePass?.routeName ||
+        (activePass?.routeId ? `Route ${activePass.routeId}` : 'Your bus');
+      const stop = activePass?.stopName || studentStage?.stageName || 'your stop';
+      notificationService
+        .triggerBusArrivalAlert({
+          busLabel: label,
+          stopName: stop,
+          minutes: etaToStop.minutes,
+        })
+        .catch(() => {});
+    }
+  }, [hasActivePass, busRouteProgress.hasGps, etaToStop, activePass, studentStage]);
+
   // Map Focus Control helper
   const handleMapFocus = (focus: 'bus' | 'stop' | 'campus' | 'fit') => {
     setMapFocusMode(focus);
@@ -778,7 +802,7 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
 
   // Loading skeleton state (No spinning loaders)
   if (loading && !transportData) {
-    return <ModuleContentSkeleton />;
+    return <TransportSkeleton />;
   }
 
   // ═════════════════════════════════════════════════════════════════════════
@@ -902,331 +926,23 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
   const destinationDisplayName =
     activePass.routeDetails?.destination?.name || 'Pydah College Campus';
 
+  const totalStages = allRouteStages.length;
+  const crossedCount = busRouteProgress.hasGps
+    ? Math.max(0, Math.min(totalStages, busRouteProgress.reachedIdx + 1))
+    : 0;
+  const nextStageIdx = busRouteProgress.hasGps
+    ? Math.min(totalStages - 1, Math.max(0, busRouteProgress.reachedIdx + 1))
+    : 0;
+  const nextStageName =
+    totalStages > 0 && busRouteProgress.reachedIdx < totalStages - 1
+      ? allRouteStages[nextStageIdx]?.stageName
+      : null;
+
   return (
     <View style={styles.container}>
-      {/* ── 0. TOP HERO IMAGE CARD ── */}
-      <View style={styles.heroCard}>
-        <Image
-          source={require('../../assets/transport-banner.webp')}
-          style={styles.heroBgImage}
-          resizeMode="cover"
-        />
-        <View style={styles.heroContentOverlay}>
-          <View style={styles.heroEyebrowPill}>
-            <Bus size={12} color="#93C5FD" />
-            <Text style={styles.heroEyebrowText}>
-              {activePass.routeId ? ` • ROUTE ${activePass.routeId}` : ''}
-            </Text>
-          </View>
-          <Text style={styles.heroTitle}>
-            {routeDisplayName}
-          </Text>
-          <Text style={styles.heroSubtitle}>
-            {busPlateNumber} • {stopDisplayName}
-          </Text>
-        </View>
-      </View>
-
-      {/* ── 1. ROUTE STAGES SERPENTINE TIMELINE CARD ── */}
-      <View style={styles.timelineCard}>
-        {/* Live Bus Current Location Pill + Legend */}
-        <View style={styles.timelineMetaBar}>
-          <View style={styles.timelineBusPill}>
-            <Bus size={13} color="#0047BA" />
-            <Text style={styles.timelineBusPillText} numberOfLines={1}>
-              {busRouteProgress.hasGps
-                ? busRouteProgress.statusText
-                : pt('Waiting for live bus GPS...')}
-            </Text>
-          </View>
-          <View style={styles.timelineLegendRow}>
-            <View style={styles.timelineLegendItem}>
-              <View style={[styles.timelineLegendDot, { backgroundColor: '#10B981' }]} />
-              <Text style={styles.timelineLegendText}>{pt('Passed')}</Text>
-            </View>
-            <View style={styles.timelineLegendItem}>
-              <View style={[styles.timelineLegendDot, { backgroundColor: '#0047BA' }]} />
-              <Text style={styles.timelineLegendText}>{pt('Bus')}</Text>
-            </View>
-            <View style={styles.timelineLegendItem}>
-              <View style={[styles.timelineLegendDot, { backgroundColor: '#F59E0B' }]} />
-              <Text style={styles.timelineLegendText}>{pt('Yours')}</Text>
-            </View>
-          </View>
-        </View>
-
-        {/* Serpentine Timeline Rows (L→R, Down, R→L) */}
-        {serpentineRows.length > 0 && (
-          <View style={styles.serpentineWrap}>
-            {serpentineRows.map((row) => {
-              const isLastRow = row.rowIndex === serpentineRows.length - 1;
-              const turnCol = row.isReversed ? 0 : row.rowCols - 1;
-              const turnPassed =
-                busRouteProgress.hasGps && busRouteProgress.reachedIdx >= row.turnSegStartIdx + 1;
-              const busInTurn =
-                busRouteProgress.hasGps && busRouteProgress.inTransitAfterIdx === row.turnSegStartIdx;
-
-              return (
-                <View key={row.rowIndex}>
-                  <View style={styles.serpentineRow}>
-                    {row.slots.map((entry, colIdx) => {
-                      if (!entry) {
-                        return <View key={`empty-${row.rowIndex}-${colIdx}`} style={styles.serpentineCell} />;
-                      }
-
-                      const { stage, index } = entry;
-                      const isCampus =
-                        Boolean(stage.isCampusDestination) || index === allRouteStages.length - 1;
-                      const isStudentStop =
-                        studentStageIndex != null && index + 1 === studentStageIndex;
-                      const isBusHere =
-                        busRouteProgress.hasGps && busRouteProgress.atStageIndex === index;
-                      const isPassed =
-                        busRouteProgress.hasGps &&
-                        busRouteProgress.reachedIdx > index &&
-                        !isBusHere;
-
-                      const rightEntry = colIdx < row.rowCols - 1 ? row.slots[colIdx + 1] : null;
-                      const hasRightConnector = Boolean(rightEntry);
-                      const segStartIdx = rightEntry ? Math.min(index, rightEntry.index) : -1;
-                      const rightSegPassed =
-                        hasRightConnector &&
-                        busRouteProgress.hasGps &&
-                        busRouteProgress.reachedIdx >= segStartIdx + 1;
-                      const busInRightSeg =
-                        hasRightConnector &&
-                        busRouteProgress.hasGps &&
-                        busRouteProgress.inTransitAfterIdx === segStartIdx;
-
-                      const leftEntry = colIdx > 0 ? row.slots[colIdx - 1] : null;
-                      const hasLeftConnector = Boolean(leftEntry);
-                      const leftSegStartIdx = leftEntry ? Math.min(index, leftEntry.index) : -1;
-                      const leftSegPassed =
-                        hasLeftConnector &&
-                        busRouteProgress.hasGps &&
-                        busRouteProgress.reachedIdx >= leftSegStartIdx + 1;
-
-                      return (
-                        <View key={stage._id || index} style={styles.serpentineCell}>
-                          <View style={styles.serpentineTrackRow}>
-                            {hasLeftConnector && (
-                              <View
-                                style={[
-                                  styles.serpentineLineLeft,
-                                  leftSegPassed && styles.serpentineLinePassed,
-                                ]}
-                              />
-                            )}
-                            {hasRightConnector && (
-                              <View
-                                style={[
-                                  styles.serpentineLineRight,
-                                  rightSegPassed && styles.serpentineLinePassed,
-                                ]}
-                              />
-                            )}
-
-                            {/* Direction arrow or live bus on segment between colIdx and colIdx+1 */}
-                            {hasRightConnector && (
-                              <View style={styles.serpentineEdgeMid} pointerEvents="none">
-                                {busInRightSeg ? (
-                                  <View style={styles.serpentineLiveBusChip}>
-                                    <Bus size={10} color="#FFFFFF" />
-                                    {row.isReversed ? (
-                                      <ArrowLeft size={9} color="#FFFFFF" />
-                                    ) : (
-                                      <ArrowRight size={9} color="#FFFFFF" />
-                                    )}
-                                  </View>
-                                ) : (
-                                  <View
-                                    style={[
-                                      styles.serpentineArrowBadge,
-                                      rightSegPassed && styles.serpentineArrowBadgePassed,
-                                    ]}
-                                  >
-                                    {row.isReversed ? (
-                                      <ArrowLeft size={9} color={rightSegPassed ? '#059669' : '#94A3B8'} />
-                                    ) : (
-                                      <ArrowRight size={9} color={rightSegPassed ? '#059669' : '#94A3B8'} />
-                                    )}
-                                  </View>
-                                )}
-                              </View>
-                            )}
-
-                            <TouchableOpacity
-                              activeOpacity={0.8}
-                              onPress={() => {
-                                if (stage.latitude && stage.longitude && webViewRef.current) {
-                                  webViewRef.current.injectJavaScript(`
-                                    if (window.map) {
-                                      window.map.flyTo([${Number(stage.latitude)}, ${Number(stage.longitude)}], 16, { animate: true });
-                                    }
-                                    true;
-                                  `);
-                                }
-                              }}
-                              style={[
-                                styles.serpentineNode,
-                                isBusHere
-                                  ? styles.serpentineNodeBus
-                                  : isStudentStop
-                                  ? styles.serpentineNodeStudent
-                                  : isPassed
-                                  ? styles.serpentineNodePassed
-                                  : isCampus
-                                  ? styles.serpentineNodeCampus
-                                  : styles.serpentineNodePending,
-                              ]}
-                            >
-                              {isBusHere ? (
-                                <Bus size={13} color="#FFFFFF" />
-                              ) : (
-                                <Text
-                                  style={[
-                                    styles.serpentineNodeNum,
-                                    (isPassed || isStudentStop || isCampus) && { color: '#FFFFFF' },
-                                  ]}
-                                >
-                                  {index + 1}
-                                </Text>
-                              )}
-                            </TouchableOpacity>
-                          </View>
-
-                          <Text
-                            style={[
-                              styles.serpentineStageName,
-                              isBusHere && { color: '#0047BA', fontWeight: '800' },
-                              !isBusHere && isStudentStop && { color: '#B45309', fontWeight: '800' },
-                              !isBusHere && !isStudentStop && isPassed && { color: '#059669' },
-                            ]}
-                            numberOfLines={1}
-                            ellipsizeMode="tail"
-                          >
-                            {stage.stageName}
-                          </Text>
-                          {isBusHere ? (
-                            <View style={styles.serpentineTagBus}>
-                              <Text style={styles.serpentineTagBusText}>{pt('BUS HERE')}</Text>
-                            </View>
-                          ) : isStudentStop ? (
-                            <View style={styles.serpentineTagStudent}>
-                              <Text style={styles.serpentineTagStudentText}>{pt('YOUR STOP')}</Text>
-                            </View>
-                          ) : null}
-                        </View>
-                      );
-                    })}
-                  </View>
-
-                  {/* Vertical Turn Connector between rows */}
-                  {!isLastRow && (
-                    <View style={styles.serpentineTurnRow}>
-                      {Array.from({ length: row.rowCols }).map((_, cIdx) => {
-                        if (cIdx !== turnCol) {
-                          return <View key={`vempty-${row.rowIndex}-${cIdx}`} style={styles.serpentineCell} />;
-                        }
-                        return (
-                          <View key={`vturn-${row.rowIndex}-${cIdx}`} style={styles.serpentineTurnCell}>
-                            <View
-                              style={[
-                                styles.serpentineVertLine,
-                                turnPassed && styles.serpentineLinePassed,
-                              ]}
-                            />
-                            <View style={styles.serpentineTurnMid}>
-                              {busInTurn ? (
-                                <View style={styles.serpentineLiveBusChip}>
-                                  <Bus size={10} color="#FFFFFF" />
-                                  <ArrowDown size={9} color="#FFFFFF" />
-                                </View>
-                              ) : (
-                                <View
-                                  style={[
-                                    styles.serpentineArrowBadge,
-                                    turnPassed && styles.serpentineArrowBadgePassed,
-                                  ]}
-                                >
-                                  <ArrowDown size={9} color={turnPassed ? '#059669' : '#94A3B8'} />
-                                </View>
-                              )}
-                            </View>
-                          </View>
-                        );
-                      })}
-                    </View>
-                  )}
-                </View>
-              );
-            })}
-          </View>
-        )}
-      </View>
-
-      {/* ── 4. LIVE TRACKING MAP (Responsive height, opens directly on Live Bus option) ── */}
-      <View style={styles.mapCard}>
-        {/* Map Header & Quick Focus Controls */}
-        <View style={styles.mapHeaderRow}>
-          <View style={styles.mapTitleGroup}>
-            <Text style={styles.mapSectionTitle}>{pt('Live Route Tracking')}</Text>
-            <View style={styles.mapLiveBadge}>
-              <View style={styles.mapLiveDot} />
-              <Text style={styles.mapLiveText}>{pt('RADAR ACTIVE')}</Text>
-            </View>
-          </View>
-
-          {/* Quick Focus Pill Buttons - 'Bus' is active by default */}
-          <View style={styles.mapFocusPills}>
-            <TouchableOpacity
-              style={[styles.mapPillBtn, mapFocusMode === 'bus' && styles.mapPillBtnActive]}
-              onPress={() => handleMapFocus('bus')}
-              activeOpacity={0.8}
-            >
-              <Bus size={11} color={mapFocusMode === 'bus' ? '#FFFFFF' : '#2563EB'} />
-              <Text style={[styles.mapPillText, mapFocusMode === 'bus' && styles.mapPillTextActive]}>
-                {pt('Bus')}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.mapPillBtn, mapFocusMode === 'stop' && styles.mapPillBtnActive]}
-              onPress={() => handleMapFocus('stop')}
-              activeOpacity={0.8}
-            >
-              <MapPin size={11} color={mapFocusMode === 'stop' ? '#FFFFFF' : '#059669'} />
-              <Text style={[styles.mapPillText, mapFocusMode === 'stop' && styles.mapPillTextActive]}>
-                {pt('Stop')}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.mapPillBtn, mapFocusMode === 'campus' && styles.mapPillBtnActive]}
-              onPress={() => handleMapFocus('campus')}
-              activeOpacity={0.8}
-            >
-              <Building2 size={11} color={mapFocusMode === 'campus' ? '#FFFFFF' : '#7C3AED'} />
-              <Text style={[styles.mapPillText, mapFocusMode === 'campus' && styles.mapPillTextActive]}>
-                {pt('Campus')}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.mapPillBtn, mapFocusMode === 'fit' && styles.mapPillBtnActive]}
-              onPress={() => handleMapFocus('fit')}
-              activeOpacity={0.8}
-            >
-              <Crosshair size={11} color={mapFocusMode === 'fit' ? '#FFFFFF' : '#475569'} />
-              <Text style={[styles.mapPillText, mapFocusMode === 'fit' && styles.mapPillTextActive]}>
-                {pt('Fit')}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* Embedded Interactive Map Container (Dynamic responsive height) */}
-        <View style={[styles.mapWrapper, { height: responsiveMapHeight }]}>
+      {/* ── 1. LIVE MAP CARD (TOP, FILLS REMAINING VIEWPORT) ── */}
+      <View style={styles.liveMapCard}>
+        <View style={[styles.mapWrapper, { height: responsiveMapHeight || 220 }]}>
           <RNWebView
             ref={webViewRef}
             originWhitelist={['*']}
@@ -1241,14 +957,238 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
               console.warn('WebView map error: ', nativeEvent);
             }}
           />
+          {/* Floating Map Focus Pills */}
+          <View style={styles.liveMapOverlayPills}>
+            <TouchableOpacity
+              style={[styles.mapPillBtn, mapFocusMode === 'bus' && styles.liveMapPillActive]}
+              onPress={() => handleMapFocus('bus')}
+              activeOpacity={0.8}
+            >
+              <Bus size={11} color={mapFocusMode === 'bus' ? '#FFFFFF' : '#0B1E36'} />
+              <Text style={[styles.mapPillText, mapFocusMode === 'bus' && styles.mapPillTextActive]}>
+                {pt('Bus')}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.mapPillBtn, mapFocusMode === 'stop' && styles.liveMapPillActive]}
+              onPress={() => handleMapFocus('stop')}
+              activeOpacity={0.8}
+            >
+              <MapPin size={11} color={mapFocusMode === 'stop' ? '#FFFFFF' : '#0F766E'} />
+              <Text style={[styles.mapPillText, mapFocusMode === 'stop' && styles.mapPillTextActive]}>
+                {pt('Stop')}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.mapPillBtn, mapFocusMode === 'fit' && styles.liveMapPillActive]}
+              onPress={() => handleMapFocus('fit')}
+              activeOpacity={0.8}
+            >
+              <Crosshair size={11} color={mapFocusMode === 'fit' ? '#FFFFFF' : '#475569'} />
+              <Text style={[styles.mapPillText, mapFocusMode === 'fit' && styles.mapPillTextActive]}>
+                {pt('Fit')}
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </View>
 
-      {/* ── 5. DRIVER & CREW CONTACT CARD ── */}
+      {/* ── 2. DARK NAVY LIVE BUS HERO CARD ── */}
+      <View
+        style={styles.liveHeroCard}
+        onLayout={(e) => {
+          const h = Math.round(e.nativeEvent.layout.height);
+          if (h > 0 && Math.abs(h - heroCardHeight) > 2) {
+            setHeroCardHeight(h);
+          }
+        }}
+      >
+        <View style={styles.liveHeroTopRow}>
+          <View style={styles.liveStatusPill}>
+            <View style={[styles.liveDot, !busRouteProgress.hasGps && { backgroundColor: '#F59E0B' }]} />
+            <Text style={styles.liveHeroEyebrow} numberOfLines={1}>
+              {busRouteProgress.hasGps ? pt('LIVE') : pt('TRACKING')} · {routeDisplayName}
+            </Text>
+          </View>
+          <Text style={styles.livePlateText} numberOfLines={1}>
+            {busPlateNumber}
+          </Text>
+        </View>
+
+        <Text style={styles.liveReachesLabel} numberOfLines={1}>
+          {pt('Reaches your stage')} · {stopDisplayName}
+        </Text>
+
+        <Text style={styles.liveEtaBig}>
+          {etaToStop?.formattedTime
+            ? etaToStop.formattedTime
+            : busRouteProgress.hasGps
+            ? pt('On Route')
+            : pt('Waiting GPS')}
+        </Text>
+
+        {/* Horizontal Route Stage Progress Dots */}
+        {totalStages > 0 && (
+          <View style={styles.liveTrackWrap}>
+            {allRouteStages.slice(0, 10).map((st: any, idx: number) => {
+              const stepCount = Math.min(totalStages, 10);
+              const mappedIdx =
+                totalStages <= 10 ? idx : Math.round((idx / (stepCount - 1)) * (totalStages - 1));
+              const isBusHere =
+                busRouteProgress.hasGps &&
+                (busRouteProgress.atStageIndex === mappedIdx ||
+                  busRouteProgress.inTransitAfterIdx === mappedIdx ||
+                  (idx === 0 && busRouteProgress.reachedIdx < 0));
+              const isPassed = busRouteProgress.hasGps && busRouteProgress.reachedIdx > mappedIdx;
+              const isStudentStop =
+                studentStageIndex != null && mappedIdx + 1 === studentStageIndex;
+              const isLast = idx === stepCount - 1;
+
+              return (
+                <React.Fragment key={`prog_${idx}`}>
+                  {isBusHere ? (
+                    <View style={styles.liveTrackBusNode}>
+                      <Bus size={13} color="#0B1E36" />
+                    </View>
+                  ) : isStudentStop && !isPassed ? (
+                    <View style={styles.liveTrackStudentRing} />
+                  ) : isPassed ? (
+                    <View style={styles.liveTrackPassedDot} />
+                  ) : (
+                    <View style={styles.liveTrackPendingDot} />
+                  )}
+                  {!isLast && (
+                    <View
+                      style={[
+                        styles.liveTrackLine,
+                        isPassed && styles.liveTrackLinePassed,
+                      ]}
+                    />
+                  )}
+                </React.Fragment>
+              );
+            })}
+          </View>
+        )}
+
+        <Text style={styles.liveCrossedText} numberOfLines={1}>
+          {busRouteProgress.hasGps
+            ? `${pt('Crossed')} ${crossedCount} ${pt('of')} ${totalStages} ${pt('stages')}${
+                nextStageName ? ` · ${pt('next')}: ${nextStageName}` : ''
+              }`
+            : busRouteProgress.statusText || `${totalStages} ${pt('stages on this route')}`}
+        </Text>
+      </View>
+
+      {/* ── 3. ROUTE STAGES VERTICAL TIMELINE CARD ── */}
+      <View style={styles.liveStagesCard}>
+        <View style={styles.liveStagesHeader}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <View style={styles.liveStagesAccent} />
+            <Text style={styles.liveStagesTitle}>{pt('Route stages')}</Text>
+          </View>
+          <TouchableOpacity onPress={() => setShowFullRouteModal(true)} activeOpacity={0.75}>
+            <Text style={styles.liveStagesLink}>{pt('Full schedule')} ›</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={{ marginTop: 6 }}>
+          {allRouteStages.map((stage: any, index: number) => {
+            const isLast = index === allRouteStages.length - 1;
+            const isStudentStop = studentStageIndex != null && index + 1 === studentStageIndex;
+            const isBusHere =
+              busRouteProgress.hasGps &&
+              (busRouteProgress.atStageIndex === index ||
+                busRouteProgress.inTransitAfterIdx === index);
+            const isPassed =
+              busRouteProgress.hasGps && busRouteProgress.reachedIdx > index && !isBusHere;
+            const metrics = getStageMetrics(stage);
+            const timeLabel = metrics?.morningScheduledTime || '';
+            const statusTime = isPassed
+              ? `${index === 0 ? pt('Left') : pt('Crossed')}${timeLabel ? ` ${timeLabel}` : ''}`
+              : isBusHere
+              ? pt('Bus here now')
+              : timeLabel
+              ? `${pt('Est.')} ${timeLabel}`
+              : '';
+
+            return (
+              <TouchableOpacity
+                key={stage._id || `stage_${index}`}
+                style={styles.liveStageRow}
+                activeOpacity={0.75}
+                onPress={() => {
+                  if (stage.latitude && stage.longitude && webViewRef.current) {
+                    webViewRef.current.injectJavaScript(`
+                      if (window.map) {
+                        window.map.flyTo([${Number(stage.latitude)}, ${Number(stage.longitude)}], 16, { animate: true });
+                      }
+                      true;
+                    `);
+                  }
+                }}
+              >
+                <View style={styles.liveStageTimelineCol}>
+                  <View
+                    style={[
+                      styles.liveStageNode,
+                      isBusHere
+                        ? styles.liveStageNodeBus
+                        : isStudentStop
+                        ? styles.liveStageNodeStudent
+                        : isPassed
+                        ? styles.liveStageNodePassed
+                        : styles.liveStageNodePending,
+                    ]}
+                  />
+                  {!isLast && (
+                    <View
+                      style={[
+                        styles.liveStageVertLine,
+                        (isPassed || isBusHere) && styles.liveStageVertLinePassed,
+                      ]}
+                    />
+                  )}
+                </View>
+
+                <View style={styles.liveStageInfoCol}>
+                  <View style={{ flex: 1, paddingRight: 10 }}>
+                    <Text
+                      style={[
+                        styles.liveStageName,
+                        isStudentStop && { color: '#0F766E', fontWeight: '700' },
+                        isBusHere && { color: '#0B1E36', fontWeight: '800' },
+                      ]}
+                      numberOfLines={2}
+                    >
+                      {stage.stageName}
+                    </Text>
+                    {isStudentStop && (
+                      <Text style={styles.liveYourStopTag}>{pt('Your boarding stop')}</Text>
+                    )}
+                  </View>
+                  {statusTime ? (
+                    <Text
+                      style={[
+                        styles.liveStageTime,
+                        isBusHere && { color: '#0D9488', fontWeight: '700' },
+                      ]}
+                    >
+                      {statusTime}
+                    </Text>
+                  ) : null}
+                </View>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      </View>
+
+      {/* ── 4. DRIVER & CREW CONTACT CARD ── */}
       <View style={styles.driverCard}>
         <View style={styles.driverLeft}>
-          <View style={styles.driverAvatar}>
-            <User size={18} color="#2563EB" />
+          <View style={[styles.driverAvatar, { backgroundColor: '#E6FBF6' }]}>
+            <User size={18} color="#0D9488" />
           </View>
           <View style={styles.driverInfoCol}>
             <Text style={styles.driverLabel}>{pt('Vehicle Crew & Driver')}</Text>
@@ -1256,14 +1196,16 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
               {driverName}
             </Text>
             {attendantName && (
-              <Text style={styles.attendantSub} numberOfLines={1}>{pt('Attendant')}: {attendantName}</Text>
+              <Text style={styles.attendantSub} numberOfLines={1}>
+                {pt('Attendant')}: {attendantName}
+              </Text>
             )}
           </View>
         </View>
 
         {driverPhone ? (
           <TouchableOpacity
-            style={styles.callBtn}
+            style={[styles.callBtn, { backgroundColor: '#0B1E36' }]}
             onPress={() => handleCallDriver(driverPhone)}
             activeOpacity={0.8}
           >
@@ -2826,6 +2768,227 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 11.5,
     fontWeight: '700',
+  },
+
+  // Live Bus Redesigned Layout
+  liveHeroCard: {
+    backgroundColor: '#0B1E36',
+    borderRadius: 22,
+    padding: 18,
+    marginBottom: 14,
+  },
+  liveHeroTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+    gap: 8,
+  },
+  liveStatusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flex: 1,
+  },
+  liveDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#2DD4BF',
+  },
+  liveHeroEyebrow: {
+    color: '#2DD4BF',
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.4,
+  },
+  livePlateText: {
+    color: '#94A3B8',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  liveReachesLabel: {
+    color: '#CBD5E1',
+    fontSize: 13,
+    marginBottom: 4,
+  },
+  liveEtaBig: {
+    color: '#FFFFFF',
+    fontSize: 34,
+    fontWeight: '800',
+    letterSpacing: -0.6,
+    marginBottom: 16,
+  },
+  liveTrackWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  liveTrackPassedDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#2DD4BF',
+  },
+  liveTrackPendingDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    borderWidth: 2,
+    borderColor: '#64748B',
+    backgroundColor: '#0B1E36',
+  },
+  liveTrackStudentRing: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    borderWidth: 2.5,
+    borderColor: '#F97316',
+    backgroundColor: '#0B1E36',
+  },
+  liveTrackBusNode: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#2DD4BF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: 'rgba(45,212,191,0.35)',
+  },
+  liveTrackLine: {
+    flex: 1,
+    height: 2,
+    backgroundColor: '#334155',
+  },
+  liveTrackLinePassed: {
+    backgroundColor: '#2DD4BF',
+  },
+  liveCrossedText: {
+    color: '#94A3B8',
+    fontSize: 12,
+  },
+  liveMapCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginBottom: 14,
+  },
+  liveMapOverlayPills: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    flexDirection: 'row',
+    gap: 6,
+    backgroundColor: 'rgba(255,255,255,0.92)',
+    padding: 4,
+    borderRadius: 14,
+  },
+  liveMapPillActive: {
+    backgroundColor: '#0B1E36',
+    borderColor: '#0B1E36',
+  },
+  liveStagesCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginBottom: 14,
+  },
+  liveStagesHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  liveStagesAccent: {
+    width: 4,
+    height: 18,
+    borderRadius: 2,
+    backgroundColor: '#14B8A6',
+  },
+  liveStagesTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0B1E36',
+  },
+  liveStagesLink: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#0F766E',
+  },
+  liveStageRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    minHeight: 48,
+  },
+  liveStageTimelineCol: {
+    width: 24,
+    alignItems: 'center',
+  },
+  liveStageNode: {
+    width: 11,
+    height: 11,
+    borderRadius: 5.5,
+    marginTop: 4,
+  },
+  liveStageNodePassed: {
+    backgroundColor: '#0B1E36',
+  },
+  liveStageNodeBus: {
+    backgroundColor: '#14B8A6',
+    width: 13,
+    height: 13,
+    borderRadius: 6.5,
+    borderWidth: 2,
+    borderColor: '#CCFBF1',
+  },
+  liveStageNodeStudent: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 2.5,
+    borderColor: '#F97316',
+  },
+  liveStageNodePending: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 2,
+    borderColor: '#94A3B8',
+  },
+  liveStageVertLine: {
+    flex: 1,
+    width: 2,
+    backgroundColor: '#CBD5E1',
+    marginVertical: 2,
+  },
+  liveStageVertLinePassed: {
+    backgroundColor: '#0B1E36',
+  },
+  liveStageInfoCol: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    paddingLeft: 10,
+    paddingBottom: 14,
+  },
+  liveStageName: {
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: '#0B1E36',
+    lineHeight: 18,
+  },
+  liveYourStopTag: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#F97316',
+    marginTop: 2,
+  },
+  liveStageTime: {
+    fontSize: 12,
+    color: '#64748B',
+    fontWeight: '500',
   },
 });
 

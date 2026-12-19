@@ -64,7 +64,12 @@ function SlidingTabBar({
   // No top bar needed for floating pill design
 
   useEffect(() => {
-    if (activeRoute && !isTabVisible(activeRoute.name) && visibleRoutes.length > 0) {
+    if (
+      activeRoute &&
+      activeRoute.name !== 'announcements' &&
+      !isTabVisible(activeRoute.name) &&
+      visibleRoutes.length > 0
+    ) {
       navigation.navigate(visibleRoutes[0].name);
     }
   }, [activeRoute?.name, visibleRoutes.length, isTabVisible, navigation]);
@@ -243,9 +248,9 @@ export default function TabLayout() {
         case 'attendance':
           return layoutSettings.attendance !== false;
         case 'fees':
-          return isStudent ? true : layoutSettings.fees !== false;
+          return layoutSettings.fees !== false;
         case 'exams':
-          return isStudent;
+          return isStudent && layoutSettings['internal-marks'] !== false;
         case 'announcements':
           return !isStudent && layoutSettings.announcements !== false;
         case 'profile':

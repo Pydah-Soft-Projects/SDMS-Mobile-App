@@ -736,6 +736,66 @@ export const notificationService = {
   },
 
   /**
+   * Trigger a one-time-per-trip local + in-app alert when the assigned bus is <= 5 minutes away
+   */
+  async triggerBusArrivalAlert({
+    busLabel,
+    stopName,
+    minutes,
+  }: {
+    busLabel: string;
+    stopName: string;
+    minutes: number;
+  }): Promise<void> {
+    if (minutes > 5 || minutes < 0) return;
+    try {
+      const todayStr = new Date().toISOString().slice(0, 10);
+      const periodKey = new Date().getHours() < 12 ? 'am' : 'pm';
+      const dedupKey = `@campo_bus_5m_${todayStr}_${periodKey}`;
+      const alreadySent = await AsyncStorage.getItem(dedupKey);
+      if (alreadySent === '1') return;
+
+      await AsyncStorage.setItem(dedupKey, '1');
+
+      const title =
+        minutes <= 1
+          ? `${busLabel} is arriving at ${stopName}!`
+          : `${busLabel} is ${minutes} min away`;
+      const body = `Your bus is about ${minutes} min from ${stopName}. Please be ready at your stop.`;
+
+      alertListeners.forEach((listener) => {
+        try {
+          listener({
+            id: `bus_eta_${Date.now()}`,
+            type: 'announcement',
+            category: 'Transport',
+            title,
+            body,
+            url: '/student-module/transport',
+          });
+        } catch {}
+      });
+
+      if (Notifications?.scheduleNotificationAsync) {
+        try {
+          await Notifications.scheduleNotificationAsync({
+            content: {
+              title,
+              body,
+              sound: 'default',
+              data: { url: '/student-module/transport', type: 'transport' },
+              ...(Platform.OS === 'android' ? { channelId: 'urgent' } : {}),
+            },
+            trigger: null,
+          });
+        } catch (notifErr: any) {
+          logger.warn('NOTIFICATIONS', 'Bus arrival notification trigger error', notifErr?.message);
+        }
+      }
+    } catch {}
+  },
+
+  /**
    * Subscribe to live in-app alert banners
    */
   subscribeAlert(listener: AlertListener): () => void {

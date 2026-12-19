@@ -8,6 +8,7 @@ import {
   useWindowDimensions,
   ScrollView,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 /* ── 1. Base Skeleton Box with Pulsing Shimmer ───────────────────────── */
 interface SkeletonBoxProps {
@@ -69,109 +70,104 @@ interface DashboardSkeletonProps {
 export const DashboardSkeleton: React.FC<DashboardSkeletonProps> = ({
   paddingHorizontal = 16,
 }) => {
+  const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
-  const cardWidth = Math.min(screenWidth * 0.72, 280);
+  const maxW = Math.min(screenWidth, 720);
 
   return (
     <ScrollView
       contentContainerStyle={[
-        styles.dashboardContainer,
-        { paddingHorizontal, maxWidth: 720, alignSelf: 'center', width: '100%' },
+        styles.newDashContainer,
+        { maxWidth: maxW, alignSelf: 'center', width: '100%' },
       ]}
       showsVerticalScrollIndicator={false}
       scrollEnabled={false}
     >
-      {/* 1. Academic Info Banner Skeleton */}
-      <View style={styles.bannerSkeleton}>
-        <View style={styles.bannerLeftCol}>
-          <View style={styles.bannerPhotoRow}>
-            <SkeletonBox width={48} height={48} borderRadius={24} style={styles.bannerAvatar} />
-            <View style={styles.bannerTitleCol}>
-              <SkeletonBox width="75%" height={17} borderRadius={6} style={styles.mb6} />
-              <SkeletonBox width="55%" height={12} borderRadius={4} />
+      {/* 1. Navy Hero Card + Floating Search Pill */}
+      <View style={[styles.newHeroSkeleton, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
+        <View style={styles.newHeroTopRow}>
+          <View style={styles.newHeroLeft}>
+            <SkeletonBox width={44} height={44} borderRadius={14} style={styles.navyPulse} />
+            <View style={{ gap: 6, flex: 1 }}>
+              <SkeletonBox width={90} height={11} borderRadius={4} style={styles.navyPulse} />
+              <SkeletonBox width={130} height={18} borderRadius={6} style={styles.navyPulse} />
             </View>
           </View>
-          <View style={styles.bannerPillRow}>
-            <SkeletonBox width={85} height={22} borderRadius={11} />
-            <SkeletonBox width={95} height={22} borderRadius={11} />
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <SkeletonBox width={42} height={42} borderRadius={14} style={styles.navyPulse} />
+            <SkeletonBox width={42} height={42} borderRadius={14} style={styles.navyPulse} />
           </View>
         </View>
-        <View style={styles.bannerRightSilhouette}>
-          <SkeletonBox width={80} height={90} borderRadius={16} />
+
+        <View style={{ marginBottom: 18, gap: 6 }}>
+          <SkeletonBox width={140} height={11} borderRadius={4} style={styles.navyPulse} />
+          <SkeletonBox width="70%" height={22} borderRadius={6} style={styles.navyPulse} />
+          <SkeletonBox width="55%" height={12} borderRadius={4} style={styles.navyPulse} />
+        </View>
+
+        <View style={styles.newSearchPillSkeleton}>
+          <SkeletonBox width={10} height={10} borderRadius={5} />
+          <SkeletonBox width="70%" height={13} borderRadius={5} />
         </View>
       </View>
 
-      {/* 2. Side-By-Side Metrics (Today's Attendance & Overall Progress) */}
-      <View style={styles.metricsRow}>
-        <View style={styles.metricCardSkeleton}>
-          <SkeletonBox width="70%" height={11} borderRadius={4} style={styles.mb8} />
-          <View style={styles.metricCardBody}>
-            <View style={styles.metricTextCol}>
-              <SkeletonBox width="80%" height={20} borderRadius={6} style={styles.mb6} />
-              <SkeletonBox width="50%" height={10} borderRadius={4} />
+      <View style={{ paddingHorizontal }}>
+        {/* 2. "Your day" Dark Navy Card */}
+        <View style={styles.newYourDaySkeleton}>
+          <View style={styles.cardHeaderRow}>
+            <SkeletonBox width={90} height={16} borderRadius={6} style={styles.navyPulse} />
+            <SkeletonBox width={95} height={13} borderRadius={5} style={styles.navyPulse} />
+          </View>
+          <SkeletonBox width="80%" height={14} borderRadius={5} style={[styles.navyPulse, styles.mb12]} />
+          <SkeletonBox width="100%" height={42} borderRadius={14} style={[styles.navyPulse, styles.mb12]} />
+          <View style={styles.cardHeaderRow}>
+            <SkeletonBox width="55%" height={13} borderRadius={5} style={styles.navyPulse} />
+            <SkeletonBox width={58} height={28} borderRadius={10} style={styles.navyPulse} />
+          </View>
+        </View>
+
+        {/* 3. "Needs your attention" White Card */}
+        <View style={styles.newSectionCardSkeleton}>
+          <View style={styles.cardHeaderRow}>
+            <SkeletonBox width={160} height={16} borderRadius={6} />
+            <SkeletonBox width={48} height={13} borderRadius={5} />
+          </View>
+          {[1, 2].map((k) => (
+            <View key={`att_todo_${k}`} style={styles.newAttentionRowSkeleton}>
+              <SkeletonBox width={8} height={8} borderRadius={4} />
+              <View style={{ flex: 1, gap: 5 }}>
+                <SkeletonBox width="75%" height={14} borderRadius={5} />
+                <SkeletonBox width="55%" height={11} borderRadius={4} />
+              </View>
+              <SkeletonBox width={68} height={32} borderRadius={12} />
             </View>
-            <SkeletonBox width={28} height={28} borderRadius={14} />
-          </View>
+          ))}
         </View>
 
-        <View style={styles.metricCardSkeleton}>
-          <SkeletonBox width="70%" height={11} borderRadius={4} style={styles.mb8} />
-          <View style={styles.metricCardBody}>
-            <View style={styles.metricTextCol}>
-              <SkeletonBox width="60%" height={20} borderRadius={6} style={styles.mb6} />
-              <SkeletonBox width="55%" height={10} borderRadius={4} />
+        {/* 4. 2-Column Attendance & Fees Due */}
+        <View style={styles.metricsRow}>
+          <View style={styles.newMetricWhiteCard}>
+            <SkeletonBox width={80} height={12} borderRadius={4} style={styles.mb12} />
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 10 }}>
+              <SkeletonBox width={44} height={44} borderRadius={22} />
+              <SkeletonBox width={56} height={24} borderRadius={6} />
             </View>
-            <SkeletonBox width={28} height={28} borderRadius={14} />
+            <SkeletonBox width={110} height={12} borderRadius={4} />
+          </View>
+
+          <View style={styles.newMetricPeachCard}>
+            <SkeletonBox width={65} height={12} borderRadius={4} style={styles.mb8} />
+            <SkeletonBox width={90} height={24} borderRadius={6} style={styles.mb6} />
+            <SkeletonBox width={95} height={11} borderRadius={4} style={styles.mb12} />
+            <SkeletonBox width="100%" height={38} borderRadius={12} />
           </View>
         </View>
-      </View>
-
-      {/* 3. Portals & Services Section Skeleton */}
-      <View style={styles.sectionHeaderRow}>
-        <SkeletonBox width={140} height={16} borderRadius={6} />
-      </View>
-      <View style={styles.servicesScrollSkeleton}>
-        {[1, 2, 3, 4, 5].map((key) => (
-          <View key={`service_skel_${key}`} style={styles.serviceItemSkeleton}>
-            <SkeletonBox width={56} height={56} borderRadius={18} style={styles.mb6} />
-            <SkeletonBox width={46} height={10} borderRadius={4} />
-          </View>
-        ))}
-      </View>
-
-      {/* 4. Campus Events Section Skeleton */}
-      <View style={styles.sectionHeaderRow}>
-        <SkeletonBox width={120} height={16} borderRadius={6} />
-        <SkeletonBox width={65} height={14} borderRadius={6} />
-      </View>
-      <View style={styles.eventsScrollSkeleton}>
-        {[1, 2].map((key) => (
-          <View key={`event_skel_${key}`} style={[styles.eventCardSkeleton, { width: cardWidth }]}>
-            <SkeletonBox width="100%" height={115} borderRadius={12} style={styles.mb8} />
-            <SkeletonBox width="85%" height={14} borderRadius={4} style={styles.mb6} />
-            <SkeletonBox width="50%" height={11} borderRadius={4} style={styles.mb8} />
-            <View style={styles.eventCardFooterSkeleton}>
-              <SkeletonBox width={70} height={12} borderRadius={4} />
-              <SkeletonBox width={16} height={12} borderRadius={4} />
-            </View>
-          </View>
-        ))}
-      </View>
-
-      {/* 5. Explore Learn Build Banner Skeleton */}
-      <View style={styles.exploreBannerSkeleton}>
-        <View style={styles.exploreLeft}>
-          <SkeletonBox width="80%" height={18} borderRadius={6} style={styles.mb6} />
-          <SkeletonBox width="60%" height={12} borderRadius={4} style={styles.mb4} />
-          <SkeletonBox width="45%" height={12} borderRadius={4} />
-        </View>
-        <SkeletonBox width={120} height={75} borderRadius={14} />
       </View>
     </ScrollView>
   );
 };
 
-/* ── 3. Attendance Page Skeleton (Matches app/(tabs)/attendance.tsx) ─── */
+/* ── 3. Attendance / Classes Page Skeleton (Matches app/(tabs)/attendance.tsx) */
 export const AttendanceSkeleton: React.FC = () => {
   return (
     <ScrollView
@@ -180,70 +176,55 @@ export const AttendanceSkeleton: React.FC = () => {
       showsVerticalScrollIndicator={false}
       scrollEnabled={false}
     >
-      {/* 1. Range Filter Tabs: Semester | This Month | This Week */}
-      <View style={styles.attFilterRowSkeleton}>
-        <SkeletonBox width="31%" height={40} borderRadius={12} />
-        <SkeletonBox width="31%" height={40} borderRadius={12} />
-        <SkeletonBox width="31%" height={40} borderRadius={12} />
-      </View>
-
-      {/* 2. 4 Metric Cards Row */}
-      <View style={styles.attMetricsRowSkeleton}>
-        <SkeletonBox width="23%" height={82} borderRadius={16} />
-        <SkeletonBox width="23%" height={82} borderRadius={16} />
-        <SkeletonBox width="23%" height={82} borderRadius={16} />
-        <SkeletonBox width="23%" height={82} borderRadius={16} />
-      </View>
-
-      {/* 3. Monthly Calendar Card */}
-      <View style={styles.attCalendarCardSkeleton}>
-        {/* Navigation Header */}
-        <View style={styles.attCalHeaderSkeleton}>
-          <SkeletonBox width={30} height={30} borderRadius={10} />
-          <SkeletonBox width={130} height={22} borderRadius={6} />
-          <SkeletonBox width={30} height={30} borderRadius={10} />
-        </View>
-
-        {/* Weekdays Row: Sun Mon Tue Wed Thu Fri Sat */}
-        <View style={styles.attWeekdaysRowSkeleton}>
-          {[1, 2, 3, 4, 5, 6, 7].map((i) => (
-            <SkeletonBox key={`wd_${i}`} width={28} height={12} borderRadius={4} />
-          ))}
-        </View>
-
-        {/* 5 Rows of Calendar Days Grid */}
-        {[1, 2, 3, 4, 5].map((row) => (
-          <View key={`cal_row_${row}`} style={styles.attCalGridRowSkeleton}>
-            {[1, 2, 3, 4, 5, 6, 7].map((col) => (
-              <SkeletonBox
-                key={`cal_day_${row}_${col}`}
-                width={34}
-                height={34}
-                borderRadius={17}
-              />
-            ))}
-          </View>
+      {/* Mon - Sat Week Strip */}
+      <View style={styles.newWeekStripSkeleton}>
+        {[1, 2, 3, 4, 5, 6].map((i) => (
+          <SkeletonBox
+            key={`wk_day_${i}`}
+            width="14.5%"
+            height={60}
+            borderRadius={14}
+          />
         ))}
       </View>
 
-      {/* 4. Attendance Insights Banner */}
-      <View style={styles.attInsightsCardSkeleton}>
-        <View style={styles.attInsightsLeftSkeleton}>
-          <SkeletonBox width={38} height={38} borderRadius={12} />
-          <View style={{ gap: 6, flex: 1 }}>
-            <SkeletonBox width={140} height={16} borderRadius={6} />
-            <SkeletonBox width={95} height={12} borderRadius={4} />
+      {/* Timeline Class Cards */}
+      {[1, 2, 3, 4].map((idx) => {
+        const isNext = idx === 2;
+        return (
+          <View key={`tl_skel_${idx}`} style={styles.newTimelineRowSkeleton}>
+            <SkeletonBox width={38} height={14} borderRadius={5} style={{ marginTop: 14 }} />
+            <View style={[styles.newTimelineCardSkeleton, isNext && styles.newTimelineCardDark]}>
+              <View style={[styles.cardHeaderRow, { marginBottom: 8 }]}>
+                <SkeletonBox
+                  width="60%"
+                  height={16}
+                  borderRadius={6}
+                  style={isNext ? styles.navyPulse : undefined}
+                />
+                <SkeletonBox
+                  width={42}
+                  height={12}
+                  borderRadius={4}
+                  style={isNext ? styles.navyPulse : undefined}
+                />
+              </View>
+              <SkeletonBox
+                width="80%"
+                height={13}
+                borderRadius={4}
+                style={[styles.mb8, ...(isNext ? [styles.navyPulse] : [])]}
+              />
+              <SkeletonBox
+                width="55%"
+                height={11}
+                borderRadius={4}
+                style={isNext ? styles.navyPulse : undefined}
+              />
+            </View>
           </View>
-        </View>
-        <SkeletonBox width={34} height={34} borderRadius={17} />
-      </View>
-
-      {/* 5. Status Legend Row */}
-      <View style={styles.attLegendRowSkeleton}>
-        <SkeletonBox width={70} height={16} borderRadius={8} />
-        <SkeletonBox width={70} height={16} borderRadius={8} />
-        <SkeletonBox width={70} height={16} borderRadius={8} />
-      </View>
+        );
+      })}
     </ScrollView>
   );
 };
@@ -251,210 +232,466 @@ export const AttendanceSkeleton: React.FC = () => {
 /* ── 4. Fees Page Skeleton (Matches src/components/StudentFeesView.tsx) ─ */
 export const FeesSkeleton: React.FC = () => {
   return (
-    <ScrollView style={styles.fullWidth} contentContainerStyle={styles.pageContainer} showsVerticalScrollIndicator={false} scrollEnabled={false}>
-      {/* Fee Total Summary Card */}
-      <View style={styles.cardContainer}>
+    <ScrollView
+      style={styles.fullWidth}
+      contentContainerStyle={[styles.pageContainer, { paddingHorizontal: 16, paddingTop: 6 }]}
+      showsVerticalScrollIndicator={false}
+      scrollEnabled={false}
+    >
+      {/* Top Dark Navy Hero Card */}
+      <View style={styles.newHeroFeeSkeleton}>
+        <View style={[styles.cardHeaderRow, { marginBottom: 10 }]}>
+          <SkeletonBox width={110} height={13} borderRadius={5} style={styles.navyPulse} />
+          <View style={{ flexDirection: 'row', gap: 6 }}>
+            <SkeletonBox width={34} height={24} borderRadius={10} style={styles.navyPulse} />
+            <SkeletonBox width={34} height={24} borderRadius={10} style={styles.navyPulse} />
+          </View>
+        </View>
+        <SkeletonBox width={150} height={34} borderRadius={8} style={[styles.navyPulse, styles.mb12]} />
+        <SkeletonBox width="100%" height={7} borderRadius={4} style={[styles.navyPulse, styles.mb8]} />
+        <SkeletonBox width={170} height={12} borderRadius={4} style={[styles.navyPulse, { marginBottom: 16 }]} />
+        <SkeletonBox width="100%" height={48} borderRadius={14} style={styles.navyPulse} />
+      </View>
+
+      {/* Breakdown Card */}
+      <View style={styles.newSectionCardSkeleton}>
         <View style={styles.cardHeaderRow}>
-          <SkeletonBox width={120} height={16} borderRadius={6} />
-          <SkeletonBox width={80} height={22} borderRadius={11} />
+          <SkeletonBox width={100} height={17} borderRadius={6} />
+          <SkeletonBox width={50} height={13} borderRadius={5} />
         </View>
-        <View style={styles.feesSummaryRow}>
-          <View style={styles.feesSummaryCol}>
-            <SkeletonBox width={60} height={10} borderRadius={4} style={styles.mb4} />
-            <SkeletonBox width={85} height={20} borderRadius={6} />
-          </View>
-          <View style={styles.dividerV} />
-          <View style={styles.feesSummaryCol}>
-            <SkeletonBox width={60} height={10} borderRadius={4} style={styles.mb4} />
-            <SkeletonBox width={85} height={20} borderRadius={6} />
-          </View>
-          <View style={styles.dividerV} />
-          <View style={styles.feesSummaryCol}>
-            <SkeletonBox width={60} height={10} borderRadius={4} style={styles.mb4} />
-            <SkeletonBox width={85} height={20} borderRadius={6} />
-          </View>
-        </View>
-      </View>
-
-      {/* Filter Tabs */}
-      <View style={styles.tabsRow}>
-        <SkeletonBox width={75} height={30} borderRadius={8} />
-        <SkeletonBox width={75} height={30} borderRadius={8} />
-        <SkeletonBox width={75} height={30} borderRadius={8} />
-      </View>
-
-      {/* Invoice List Items */}
-      {[1, 2, 3].map((idx) => (
-        <View key={`fee_item_${idx}`} style={styles.feeInvoiceCard}>
-          <View style={styles.cardHeaderRow}>
-            <View style={styles.flex1}>
-              <SkeletonBox width="60%" height={16} borderRadius={6} style={styles.mb6} />
-              <SkeletonBox width="35%" height={11} borderRadius={4} />
+        {[1, 2, 3, 4].map((idx) => (
+          <View key={`fee_bd_${idx}`} style={styles.newAttentionRowSkeleton}>
+            <View style={{ flex: 1, gap: 5 }}>
+              <SkeletonBox width="55%" height={15} borderRadius={5} />
+              <SkeletonBox width="38%" height={11} borderRadius={4} />
             </View>
-            <SkeletonBox width={65} height={22} borderRadius={11} />
+            <View style={{ alignItems: 'flex-end', gap: 5 }}>
+              <SkeletonBox width={65} height={15} borderRadius={5} />
+              <SkeletonBox width={38} height={11} borderRadius={4} />
+            </View>
           </View>
-          <View style={styles.invoiceDetailsGrid}>
-            <SkeletonBox width="28%" height={12} borderRadius={4} />
-            <SkeletonBox width="28%" height={12} borderRadius={4} />
-            <SkeletonBox width="28%" height={12} borderRadius={4} />
+        ))}
+      </View>
+
+      {/* Receipts & History Card */}
+      <View style={styles.newSectionCardSkeleton}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <SkeletonBox width={40} height={40} borderRadius={12} />
+          <View style={{ flex: 1, gap: 5 }}>
+            <SkeletonBox width={135} height={15} borderRadius={5} />
+            <SkeletonBox width={75} height={11} borderRadius={4} />
           </View>
+          <SkeletonBox width={18} height={18} borderRadius={6} />
         </View>
-      ))}
+      </View>
     </ScrollView>
   );
 };
 
-/* ── 5. Announcements & Events Skeleton ──────────────────────────────── */
+/* ── 5. Notifications / Announcements Skeleton ─────────────────────────── */
 export const AnnouncementsSkeleton: React.FC = () => {
   return (
-    <ScrollView style={styles.fullWidth} contentContainerStyle={styles.pageContainer} showsVerticalScrollIndicator={false} scrollEnabled={false}>
-      {/* 3 Full Event / Announcement Cards */}
-      {[1, 2, 3].map((idx) => (
-        <View key={`ann_item_${idx}`} style={styles.cardContainer}>
-          <SkeletonBox width="100%" height={135} borderRadius={14} style={styles.mb12} />
-          <View style={styles.cardHeaderRow}>
-            <SkeletonBox width={80} height={20} borderRadius={6} />
-            <SkeletonBox width={90} height={12} borderRadius={4} />
+    <ScrollView
+      style={styles.fullWidth}
+      contentContainerStyle={[styles.pageContainer, { paddingHorizontal: 16 }]}
+      showsVerticalScrollIndicator={false}
+      scrollEnabled={false}
+    >
+      <View style={styles.newSectionCardSkeleton}>
+        {[1, 2, 3, 4, 5].map((idx) => (
+          <View key={`notif_skel_${idx}`} style={styles.newNotifRowSkeleton}>
+            <SkeletonBox width={8} height={8} borderRadius={4} style={{ marginTop: 6 }} />
+            <View style={{ flex: 1, gap: 6 }}>
+              <SkeletonBox width="82%" height={15} borderRadius={5} />
+              <SkeletonBox width="95%" height={12} borderRadius={4} />
+              <SkeletonBox width="42%" height={11} borderRadius={4} />
+            </View>
           </View>
-          <SkeletonBox width="85%" height={17} borderRadius={6} style={styles.mb8} />
-          <SkeletonBox width="95%" height={12} borderRadius={4} style={styles.mb6} />
-          <SkeletonBox width="60%" height={12} borderRadius={4} style={styles.mb12} />
-          <View style={styles.cardFooterRow}>
-            <SkeletonBox width={90} height={14} borderRadius={4} />
-            <SkeletonBox width={14} height={14} borderRadius={4} />
-          </View>
-        </View>
-      ))}
+        ))}
+      </View>
     </ScrollView>
   );
 };
 
-/* ── 6. Profile Page Skeleton (Matches app/(tabs)/profile.tsx) ────────── */
+/* ── 6. Profile Page Skeleton (Matches redesigned Me/Profile page) ──── */
 export const ProfileSkeleton: React.FC = () => {
   return (
     <ScrollView
       style={styles.fullWidth}
-      contentContainerStyle={[styles.pageContainer, { paddingHorizontal: 14 }]}
+      contentContainerStyle={[styles.pageContainer, { paddingHorizontal: 16, paddingTop: 12, gap: 14 }]}
       showsVerticalScrollIndicator={false}
       scrollEnabled={false}
     >
-      {/* 1. Hero Blue Banner Card */}
-      <View style={styles.profileHeroCardSkeleton}>
-        <View style={styles.profileHeroTopRow}>
-          <SkeletonBox width={84} height={84} borderRadius={42} />
-          <View style={{ flex: 1, gap: 8 }}>
-            <SkeletonBox width="80%" height={22} borderRadius={6} />
-            <View style={{ flexDirection: 'row', gap: 6 }}>
-              <SkeletonBox width={82} height={22} borderRadius={11} />
-              <SkeletonBox width={92} height={22} borderRadius={11} />
+      {/* Top "Me" Title */}
+      <SkeletonBox width={54} height={28} borderRadius={8} style={{ marginBottom: 4 }} />
+
+      {/* 1. Dark Navy Digital Student ID Card */}
+      <View
+        style={{
+          backgroundColor: '#0B1E36',
+          borderRadius: 24,
+          padding: 18,
+          gap: 16,
+        }}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <SkeletonBox width={34} height={34} borderRadius={10} style={{ backgroundColor: '#1E3A5F' }} />
+            <View style={{ gap: 5 }}>
+              <SkeletonBox width={120} height={12} borderRadius={4} style={{ backgroundColor: '#1E3A5F' }} />
+              <SkeletonBox width={90} height={10} borderRadius={4} style={{ backgroundColor: '#1E3A5F' }} />
             </View>
           </View>
+          <SkeletonBox width={88} height={24} borderRadius={12} style={{ backgroundColor: '#134E4A' }} />
         </View>
-      </View>
 
-      {/* 2. Overlapping Academic Card */}
-      <View style={styles.profileAcademicCardSkeleton}>
-        {[1, 2, 3].map((row) => (
-          <View key={`acad_skel_${row}`} style={styles.profileAcademicRowSkeleton}>
-            <SkeletonBox width={20} height={20} borderRadius={6} />
-            <SkeletonBox width="72%" height={15} borderRadius={4} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+          <SkeletonBox width={68} height={68} borderRadius={16} style={{ backgroundColor: '#1E3A5F' }} />
+          <View style={{ flex: 1, gap: 7 }}>
+            <SkeletonBox width="75%" height={18} borderRadius={5} style={{ backgroundColor: '#1E3A5F' }} />
+            <SkeletonBox width="60%" height={12} borderRadius={4} style={{ backgroundColor: '#1E3A5F' }} />
+            <SkeletonBox width="48%" height={12} borderRadius={4} style={{ backgroundColor: '#1E3A5F' }} />
           </View>
-        ))}
-      </View>
-
-      {/* 3. Action Buttons Row */}
-      <View style={styles.profileActionsRowSkeleton}>
-        <SkeletonBox width="31%" height={44} borderRadius={12} />
-        <SkeletonBox width="31%" height={44} borderRadius={12} />
-        <SkeletonBox width="31%" height={44} borderRadius={12} />
-      </View>
-
-      {/* 4. Segmented Tab Bar */}
-      <View style={styles.profileTabBarSkeleton}>
-        <SkeletonBox width="31%" height={36} borderRadius={18} />
-        <SkeletonBox width="31%" height={36} borderRadius={18} />
-        <SkeletonBox width="31%" height={36} borderRadius={18} />
-      </View>
-
-      {/* 5. Details Card */}
-      <View style={styles.profileDetailsCardSkeleton}>
-        <View style={styles.profileDetailsHeaderSkeleton}>
-          <SkeletonBox width={32} height={32} borderRadius={10} />
-          <SkeletonBox width={120} height={18} borderRadius={6} />
         </View>
+
+        {/* White QR Strip */}
+        <View
+          style={{
+            backgroundColor: '#FFFFFF',
+            borderRadius: 16,
+            padding: 12,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 14,
+          }}
+        >
+          <SkeletonBox width={60} height={60} borderRadius={8} />
+          <View style={{ flex: 1, gap: 6 }}>
+            <SkeletonBox width="82%" height={13} borderRadius={4} />
+            <SkeletonBox width="50%" height={11} borderRadius={4} />
+          </View>
+        </View>
+      </View>
+
+      {/* 2. Quick Action Cards (Semester registration & My certifications) */}
+      {[1, 2].map((idx) => (
+        <View
+          key={`prof_quick_${idx}`}
+          style={{
+            backgroundColor: '#FFFFFF',
+            borderRadius: 18,
+            padding: 14,
+            borderWidth: 1,
+            borderColor: '#E2E8F0',
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
+            <SkeletonBox width={36} height={36} borderRadius={12} />
+            <View style={{ gap: 6, flex: 1 }}>
+              <SkeletonBox width="55%" height={14} borderRadius={4} />
+              <SkeletonBox width="70%" height={11} borderRadius={4} />
+            </View>
+          </View>
+          <SkeletonBox width={16} height={16} borderRadius={4} />
+        </View>
+      ))}
+
+      {/* 3. My Details Card */}
+      <View
+        style={{
+          backgroundColor: '#FFFFFF',
+          borderRadius: 22,
+          padding: 16,
+          borderWidth: 1,
+          borderColor: '#E2E8F0',
+          gap: 14,
+        }}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <SkeletonBox width={4} height={18} borderRadius={2} />
+          <SkeletonBox width={96} height={18} borderRadius={5} />
+        </View>
+
+        {/* 4 Segmented Tabs */}
+        <View
+          style={{
+            flexDirection: 'row',
+            backgroundColor: '#F1F5F9',
+            borderRadius: 14,
+            padding: 4,
+            gap: 6,
+          }}
+        >
+          {[1, 2, 3, 4].map((tab) => (
+            <SkeletonBox key={`prof_tab_${tab}`} width="23%" height={32} borderRadius={10} />
+          ))}
+        </View>
+
+        {/* Detail Rows */}
         {[1, 2, 3, 4, 5].map((row) => (
-          <View key={`detail_skel_${row}`} style={styles.profileDetailRowSkeleton}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
-              <SkeletonBox width={18} height={18} borderRadius={5} />
-              <SkeletonBox width="45%" height={14} borderRadius={4} />
+          <View
+            key={`detail_skel_${row}`}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              paddingVertical: 8,
+              borderBottomWidth: row < 5 ? 1 : 0,
+              borderBottomColor: '#F1F5F9',
+            }}
+          >
+            <View style={{ gap: 5, flex: 1 }}>
+              <SkeletonBox width="35%" height={11} borderRadius={4} />
+              <SkeletonBox width="62%" height={14} borderRadius={4} />
             </View>
-            <SkeletonBox width="35%" height={14} borderRadius={4} />
+            <SkeletonBox width={30} height={30} borderRadius={10} />
           </View>
         ))}
+      </View>
+
+      {/* 4. Sign Out Card */}
+      <View
+        style={{
+          backgroundColor: '#FFFFFF',
+          borderRadius: 18,
+          padding: 14,
+          borderWidth: 1,
+          borderColor: '#E2E8F0',
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 8,
+        }}
+      >
+        <SkeletonBox width={18} height={18} borderRadius={6} />
+        <SkeletonBox width={70} height={14} borderRadius={4} />
       </View>
     </ScrollView>
   );
 };
 
-/* ── 7. Feedback Page Skeleton (Matches StudentFeedbackView.tsx) ─────── */
+/* ── 7. Feedback Page Skeleton (Matches new theme) ───────────────────── */
 export const FeedbackSkeleton: React.FC = () => {
   return (
     <View style={styles.moduleSkeletonContainer}>
-      <View style={styles.cardContainer}>
-        <SkeletonBox width="60%" height={17} borderRadius={6} style={styles.mb6} />
-        <SkeletonBox width="85%" height={12} borderRadius={4} />
+      <View style={{ backgroundColor: '#0B1E36', borderRadius: 22, padding: 18, gap: 10 }}>
+        <SkeletonBox width={90} height={12} borderRadius={4} style={{ backgroundColor: '#1E3A5F' }} />
+        <SkeletonBox width="65%" height={20} borderRadius={6} style={{ backgroundColor: '#1E3A5F' }} />
+        <SkeletonBox width="85%" height={12} borderRadius={4} style={{ backgroundColor: '#1E3A5F' }} />
       </View>
 
       {[1, 2, 3].map((idx) => (
-        <View key={`fb_item_${idx}`} style={styles.cardContainer}>
+        <View
+          key={`fb_item_${idx}`}
+          style={{
+            backgroundColor: '#FFFFFF',
+            borderRadius: 20,
+            padding: 16,
+            borderWidth: 1,
+            borderColor: '#E2E8F0',
+            gap: 12,
+          }}
+        >
           <View style={styles.bannerPhotoRow}>
-            <SkeletonBox width={44} height={44} borderRadius={22} />
+            <SkeletonBox width={44} height={44} borderRadius={14} />
             <View style={styles.flex1}>
               <SkeletonBox width="70%" height={15} borderRadius={6} style={styles.mb4} />
               <SkeletonBox width="50%" height={11} borderRadius={4} />
             </View>
           </View>
-          <SkeletonBox width="100%" height={38} borderRadius={10} style={styles.mt8} />
+          <SkeletonBox width="100%" height={40} borderRadius={12} />
         </View>
       ))}
     </View>
   );
 };
 
-/* ── 8. Operations & Generic Module Skeleton ─────────────────────────── */
+/* ── 8. Operations & Generic Module Skeleton (Matches new theme) ─────── */
 export const OperationsSkeleton: React.FC = () => {
   return (
     <ScrollView style={styles.fullWidth} contentContainerStyle={styles.pageContainer} showsVerticalScrollIndicator={false} scrollEnabled={false}>
-      <View style={styles.cardContainer}>
-        <View style={styles.cardHeaderRow}>
+      <View
+        style={{
+          backgroundColor: '#FFFFFF',
+          borderRadius: 20,
+          padding: 16,
+          borderWidth: 1,
+          borderColor: '#E2E8F0',
+          flexDirection: 'row',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+        }}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <SkeletonBox width={4} height={18} borderRadius={2} />
           <SkeletonBox width={130} height={16} borderRadius={6} />
-          <SkeletonBox width={60} height={16} borderRadius={6} />
         </View>
+        <SkeletonBox width={68} height={26} borderRadius={12} />
       </View>
-      {[1, 2, 3, 4, 5].map((idx) => (
-        <View key={`op_item_${idx}`} style={styles.cardContainer}>
+      {[1, 2, 3, 4].map((idx) => (
+        <View
+          key={`op_item_${idx}`}
+          style={{
+            backgroundColor: '#FFFFFF',
+            borderRadius: 20,
+            padding: 16,
+            borderWidth: 1,
+            borderColor: '#E2E8F0',
+            gap: 10,
+          }}
+        >
           <View style={styles.cardHeaderRow}>
-            <SkeletonBox width="50%" height={16} borderRadius={6} />
-            <SkeletonBox width={70} height={20} borderRadius={6} />
+            <SkeletonBox width="55%" height={16} borderRadius={6} />
+            <SkeletonBox width={74} height={22} borderRadius={10} />
           </View>
-          <SkeletonBox width="75%" height={12} borderRadius={4} style={styles.mb6} />
-          <SkeletonBox width="40%" height={11} borderRadius={4} />
+          <SkeletonBox width="80%" height={12} borderRadius={4} />
+          <SkeletonBox width="45%" height={11} borderRadius={4} />
         </View>
       ))}
     </ScrollView>
   );
 };
 
+export const TransportSkeleton: React.FC = () => {
+  return (
+    <View style={styles.moduleSkeletonContainer}>
+      {/* 1. Top Live Map Card Skeleton */}
+      <View
+        style={{
+          backgroundColor: '#FFFFFF',
+          borderRadius: 22,
+          borderWidth: 1,
+          borderColor: '#E2E8F0',
+          overflow: 'hidden',
+          height: 360,
+          position: 'relative',
+          padding: 12,
+        }}
+      >
+        <SkeletonBox width="100%" height="100%" borderRadius={16} />
+        <View
+          style={{
+            position: 'absolute',
+            top: 20,
+            right: 20,
+            flexDirection: 'row',
+            gap: 6,
+            backgroundColor: 'rgba(255,255,255,0.9)',
+            padding: 4,
+            borderRadius: 14,
+          }}
+        >
+          <SkeletonBox width={46} height={24} borderRadius={10} />
+          <SkeletonBox width={46} height={24} borderRadius={10} />
+          <SkeletonBox width={38} height={24} borderRadius={10} />
+        </View>
+      </View>
+
+      {/* 2. Dark Navy Live Bus Card Skeleton */}
+      <View
+        style={{
+          backgroundColor: '#0B1E36',
+          borderRadius: 22,
+          padding: 18,
+          gap: 12,
+        }}
+      >
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+          <SkeletonBox width={120} height={12} borderRadius={4} style={{ backgroundColor: '#1E3A5F' }} />
+          <SkeletonBox width={78} height={12} borderRadius={4} style={{ backgroundColor: '#1E3A5F' }} />
+        </View>
+        <SkeletonBox width="62%" height={13} borderRadius={4} style={{ backgroundColor: '#1E3A5F' }} />
+        <SkeletonBox width={110} height={34} borderRadius={8} style={{ backgroundColor: '#1E3A5F' }} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginVertical: 4 }}>
+          {[1, 2, 3, 4, 5, 6].map((dot) => (
+            <React.Fragment key={`t_dot_${dot}`}>
+              <SkeletonBox
+                width={dot === 3 ? 22 : 10}
+                height={dot === 3 ? 22 : 10}
+                borderRadius={11}
+                style={{ backgroundColor: dot <= 3 ? '#134E4A' : '#1E3A5F' }}
+              />
+              {dot < 6 && <View style={{ flex: 1, height: 2, backgroundColor: '#1E3A5F' }} />}
+            </React.Fragment>
+          ))}
+        </View>
+        <SkeletonBox width="58%" height={12} borderRadius={4} style={{ backgroundColor: '#1E3A5F' }} />
+      </View>
+
+      {/* 3. Route Stages Card Skeleton */}
+      <View
+        style={{
+          backgroundColor: '#FFFFFF',
+          borderRadius: 22,
+          padding: 16,
+          borderWidth: 1,
+          borderColor: '#E2E8F0',
+          gap: 12,
+        }}
+      >
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <SkeletonBox width={4} height={18} borderRadius={2} />
+            <SkeletonBox width={104} height={16} borderRadius={5} />
+          </View>
+          <SkeletonBox width={82} height={12} borderRadius={4} />
+        </View>
+        {[1, 2, 3].map((row) => (
+          <View key={`t_stage_${row}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <SkeletonBox width={12} height={12} borderRadius={6} />
+            <SkeletonBox width="55%" height={14} borderRadius={4} />
+            <SkeletonBox width={62} height={12} borderRadius={4} style={{ marginLeft: 'auto' }} />
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+};
+
 export const ModuleContentSkeleton: React.FC = () => {
   return (
     <View style={styles.moduleSkeletonContainer}>
-      <SkeletonBox width="100%" height={110} borderRadius={16} style={styles.mb12} />
-      <View style={styles.metricsRow}>
-        <SkeletonBox width="48%" height={85} borderRadius={14} />
-        <SkeletonBox width="48%" height={85} borderRadius={14} />
+      {/* Dark Navy Hero Card Skeleton */}
+      <View style={{ backgroundColor: '#0B1E36', borderRadius: 22, padding: 18, gap: 12, marginBottom: 4 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+          <SkeletonBox width={110} height={12} borderRadius={4} style={{ backgroundColor: '#1E3A5F' }} />
+          <SkeletonBox width={70} height={12} borderRadius={4} style={{ backgroundColor: '#1E3A5F' }} />
+        </View>
+        <SkeletonBox width="55%" height={28} borderRadius={8} style={{ backgroundColor: '#1E3A5F' }} />
+        <SkeletonBox width="80%" height={12} borderRadius={4} style={{ backgroundColor: '#1E3A5F' }} />
       </View>
-      <SkeletonBox width="100%" height={260} borderRadius={18} style={styles.mb12} />
-      <SkeletonBox width="100%" height={64} borderRadius={14} />
+
+      {/* Two Metric Cards */}
+      <View style={styles.metricsRow}>
+        <View style={{ width: '48%', backgroundColor: '#FFFFFF', borderRadius: 20, padding: 14, borderWidth: 1, borderColor: '#E2E8F0', gap: 8 }}>
+          <SkeletonBox width="60%" height={11} borderRadius={4} />
+          <SkeletonBox width="45%" height={22} borderRadius={6} />
+        </View>
+        <View style={{ width: '48%', backgroundColor: '#FFFFFF', borderRadius: 20, padding: 14, borderWidth: 1, borderColor: '#E2E8F0', gap: 8 }}>
+          <SkeletonBox width="60%" height={11} borderRadius={4} />
+          <SkeletonBox width="45%" height={22} borderRadius={6} />
+        </View>
+      </View>
+
+      {/* Main Content Card */}
+      <View style={{ backgroundColor: '#FFFFFF', borderRadius: 22, padding: 16, borderWidth: 1, borderColor: '#E2E8F0', gap: 14 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <SkeletonBox width={4} height={18} borderRadius={2} />
+          <SkeletonBox width={120} height={16} borderRadius={5} />
+        </View>
+        {[1, 2, 3, 4].map((row) => (
+          <View key={`mod_row_${row}`} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 6 }}>
+            <View style={{ gap: 5, flex: 1 }}>
+              <SkeletonBox width="65%" height={14} borderRadius={4} />
+              <SkeletonBox width="40%" height={11} borderRadius={4} />
+            </View>
+            <SkeletonBox width={58} height={24} borderRadius={10} />
+          </View>
+        ))}
+      </View>
     </View>
   );
 };
@@ -880,6 +1117,111 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     borderBottomWidth: 1,
     borderBottomColor: '#F8FAFC',
+  },
+
+  /* Redesigned Dashboard / Classes / Fees / Notifications Skeletons */
+  newDashContainer: {
+    paddingBottom: 96,
+  },
+  navyPulse: {
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+  },
+  newHeroSkeleton: {
+    backgroundColor: '#0B1E36',
+    paddingHorizontal: 18,
+    paddingBottom: 0,
+    borderBottomLeftRadius: 28,
+    borderBottomRightRadius: 28,
+    marginBottom: 34,
+  },
+  newHeroTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 18,
+  },
+  newHeroLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    flex: 1,
+    paddingRight: 10,
+  },
+  newSearchPillSkeleton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    height: 48,
+    paddingHorizontal: 16,
+    gap: 10,
+    marginBottom: -22,
+  },
+  newYourDaySkeleton: {
+    backgroundColor: '#0B1E36',
+    borderRadius: 22,
+    padding: 18,
+    marginBottom: 16,
+  },
+  newSectionCardSkeleton: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 18,
+    marginBottom: 16,
+  },
+  newAttentionRowSkeleton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+  },
+  newMetricWhiteCard: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 16,
+  },
+  newMetricPeachCard: {
+    flex: 1,
+    backgroundColor: '#FFF7ED',
+    borderRadius: 22,
+    padding: 16,
+  },
+  newWeekStripSkeleton: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 18,
+  },
+  newTimelineRowSkeleton: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    marginBottom: 12,
+  },
+  newTimelineCardSkeleton: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 15,
+  },
+  newTimelineCardDark: {
+    backgroundColor: '#0B1E36',
+  },
+  newHeroFeeSkeleton: {
+    backgroundColor: '#0B1E36',
+    borderRadius: 24,
+    padding: 20,
+    marginBottom: 18,
+  },
+  newNotifRowSkeleton: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
   },
 });
 

@@ -63,8 +63,8 @@ const StageBadge: React.FC<{ display: string; optional?: boolean }> = ({
     bg = '#DCFCE7';
     textColor = '#15803D';
   } else if (optional && (isEmpty || isPending)) {
-    bg = '#EFF6FF';
-    textColor = '#2563EB';
+    bg = '#F0FDFA';
+    textColor = '#0F766E';
   } else if (isEmpty || isPending) {
     bg = '#F1F5F9';
     textColor = '#64748B';
@@ -431,7 +431,7 @@ export const StudentSemesterRegistrationView: React.FC<
   if (initialLoading) {
     return (
       <View style={styles.loadingWrap}>
-        <ActivityIndicator size="large" color="#2563EB" />
+        <ActivityIndicator size="large" color="#0F766E" />
         <Text style={styles.loadingText}>Loading registration status...</Text>
       </View>
     );
@@ -485,189 +485,110 @@ export const StudentSemesterRegistrationView: React.FC<
     schSemRow?.fee_paid === true ||
     scholarshipData?.currentSemesterFeePaid === true;
 
+  const doneStepsCount = stageSummaryItems.filter(
+    (item) => item.stage.completed || item.stage.optional
+  ).length;
+  const totalStepsCount = Math.max(stageSummaryItems.length, 1);
+  const progressPct = Math.round((doneStepsCount / totalStepsCount) * 100);
+
   return (
     <View style={styles.container}>
-      {/* Cycle Overview Card */}
-      <View
-        style={[
-          styles.overviewCard,
-          isActuallyComplete
-            ? styles.overviewComplete
-            : isTemporaryRegistration
-            ? styles.overviewTemporary
-            : styles.overviewPending,
-        ]}
-      >
-        <View style={styles.overviewTopRow}>
-          <View
-            style={[
-              styles.cyclePill,
-              isActuallyComplete || isTemporaryRegistration
-                ? styles.cyclePillLight
-                : styles.cyclePillDark,
-            ]}
-          >
-            <Text
-              style={[
-                styles.cyclePillText,
-                { color: isActuallyComplete || isTemporaryRegistration ? '#FFFFFF' : '#1E40AF' },
-              ]}
-            >
-              CURRENT ACADEMIC CYCLE
-            </Text>
-          </View>
-          <View
-            style={[
-              styles.statusPill,
-              isActuallyComplete
-                ? { backgroundColor: '#FFFFFF' }
-                : isTemporaryRegistration
-                ? { backgroundColor: '#FFFFFF' }
-                : { backgroundColor: '#FEF3C7' },
-            ]}
-          >
-            {isActuallyComplete && <CheckCircle size={13} color="#15803D" />}
-            {isTemporaryRegistration && <AlertCircle size={13} color="#B45309" />}
-            <Text
-              style={[
-                styles.statusPillText,
-                {
-                  color: isActuallyComplete
-                    ? '#15803D'
-                    : isTemporaryRegistration
-                    ? '#B45309'
-                    : '#B45309',
-                },
-              ]}
-            >
+      {/* 1. DARK NAVY HERO PROGRESS CARD */}
+      <View style={styles.regHeroCard}>
+        <View style={styles.regHeroTopRow}>
+          <Text style={styles.regHeroFor}>Registration for</Text>
+          <View style={styles.regHeroBadge}>
+            <Text style={styles.regHeroBadgeText}>
               {isActuallyComplete
-                ? 'Completed'
+                ? 'COMPLETED'
                 : isTemporaryRegistration
-                ? 'Temporary'
-                : 'Pending'}
+                ? 'TEMPORARY'
+                : `YEAR ${currentYear}`}
             </Text>
           </View>
         </View>
 
-        <Text
-          style={[
-            styles.overviewTitle,
-            { color: isActuallyComplete || isTemporaryRegistration ? '#FFFFFF' : '#0F172A' },
-          ]}
-        >
-          {isActuallyComplete
-            ? 'Registered'
-            : isTemporaryRegistration
-            ? 'Registration Temporary'
-            : 'Registration In Progress'}
+        <Text style={styles.regHeroTitle}>Semester {currentSemester}</Text>
+
+        <View style={styles.regProgressTrack}>
+          <View style={[styles.regProgressFill, { width: `${progressPct}%` }]} />
+        </View>
+
+        <Text style={styles.regHeroStepsText}>
+          <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>
+            {doneStepsCount} of {totalStepsCount}
+          </Text>{' '}
+          steps done
+          {studentData?.branch ? ` • ${studentData.branch}` : ''}
         </Text>
-
-        <View style={styles.cycleMetaRow}>
-          <View
-            style={[
-              styles.cycleBadge,
-              isActuallyComplete || isTemporaryRegistration
-                ? { backgroundColor: 'rgba(255,255,255,0.22)' }
-                : { backgroundColor: '#F1F5F9' },
-            ]}
-          >
-            <Text
-              style={[
-                styles.cycleBadgeText,
-                { color: isActuallyComplete || isTemporaryRegistration ? '#FFFFFF' : '#0F172A' },
-              ]}
-            >
-              Year {currentYear} • Semester {currentSemester}
-            </Text>
-          </View>
-          {studentData?.branch ? (
-            <Text
-              style={[
-                styles.branchText,
-                {
-                  color:
-                    isActuallyComplete || isTemporaryRegistration
-                      ? 'rgba(255,255,255,0.92)'
-                      : '#475569',
-                },
-              ]}
-            >
-              • {studentData.branch}
-            </Text>
-          ) : null}
-        </View>
       </View>
 
-      {/* 5-Stage Vertical Stepper */}
-      <View style={styles.card}>
-        <View style={styles.stepperHeader}>
-          <Text style={styles.stepperHeaderTitle}>REGISTRATION PROCESS STEPS</Text>
-          <View style={styles.progressPill}>
-            <Text style={styles.progressPillText}>
-              {isActuallyComplete ? '5 of 5 Completed' : 'In Progress'}
-            </Text>
+      {/* 2. "CHECKS" WHITE CARD */}
+      <View style={styles.regChecksCard}>
+        <View style={styles.regChecksHeader}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <View style={styles.regTealBar} />
+            <Text style={styles.regChecksTitle}>Checks</Text>
           </View>
+          <Text style={styles.regChecksSub}>Checked by the college</Text>
         </View>
 
-        <View style={styles.stepperList}>
+        <View>
           {stageSummaryItems.map((item, index) => {
-            const isDone = item.stage.completed || item.stage.optional;
+            const isDone = item.stage.completed;
+            const isOptionalDone = !isDone && item.stage.optional;
+            const isClear = isDone || isOptionalDone;
             const isLast = index === stageSummaryItems.length - 1;
+            const statusText = item.stage.display || (isClear ? 'Completed' : 'Pending');
+
             return (
               <TouchableOpacity
                 key={item.id}
-                style={styles.stepRow}
+                style={[styles.regCheckRow, !isLast && styles.regCheckDivider]}
                 activeOpacity={0.75}
                 onPress={() => setActiveStepId(item.id)}
               >
-                {/* Left Stepper Circle + Line */}
-                <View style={styles.stepIndicatorCol}>
-                  <View
-                    style={[
-                      styles.stepCircle,
-                      isDone ? styles.stepCircleDone : styles.stepCirclePending,
-                    ]}
-                  >
-                    {isDone ? (
-                      <CheckCircle size={14} color="#FFFFFF" strokeWidth={2.5} />
-                    ) : (
-                      <Text style={styles.stepNumber}>{index + 1}</Text>
-                    )}
-                  </View>
-                  {!isLast && (
-                    <View
-                      style={[
-                        styles.stepLine,
-                        { backgroundColor: isDone ? '#16A34A' : '#E2E8F0' },
-                      ]}
-                    />
+                <View
+                  style={[
+                    styles.regCheckIcon,
+                    isClear ? styles.regCheckIconDone : styles.regCheckIconWarn,
+                  ]}
+                >
+                  {isClear ? (
+                    <Check size={14} color="#FFFFFF" strokeWidth={3} />
+                  ) : (
+                    <Text style={styles.regCheckExclaim}>!</Text>
                   )}
                 </View>
 
-                {/* Right Step Content */}
-                <View style={[styles.stepContent, !isLast && { paddingBottom: 14 }]}>
-                  <View style={styles.stepTextCol}>
-                    <Text style={styles.stepStageLabel}>STAGE {index + 1}</Text>
-                    <Text style={styles.stepTitle}>{item.title}</Text>
-                  </View>
-                  <View style={styles.stepRightCol}>
+                <View style={styles.regCheckBody}>
+                  <View style={styles.regCheckTop}>
+                    <Text style={styles.regCheckName} numberOfLines={1}>
+                      {item.title}
+                    </Text>
                     <View
                       style={[
-                        styles.stepStatusPill,
-                        { backgroundColor: isDone ? '#DCFCE7' : '#FEF3C7' },
+                        styles.regCheckPill,
+                        isClear ? styles.regCheckPillClear : styles.regCheckPillNote,
                       ]}
                     >
                       <Text
                         style={[
-                          styles.stepStatusText,
-                          { color: isDone ? '#15803D' : '#B45309' },
+                          styles.regCheckPillText,
+                          { color: isClear ? '#0F766E' : '#C2410C' },
                         ]}
                       >
-                        {isDone ? 'Done' : 'Pending'}
+                        {isClear ? 'CLEAR' : 'NOTE'}
                       </Text>
                     </View>
-                    <ArrowRight size={14} color="#94A3B8" />
                   </View>
+
+                  <Text style={styles.regCheckStatus} numberOfLines={2}>
+                    {statusText}
+                  </Text>
+                  <Text style={styles.regCheckAction}>
+                    {isClear ? 'View details ›' : 'Complete step ›'}
+                  </Text>
                 </View>
               </TouchableOpacity>
             );
@@ -684,7 +605,7 @@ export const StudentSemesterRegistrationView: React.FC<
         >
           <View style={styles.prevLeft}>
             <View style={styles.prevIconBox}>
-              <History size={16} color="#2563EB" />
+              <History size={16} color="#0F766E" />
             </View>
             <View>
               <Text style={styles.prevTitle}>Previous Registration</Text>
@@ -697,7 +618,7 @@ export const StudentSemesterRegistrationView: React.FC<
             </Text>
             <ChevronDown
               size={16}
-              color="#2563EB"
+              color="#0F766E"
               style={showPreviousRegistration ? { transform: [{ rotate: '180deg' }] } : undefined}
             />
           </View>
@@ -714,7 +635,7 @@ export const StudentSemesterRegistrationView: React.FC<
                     <View style={styles.prevHistoryHeader}>
                       <View style={styles.prevHistoryTitleRow}>
                         <View style={styles.prevHistoryIcon}>
-                          <History size={14} color="#2563EB" />
+                          <History size={14} color="#0F766E" />
                         </View>
                         <View>
                           <Text style={styles.prevHistoryTitle}>
@@ -788,7 +709,7 @@ export const StudentSemesterRegistrationView: React.FC<
             <View style={styles.modalHeader}>
               <View style={styles.modalTitleRow}>
                 {activeStepMeta && (
-                  <activeStepMeta.icon size={22} color="#2563EB" />
+                  <activeStepMeta.icon size={22} color="#0F766E" />
                 )}
                 <Text style={styles.modalTitle}>{activeStepMeta?.title || 'Stage Details'}</Text>
               </View>
@@ -1006,7 +927,7 @@ export const StudentSemesterRegistrationView: React.FC<
                       onPress={fetchStudentDetails}
                       disabled={loading}
                     >
-                      <RefreshCw size={14} color="#2563EB" />
+                      <RefreshCw size={14} color="#0F766E" />
                       <Text style={styles.refreshLinkText}>Refresh</Text>
                     </TouchableOpacity>
                   </View>
@@ -1069,7 +990,7 @@ export const StudentSemesterRegistrationView: React.FC<
                   </View>
 
                   <View style={styles.promoInfoBox}>
-                    <Zap size={18} color="#2563EB" style={{ marginTop: 2 }} />
+                    <Zap size={18} color="#0F766E" style={{ marginTop: 2 }} />
                     <View style={{ flex: 1 }}>
                       <Text style={styles.promoInfoTitle}>Current semester placement</Text>
                       <Text style={styles.promoInfoBody}>
@@ -1084,7 +1005,7 @@ export const StudentSemesterRegistrationView: React.FC<
               {/* STAGE 5: SCHOLARSHIP */}
               {activeStepId === 5 && (
                 <View style={[styles.modalSection, { alignItems: 'center' }]}>
-                  <Award size={44} color="#2563EB" />
+                  <Award size={44} color="#0F766E" />
                   <Text style={styles.schTitle}>Scholarship Status</Text>
                   <Text style={styles.schSub}>
                     {usesSemesterWiseScholarshipStatus(
@@ -1173,7 +1094,7 @@ export const StudentSemesterRegistrationView: React.FC<
                       }}
                     >
                       <Text style={styles.openSchBtnText}>Open Scholarship Portal</Text>
-                      <ArrowRight size={14} color="#2563EB" />
+                      <ArrowRight size={14} color="#0F766E" />
                     </TouchableOpacity>
                   )}
                 </View>
@@ -1245,7 +1166,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.2)',
   },
   cyclePillDark: {
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
   },
   cyclePillText: {
     fontSize: 10,
@@ -1413,7 +1334,7 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 10,
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1435,7 +1356,7 @@ const styles = StyleSheet.create({
   prevActionText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#2563EB',
+    color: '#0F766E',
   },
   prevList: {
     gap: 10,
@@ -1465,7 +1386,7 @@ const styles = StyleSheet.create({
     width: 26,
     height: 26,
     borderRadius: 8,
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1494,7 +1415,7 @@ const styles = StyleSheet.create({
   },
   prevGridCell: {
     width: '48%',
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F1F5F9',
     borderRadius: 10,
     padding: 8,
     borderWidth: 1,
@@ -1585,7 +1506,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   otpBox: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F1F5F9',
     borderRadius: 14,
     padding: 14,
     borderWidth: 1,
@@ -1637,13 +1558,13 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   sendOtpBtn: {
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
     paddingVertical: 10,
     borderRadius: 10,
     alignItems: 'center',
   },
   sendOtpBtnText: {
-    color: '#2563EB',
+    color: '#0F766E',
     fontWeight: '700',
     fontSize: 13.5,
   },
@@ -1680,7 +1601,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   certCard: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F1F5F9',
     borderWidth: 1,
     borderColor: '#E2E8F0',
     borderRadius: 12,
@@ -1763,7 +1684,7 @@ const styles = StyleSheet.create({
   refreshLinkText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#2563EB',
+    color: '#0F766E',
   },
   feeResultCard: {
     borderRadius: 14,
@@ -1783,7 +1704,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   promoStandCard: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F1F5F9',
     borderRadius: 14,
     padding: 16,
     borderWidth: 1,
@@ -1818,7 +1739,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   promoChip: {
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 999,
@@ -1826,10 +1747,10 @@ const styles = StyleSheet.create({
   promoChipText: {
     fontSize: 12.5,
     fontWeight: '700',
-    color: '#2563EB',
+    color: '#0F766E',
   },
   promoInfoBox: {
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
     borderRadius: 14,
     padding: 14,
     flexDirection: 'row',
@@ -1839,11 +1760,11 @@ const styles = StyleSheet.create({
   promoInfoTitle: {
     fontSize: 13.5,
     fontWeight: '800',
-    color: '#1E40AF',
+    color: '#0B1E36',
   },
   promoInfoBody: {
     fontSize: 12.5,
-    color: '#1D4ED8',
+    color: '#0F766E',
     marginTop: 3,
     lineHeight: 18,
   },
@@ -1892,7 +1813,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
     paddingHorizontal: 14,
     paddingVertical: 9,
     borderRadius: 10,
@@ -1900,13 +1821,13 @@ const styles = StyleSheet.create({
   openSchBtnText: {
     fontSize: 12.5,
     fontWeight: '700',
-    color: '#2563EB',
+    color: '#0F766E',
   },
   modalFooter: {
     padding: 14,
     borderTopWidth: 1,
     borderTopColor: '#E2E8F0',
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F1F5F9',
     alignItems: 'flex-end',
   },
   doneBtn: {
@@ -1919,6 +1840,162 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 13.5,
     fontWeight: '700',
+  },
+
+  // Redesigned Semester Registration Cards
+  regHeroCard: {
+    backgroundColor: '#0B1E36',
+    borderRadius: 22,
+    padding: 20,
+    marginBottom: 14,
+  },
+  regHeroTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+  },
+  regHeroFor: {
+    color: '#94A3B8',
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  regHeroBadge: {
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 10,
+  },
+  regHeroBadgeText: {
+    color: '#CBD5E1',
+    fontSize: 10.5,
+    fontWeight: '700',
+    letterSpacing: 0.4,
+  },
+  regHeroTitle: {
+    color: '#FFFFFF',
+    fontSize: 28,
+    fontWeight: '800',
+    letterSpacing: -0.5,
+    marginBottom: 16,
+  },
+  regProgressTrack: {
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    overflow: 'hidden',
+    marginBottom: 10,
+  },
+  regProgressFill: {
+    height: '100%',
+    borderRadius: 4,
+    backgroundColor: '#2DD4BF',
+  },
+  regHeroStepsText: {
+    color: '#94A3B8',
+    fontSize: 13,
+  },
+  regChecksCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginBottom: 14,
+  },
+  regChecksHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  regTealBar: {
+    width: 4,
+    height: 18,
+    borderRadius: 2,
+    backgroundColor: '#14B8A6',
+  },
+  regChecksTitle: {
+    fontSize: 16.5,
+    fontWeight: '700',
+    color: '#0B1E36',
+  },
+  regChecksSub: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#0F766E',
+  },
+  regCheckRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    paddingVertical: 14,
+  },
+  regCheckDivider: {
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  regCheckIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2,
+  },
+  regCheckIconDone: {
+    backgroundColor: '#14B8A6',
+  },
+  regCheckIconWarn: {
+    backgroundColor: '#EA580C',
+  },
+  regCheckExclaim: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  regCheckBody: {
+    flex: 1,
+  },
+  regCheckTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 4,
+  },
+  regCheckName: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#0B1E36',
+  },
+  regCheckPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 10,
+  },
+  regCheckPillClear: {
+    backgroundColor: '#E6FBF6',
+  },
+  regCheckPillNote: {
+    backgroundColor: '#FFF7ED',
+  },
+  regCheckPillText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    letterSpacing: 0.3,
+  },
+  regCheckStatus: {
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: '#1E293B',
+    marginBottom: 4,
+  },
+  regCheckAction: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#0F766E',
   },
 });
 

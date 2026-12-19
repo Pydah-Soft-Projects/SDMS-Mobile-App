@@ -86,6 +86,7 @@ export default function StudentHostelView({
   const { pt } = useParentTranslation();
   const [activeTab, setActiveTab] = useState<'menu' | 'attendance' | 'leaves'>('menu');
   const [selectedMenuIndex, setSelectedMenuIndex] = useState<number>(0);
+  const [showRecentAttendance, setShowRecentAttendance] = useState<boolean>(false);
   const [refreshing, setRefreshing] = useState<boolean>(false);
 
   // Leave Application Form State (Aligned with HMS New Request dialog)
@@ -465,7 +466,7 @@ export default function StudentHostelView({
       <View style={styles.container}>
         <View style={styles.emptyContainerCard}>
           <View style={styles.emptyIconCircle}>
-            <Hotel size={36} color="#0047BA" />
+            <Hotel size={36} color="#0F766E" />
           </View>
           <AppText style={styles.emptyTitle}>{pt('No Hostel Account Found')}</AppText>
           <AppText style={styles.emptyDescription}>
@@ -478,7 +479,7 @@ export default function StudentHostelView({
 
           <View style={styles.supportDeskBox}>
             <View style={styles.supportDeskHeader}>
-              <Info size={16} color="#0047BA" />
+              <Info size={16} color="#0F766E" />
               <AppText style={styles.supportDeskTitle}>{pt('Hostel Warden & Support Desk')}</AppText>
             </View>
             <AppText style={styles.supportDeskText}>
@@ -525,614 +526,146 @@ export default function StudentHostelView({
       : []),
   ];
 
+  const currentMenu = activeMenus[selectedMenuIndex] || activeMenus[0] || todayMenu;
+  const currentMeals = currentMenu?.meals || {};
+  const recentRecords = Array.isArray(attendance.recentRecords) ? attendance.recentRecords : [];
+  const latestAtt = recentRecords[0] || null;
+
+  const formatMealNames = (items: any[]): string => {
+    if (!Array.isArray(items) || items.length === 0) return pt('Not Updated');
+    return items
+      .map((item) => (typeof item === 'string' ? item : item?.name || ''))
+      .filter(Boolean)
+      .join(', ');
+  };
+
   return (
     <View style={styles.container}>
-      {/* Top Hero Card with Hostel Image & Heading */}
-      <View style={styles.heroCard}>
-        <Image
-          source={require('../../assets/hostel-banner.webp')}
-          style={styles.heroBgImage}
-          resizeMode="cover"
-        />
-        <View style={styles.heroContentOverlay}>
-          <View style={styles.heroEyebrowPill}>
-            <Hotel size={12} color="#93C5FD" />
-            <AppText style={styles.heroEyebrowText}>HOSTEL RESIDENCE</AppText>
-          </View>
-          <AppText style={styles.heroTitle} numberOfLines={2}>
+      {/* 1. DARK NAVY ROOM & BED HERO CARD */}
+      <View style={styles.hRoomCard}>
+        <View style={{ flex: 1, paddingRight: 12 }}>
+          <AppText style={styles.hRoomLabel}>{pt('Room')}</AppText>
+          <AppText style={styles.hRoomNumber}>
+            {allocation.roomNumber || data.room_no || '—'}
+          </AppText>
+          <AppText style={styles.hRoomSub} numberOfLines={2}>
             {hostelName}
+            {allocation.hostelCode ? ` • ${allocation.hostelCode}` : ''}
           </AppText>
-          <AppText style={styles.heroSubtitle} numberOfLines={2}>
-            Room Allocation, Mess Menu{'\n'}& Daily Attendance
-          </AppText>
-        </View>
-      </View>
-
-      {/* Hostel & Room Details Card */}
-      <View style={styles.headerCard}>
-        <View style={styles.headerRow}>
-          <View style={styles.headerTitleContainer}>
-            <View style={styles.headerIconCircle}>
-              <Hotel size={22} color="#0047BA" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <View style={styles.headerNameRow}>
-                <AppText style={styles.hostelNameText} numberOfLines={1}>
-                  {hostelName}
-                </AppText>
-                <View
-                  style={[
-                    styles.statusBadge,
-                    {
-                      backgroundColor: isActiveStatus ? '#DCFCE7' : '#FEF3C7',
-                      borderColor: isActiveStatus ? '#BBF7D0' : '#FDE68A',
-                    },
-                  ]}
-                >
-                  <View
-                    style={[
-                      styles.statusDot,
-                      { backgroundColor: isActiveStatus ? '#16A34A' : '#D97706' },
-                    ]}
-                  />
-                  <AppText
-                    style={[
-                      styles.statusBadgeText,
-                      { color: isActiveStatus ? '#15803D' : '#B45309' },
-                    ]}
-                  >
-                    {allocation.hostelStatus ? pt(allocation.hostelStatus) : (isActiveStatus ? pt('Active') : pt('Inactive'))}
-                  </AppText>
-                </View>
-              </View>
-              <AppText style={styles.hostelSubtext}>
-                {pt('Hostel ID')}: <AppText style={styles.boldText}>{hostelId}</AppText>
-                {allocation.academicYear ? (
-                  <> • {pt('AY')}: <AppText style={styles.boldText}>{allocation.academicYear}</AppText></>
-                ) : null}
-              </AppText>
-            </View>
-          </View>
-        </View>
-
-        {/* Room Details Grid inside Top Card */}
-        <View style={styles.roomDetailsGrid}>
-          <View style={styles.roomDetailItemHighlight}>
-            <View style={styles.roomDetailHeaderRow}>
-              <Bed size={13} color="#0047BA" />
-              <AppText style={styles.roomDetailLabel}>{pt('ROOM NO.')}</AppText>
-            </View>
-            <AppText style={styles.roomDetailPrimaryVal}>
-              {allocation.roomNumber || data.room_no || 'N/A'}
-            </AppText>
-          </View>
-
-          <View style={styles.roomDetailItem}>
-            <AppText style={styles.roomDetailLabel}>{pt('BED NO.')}</AppText>
-            <AppText style={styles.roomDetailVal} numberOfLines={1}>
-              {allocation.bedNumber || '—'}
-            </AppText>
-          </View>
-
-          <View style={styles.roomDetailItem}>
-            <AppText style={styles.roomDetailLabel}>{pt('LOCKER NO.')}</AppText>
-            <AppText style={styles.roomDetailVal} numberOfLines={1}>
-              {allocation.lockerNumber || '—'}
-            </AppText>
-          </View>
-
-          <View style={styles.roomDetailItem}>
-            <AppText style={styles.roomDetailLabel}>{pt('CATEGORY')}</AppText>
-            <AppText style={styles.roomDetailVal} numberOfLines={1}>
+          <View style={styles.hCategoryPill}>
+            <AppText style={styles.hCategoryPillText}>
               {allocation.categoryName || pt('Standard')}
             </AppText>
           </View>
+        </View>
 
-          <View style={styles.roomDetailItem}>
-            <AppText style={styles.roomDetailLabel}>{pt('HOSTEL CODE')}</AppText>
-            <AppText style={styles.roomDetailVal} numberOfLines={1}>
-              {allocation.hostelCode || 'GH'}
-            </AppText>
-          </View>
-
-          <View style={styles.roomDetailItem}>
-            <AppText style={styles.roomDetailLabel}>{pt('MEAL DIET')}</AppText>
-            <AppText style={styles.roomDetailVal} numberOfLines={1}>
-              {allocation.mealType === 'non-veg' ? `${pt('Non-Veg')} 🍗` : `${pt('Veg')} 🥦`}
-            </AppText>
-          </View>
+        <View style={styles.hBedBox}>
+          <AppText style={styles.hBedLabel}>{pt('Bed')}</AppText>
+          <AppText style={styles.hBedNum}>{allocation.bedNumber || '—'}</AppText>
         </View>
       </View>
 
-      {/* 3 Tabs Bar: Menu, Attendance, Leaves */}
-      <View style={styles.segmentedTabsContainer}>
-        {tabList.map((tab) => {
-          const isCurrent = activeTab === tab.id;
-          const Icon = tab.icon;
-          return (
-            <TouchableOpacity
-              key={tab.id}
-              style={[styles.segmentedTabButton, isCurrent && styles.segmentedTabButtonActive]}
-              onPress={() => setActiveTab(tab.id)}
-              activeOpacity={0.75}
-            >
-              <Icon size={15} color={isCurrent ? '#0047BA' : '#64748B'} />
-              <AppText
+      {/* 2. HOSTEL ATTENDANCE CARD */}
+      <View style={styles.hCard}>
+        <View style={styles.hCardHeader}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <View style={styles.hTealBar} />
+            <AppText style={styles.hCardTitle}>{pt('Hostel attendance')}</AppText>
+          </View>
+          <AppText style={styles.hCardRightTeal}>
+            {attendance.stats?.totalDays ? `${attendance.stats.totalDays} ${pt('days')}` : pt('Roll call')}
+          </AppText>
+        </View>
+
+        <View style={styles.hSessionRow}>
+          {[
+            {
+              key: 'morning',
+              label: pt('Morning'),
+              count: attendance.stats?.morningPresent ?? 0,
+              presentToday: latestAtt ? Boolean(latestAtt.morning) : null,
+            },
+            {
+              key: 'evening',
+              label: pt('Evening'),
+              count: attendance.stats?.eveningPresent ?? 0,
+              presentToday: latestAtt ? Boolean(latestAtt.evening) : null,
+            },
+            {
+              key: 'night',
+              label: pt('Night'),
+              count: attendance.stats?.nightPresent ?? 0,
+              presentToday: latestAtt ? Boolean(latestAtt.night) : null,
+            },
+          ].map((sess) => {
+            const isPresent = sess.presentToday === true;
+            return (
+              <View
+                key={sess.key}
                 style={[
-                  styles.segmentedTabText,
-                  isCurrent && styles.segmentedTabTextActive,
+                  styles.hSessionTile,
+                  isPresent ? styles.hSessionTileMint : styles.hSessionTileNeutral,
                 ]}
               >
-                {tab.label}
-              </AppText>
-              {tab.badge && (
-                <View
+                <AppText style={styles.hSessionTitle}>{sess.label}</AppText>
+                <AppText style={styles.hSessionCount}>
+                  {sess.count} {pt('days')}
+                </AppText>
+                <AppText
                   style={[
-                    styles.tabBadge,
-                    {
-                      backgroundColor: isCurrent ? '#DBEAFE' : '#F1F5F9',
-                    },
+                    styles.hSessionStatus,
+                    { color: isPresent ? '#0F766E' : '#64748B' },
                   ]}
                 >
-                  <AppText
-                    style={[
-                      styles.tabBadgeText,
-                      { color: isCurrent ? '#0047BA' : '#64748B' },
-                    ]}
-                  >
-                    {tab.badge}
-                  </AppText>
-                </View>
-              )}
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-
-      {/* TAB 1: Mess Menu */}
-      {activeTab === 'menu' && (
-        <View style={styles.tabContentSection}>
-          {activeMenus.length === 0 ? (
-            <View style={styles.tabEmptyCard}>
-              <Utensils size={36} color="#94A3B8" />
-              <View style={[styles.menuStatusPill, { backgroundColor: '#FEF3C7', marginTop: 12 }]}>
-                <AppText style={[styles.menuStatusPillText, { color: '#B45309' }]}>{pt('Not Updated')}</AppText>
-              </View>
-              <AppText style={styles.tabEmptyTitle}>{pt('Mess Menu Not Updated')}</AppText>
-              <AppText style={styles.tabEmptySub}>
-                {pt('Today and upcoming mess schedules have not been updated yet by hostel administration.')}
-              </AppText>
-            </View>
-          ) : (
-            <>
-              {/* Selected Day Meals Card */}
-              {(() => {
-                const currentMenu =
-                  activeMenus[selectedMenuIndex] || activeMenus[0] || todayMenu;
-                const meals = currentMenu?.meals || {};
-                const isCurrentUpdated = hasMealsUpdated(currentMenu);
-                const hasMultipleMenus = activeMenus.length > 1;
-
-                return (
-                  <View style={styles.dayMenuDetailContainer}>
-                    <View style={styles.dayMenuHeaderRow}>
-                      <View style={{ flex: 1 }}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                          <AppText style={styles.dayMenuDateHeader}>
-                            {pt('Menu for')} {formatDate(currentMenu?.date)}
-                          </AppText>
-                          <View
-                            style={[
-                              styles.menuStatusPill,
-                              {
-                                backgroundColor: isCurrentUpdated ? '#DCFCE7' : '#FEF3C7',
-                                borderColor: isCurrentUpdated ? '#BBF7D0' : '#FDE68A',
-                              },
-                            ]}
-                          >
-                            <AppText
-                              style={[
-                                styles.menuStatusPillText,
-                                { color: isCurrentUpdated ? '#15803D' : '#B45309' },
-                              ]}
-                            >
-                              {isCurrentUpdated ? pt('Updated') : pt('Not Updated')}
-                            </AppText>
-                          </View>
-                        </View>
-                        <AppText style={styles.dietSubtext}>
-                          {pt('Diet')}: <AppText style={styles.boldDarkText}>{allocation.mealType === 'non-veg' ? `${pt('Non-Veg')} 🍗` : `${pt('Veg')} 🥦`}</AppText>
-                        </AppText>
-                      </View>
-
-                      {hasMultipleMenus && (
-                        <View style={styles.dayNavArrows}>
-                          <TouchableOpacity
-                            style={[
-                              styles.dayNavBtn,
-                              selectedMenuIndex <= 0 && styles.dayNavBtnDisabled,
-                            ]}
-                            disabled={selectedMenuIndex <= 0}
-                            onPress={() => setSelectedMenuIndex((prev) => Math.max(0, prev - 1))}
-                            activeOpacity={0.7}
-                          >
-                            <ChevronLeft
-                              size={16}
-                              color={selectedMenuIndex <= 0 ? '#CBD5E1' : '#0047BA'}
-                            />
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            style={[
-                              styles.dayNavBtn,
-                              selectedMenuIndex >= activeMenus.length - 1 && styles.dayNavBtnDisabled,
-                            ]}
-                            disabled={selectedMenuIndex >= activeMenus.length - 1}
-                            onPress={() =>
-                              setSelectedMenuIndex((prev) =>
-                                Math.min(activeMenus.length - 1, prev + 1)
-                              )
-                            }
-                            activeOpacity={0.7}
-                          >
-                            <ChevronRight
-                              size={16}
-                              color={
-                                selectedMenuIndex >= activeMenus.length - 1 ? '#CBD5E1' : '#0047BA'
-                              }
-                            />
-                          </TouchableOpacity>
-                        </View>
-                      )}
-                    </View>
-
-                    {/* 4 Sessions */}
-                    <View style={styles.fullDaySessionsContainer}>
-                      {/* Breakfast */}
-                      <View style={styles.fullDaySessionCard}>
-                        <View style={styles.mealSessionBoxHeader}>
-                          <View style={styles.sessionTitleRow}>
-                            <Sun size={15} color="#D97706" />
-                            <AppText style={[styles.sessionTitle, { color: '#D97706' }]}>{pt('Breakfast')}</AppText>
-                          </View>
-                        </View>
-                        {renderMealList(meals.breakfast)}
-                      </View>
-
-                      {/* Lunch */}
-                      <View style={styles.fullDaySessionCard}>
-                        <View style={styles.mealSessionBoxHeader}>
-                          <View style={styles.sessionTitleRow}>
-                            <Coffee size={15} color="#0047BA" />
-                            <AppText style={[styles.sessionTitle, { color: '#0047BA' }]}>{pt('Lunch')}</AppText>
-                          </View>
-                        </View>
-                        {renderMealList(meals.lunch)}
-                      </View>
-
-                      {/* Snacks & Tea */}
-                      <View style={styles.fullDaySessionCard}>
-                        <View style={styles.mealSessionBoxHeader}>
-                          <View style={styles.sessionTitleRow}>
-                            <Cookie size={15} color="#7C3AED" />
-                            <AppText style={[styles.sessionTitle, { color: '#7C3AED' }]}>{pt('Snacks & Tea')}</AppText>
-                          </View>
-                        </View>
-                        {renderMealList(meals.snacks)}
-                      </View>
-
-                      {/* Dinner */}
-                      <View style={styles.fullDaySessionCard}>
-                        <View style={styles.mealSessionBoxHeader}>
-                          <View style={styles.sessionTitleRow}>
-                            <Moon size={15} color="#0284C7" />
-                            <AppText style={[styles.sessionTitle, { color: '#0284C7' }]}>{pt('Dinner')}</AppText>
-                          </View>
-                        </View>
-                        {renderMealList(meals.dinner)}
-                      </View>
-                    </View>
-                  </View>
-                );
-              })()}
-            </>
-          )}
-        </View>
-      )}
-
-      {/* TAB 3: Leaves & Gate Pass */}
-      {SHOW_LEAVES_SECTION && activeTab === 'leaves' && (
-        <View style={styles.tabContentSection}>
-          <View style={styles.sectionCard}>
-            <View style={styles.sectionCardHeader}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
-                <ShieldCheck size={18} color="#0047BA" />
-                <View style={{ flex: 1 }}>
-                  <AppText style={styles.sectionCardTitle}>{pt('Leave & Gate Pass')}</AppText>
-                  <AppText style={styles.sectionCardSubtitle}>
-                    {pt('Outings and home visits permissions')}
-                  </AppText>
-                </View>
-              </View>
-
-              <TouchableOpacity
-                style={styles.applyLeaveTopBtn}
-                onPress={() => handleOpenApplyModal('Leave')}
-                activeOpacity={0.8}
-              >
-                <Plus size={14} color="#FFFFFF" />
-                <AppText style={styles.applyLeaveTopBtnText}>{pt('New Request')}</AppText>
-              </TouchableOpacity>
-            </View>
-
-            {leaves.length === 0 ? (
-              <View style={styles.innerEmptyBox}>
-                <ShieldCheck size={36} color="#94A3B8" />
-                <AppText style={styles.innerEmptyTitle}>{pt('No Leave History')}</AppText>
-                <AppText style={styles.innerEmptySub}>
-                  {pt('No leave, permission, or hostel stay applications submitted so far.')}
+                  {sess.presentToday === null
+                    ? pt('Recorded')
+                    : isPresent
+                    ? `✓ ${pt('Present')}`
+                    : pt('Absent')}
                 </AppText>
-                <TouchableOpacity
-                  style={styles.applyLeaveEmptyBtn}
-                  onPress={() => handleOpenApplyModal('Leave')}
-                  activeOpacity={0.8}
-                >
-                  <Plus size={15} color="#FFFFFF" />
-                  <AppText style={styles.applyLeaveEmptyBtnText}>{pt('New Request')}</AppText>
-                </TouchableOpacity>
               </View>
-            ) : (
-              <View style={styles.itemListContainer}>
-                {leaves.map((l: any) => {
-                  const statusStr = (l.status || '').toLowerCase();
-                  const isApproved = statusStr === 'approved' || statusStr === 'principal approved';
-                  const isVerifiedOrRec = statusStr === 'warden verified' || statusStr === 'warden recommended';
-                  const isRejected = statusStr.includes('rejected') || statusStr === 'expired';
-                  const isPendingOtp = statusStr === 'pending otp verification';
-                  const typeStr = l.applicationType || 'Leave';
-                  const isPermission = typeStr === 'Permission' || typeStr === 'Outing';
-                  const displayType = typeStr === 'Permission' ? 'Outing' : typeStr;
-                  const isStay = typeStr === 'Stay in Hostel';
-                  const leaveKey = String(l.id || l._id);
+            );
+          })}
+        </View>
 
-                  const qrAvailableFromMs = l.qrAvailableFrom ? new Date(l.qrAvailableFrom).getTime() : 0;
-                  const isQrWindowOpen = !qrAvailableFromMs || Date.now() >= qrAvailableFromMs;
+        {recentRecords.length > 0 && (
+          <>
+            <TouchableOpacity
+              onPress={() => setShowRecentAttendance((prev) => !prev)}
+              activeOpacity={0.75}
+              style={{ marginTop: 12 }}
+            >
+              <AppText style={styles.hLinkTeal}>
+                {showRecentAttendance ? pt('Hide recent days') : pt('Show last 7 days')}
+              </AppText>
+            </TouchableOpacity>
 
-                  const dateRangeText = isPermission
-                    ? `${formatDate(l.permissionDate || l.startDate)}${
-                        l.outTime || l.inTime ? ` • ${l.outTime || '--'} to ${l.inTime || '--'}` : ''
-                      }`
-                    : isStay
-                    ? `Stay Date: ${formatDate(l.stayDate || l.startDate)}`
-                    : `${formatDate(l.startDate)} - ${formatDate(l.endDate)}`;
-
-                  return (
-                    <View key={leaveKey} style={styles.recordCard}>
-                      <View style={styles.recordCardHeader}>
-                        <View style={{ flex: 1 }}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                            <AppText style={styles.recordTitle}>{pt(displayType)}</AppText>
-                            {!isPermission && (
-                              <View style={styles.durationPill}>
-                                <AppText style={styles.durationPillText}>{l.numberOfDays || 1}d</AppText>
-                              </View>
-                            )}
-                          </View>
-                          <AppText style={styles.recordDateRange}>
-                            {dateRangeText}
-                          </AppText>
-                        </View>
-
+            {showRecentAttendance && (
+              <View style={{ marginTop: 12, gap: 8 }}>
+                {recentRecords.slice(0, 7).map((att: any) => (
+                  <View key={att.id || att._id || att.date} style={styles.hRecentRow}>
+                    <AppText style={styles.hRecentDate}>{formatDate(att.date)}</AppText>
+                    <View style={{ flexDirection: 'row', gap: 6 }}>
+                      {[
+                        { l: 'M', ok: Boolean(att.morning) },
+                        { l: 'E', ok: Boolean(att.evening) },
+                        { l: 'N', ok: Boolean(att.night) },
+                      ].map((s) => (
                         <View
+                          key={s.l}
                           style={[
-                            styles.statusBadge,
-                            {
-                              backgroundColor: isApproved
-                                ? '#DCFCE7'
-                                : isVerifiedOrRec
-                                ? '#DBEAFE'
-                                : isRejected
-                                ? '#FEE2E2'
-                                : '#FEF3C7',
-                              borderColor: isApproved
-                                ? '#BBF7D0'
-                                : isVerifiedOrRec
-                                ? '#BFDBFE'
-                                : isRejected
-                                ? '#FECACA'
-                                : '#FDE68A',
-                            },
+                            styles.hMiniDotPill,
+                            { backgroundColor: s.ok ? '#E6FBF6' : '#F1F5F9' },
                           ]}
                         >
                           <AppText
                             style={[
-                              styles.statusBadgeText,
-                              {
-                                color: isApproved
-                                  ? '#15803D'
-                                  : isVerifiedOrRec
-                                  ? '#1D4ED8'
-                                  : isRejected
-                                  ? '#DC2626'
-                                  : '#B45309',
-                              },
+                              styles.hMiniDotText,
+                              { color: s.ok ? '#0F766E' : '#94A3B8' },
                             ]}
                           >
-                            {l.status ? pt(l.status) : pt('Pending')}
+                            {s.l}
                           </AppText>
-                        </View>
-                      </View>
-
-                      {l.reason ? (
-                        <AppText style={styles.recordReason}>
-                          {pt('Reason')}: <AppText style={{ color: '#0F172A', fontFamily: FontFamily.medium }}>{l.reason}</AppText>
-                        </AppText>
-                      ) : null}
-
-                      <View style={styles.recordFooter}>
-                        <AppText style={styles.recordFooterText}>
-                          {isPermission
-                            ? `${pt('Out')}: ${l.outTime || '—'} • ${pt('In')}: ${l.inTime || '—'}`
-                            : isStay
-                            ? `${pt('Verification')}: ${l.verificationStatus ? pt(l.verificationStatus) : pt('Not Verified')}`
-                            : l.gatePassDateTime
-                            ? `${pt('Gate Pass')}: ${formatDateTime(l.gatePassDateTime)}`
-                            : `${pt('Verification')}: ${l.verificationStatus ? pt(l.verificationStatus) : pt('Not Verified')}`}
-                        </AppText>
-                        <AppText style={styles.recordFooterText}>
-                          {pt('Submitted')}: {formatDate(l.createdAt)}
-                        </AppText>
-                      </View>
-
-                      {/* Action Bar: Resend OTP or Gate Pass QR */}
-                      {isPendingOtp && (
-                        <View style={styles.leaveActionBar}>
-                          <AppText style={styles.leaveActionHint}>
-                            Parent OTP verification pending
-                          </AppText>
-                          <TouchableOpacity
-                            style={styles.resendOtpBtn}
-                            onPress={() => handleResendOtp(leaveKey)}
-                            disabled={resendingLeaveId === leaveKey}
-                            activeOpacity={0.8}
-                          >
-                            <RotateCw size={12} color="#1E40AF" />
-                            <AppText style={styles.resendOtpBtnText}>
-                              {resendingLeaveId === leaveKey ? 'Sending...' : 'Resend OTP'}
-                            </AppText>
-                          </TouchableOpacity>
-                        </View>
-                      )}
-
-                      {isApproved && !isStay && l.qrCodeDataUrl && (
-                        <View style={styles.leaveActionBar}>
-                          <AppText style={styles.leaveActionHint}>
-                            {isQrWindowOpen
-                              ? `Scans: ${l.visitCount || 0}/${l.maxVisits || 2}`
-                              : `QR opens ${formatDateTime(l.qrAvailableFrom)}`}
-                          </AppText>
-                          <View style={{ flexDirection: 'row', gap: 8 }}>
-                            {isQrWindowOpen && (
-                              <TouchableOpacity
-                                style={styles.qrActionBtn}
-                                onPress={() => setQrModalState({ leave: l, mode: 'outgoing' })}
-                                activeOpacity={0.8}
-                              >
-                                <ShieldCheck size={13} color="#FFFFFF" />
-                                <AppText style={styles.qrActionBtnText}>Gate Pass QR</AppText>
-                              </TouchableOpacity>
-                            )}
-                            {l.incomingQrGenerated && l.incomingQrDataUrl && (
-                              <TouchableOpacity
-                                style={styles.incomingQrBtn}
-                                onPress={() => setQrModalState({ leave: l, mode: 'incoming' })}
-                                activeOpacity={0.8}
-                              >
-                                <AppText style={styles.incomingQrBtnText}>Return QR</AppText>
-                              </TouchableOpacity>
-                            )}
-                          </View>
-                        </View>
-                      )}
-                    </View>
-                  );
-                })}
-              </View>
-            )}
-          </View>
-        </View>
-      )}
-
-      {/* TAB 2: Attendance */}
-      {activeTab === 'attendance' && (
-        <View style={styles.tabContentSection}>
-          {/* 4 Stat Boxes */}
-          <View style={styles.attendanceStatsGrid}>
-            <View style={styles.attendanceStatBox}>
-              <AppText style={styles.attendanceStatLabel}>{pt('TOTAL DAYS')}</AppText>
-              <AppText style={styles.attendanceStatVal}>{attendance.stats?.totalDays || 0}</AppText>
-            </View>
-            <View style={styles.attendanceStatBox}>
-              <AppText style={styles.attendanceStatLabel}>{pt('MORNING CALLS')}</AppText>
-              <AppText style={[styles.attendanceStatVal, { color: '#16A34A' }]}>
-                {attendance.stats?.morningPresent || 0}
-              </AppText>
-            </View>
-            <View style={styles.attendanceStatBox}>
-              <AppText style={styles.attendanceStatLabel}>{pt('EVENING CALLS')}</AppText>
-              <AppText style={[styles.attendanceStatVal, { color: '#0047BA' }]}>
-                {attendance.stats?.eveningPresent || 0}
-              </AppText>
-            </View>
-            <View style={styles.attendanceStatBox}>
-              <AppText style={styles.attendanceStatLabel}>{pt('NIGHT CURFEW')}</AppText>
-              <AppText style={[styles.attendanceStatVal, { color: '#0284C7' }]}>
-                {attendance.stats?.nightPresent || 0}
-              </AppText>
-            </View>
-          </View>
-
-          {/* Daily Roll Call Log */}
-          <View style={styles.sectionCard}>
-            <View style={styles.sectionCardHeader}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Calendar size={18} color="#0047BA" />
-                <View>
-                  <AppText style={styles.sectionCardTitle}>{pt('Daily Roll Call Log')}</AppText>
-                  <AppText style={styles.sectionCardSubtitle}>
-                    {pt('Most recent check records')}
-                  </AppText>
-                </View>
-              </View>
-            </View>
-
-            {(!attendance.recentRecords || attendance.recentRecords.length === 0) ? (
-              <View style={styles.innerEmptyBox}>
-                <Calendar size={32} color="#94A3B8" />
-                <AppText style={styles.innerEmptyTitle}>{pt('No Attendance Records')}</AppText>
-                <AppText style={styles.innerEmptySub}>
-                  {pt('No hostel attendance records have been registered yet.')}
-                </AppText>
-              </View>
-            ) : (
-              <View style={styles.itemListContainer}>
-                {attendance.recentRecords.map((att: any) => (
-                  <View key={att.id || att._id} style={styles.attendanceLogCard}>
-                    <View style={styles.attendanceLogRowTop}>
-                      <AppText style={styles.attendanceLogDate}>{formatDate(att.date)}</AppText>
-                      {att.notes ? (
-                        <AppText style={styles.attendanceLogNotes} numberOfLines={1}>
-                          {att.notes}
-                        </AppText>
-                      ) : null}
-                    </View>
-
-                    <View style={styles.attendanceStatusRow}>
-                      {[
-                        { key: 'morning', label: 'Morning', present: Boolean(att.morning) },
-                        { key: 'evening', label: 'Evening', present: Boolean(att.evening) },
-                        { key: 'night', label: 'Night', present: Boolean(att.night) },
-                      ].map((session) => (
-                        <View
-                          key={session.key}
-                          style={[
-                            styles.attendanceSessionTile,
-                            session.present ? styles.attendanceSessionPresent : styles.attendanceSessionAbsent,
-                          ]}
-                        >
-                          <AppText style={styles.attendanceChipLabel}>{pt(session.label)}</AppText>
-                          <View style={styles.attendanceSessionStatusRow}>
-                            {session.present ? (
-                              <>
-                                <CheckCircle2 size={13} color="#16A34A" />
-                                <AppText style={styles.presentText}>{pt('Present')}</AppText>
-                              </>
-                            ) : (
-                              <>
-                                <XCircle size={13} color="#94A3B8" />
-                                <AppText style={styles.absentText}>{pt('Absent')}</AppText>
-                              </>
-                            )}
-                          </View>
                         </View>
                       ))}
                     </View>
@@ -1140,9 +673,233 @@ export default function StudentHostelView({
                 ))}
               </View>
             )}
+          </>
+        )}
+      </View>
+
+      {/* 3. TODAY'S MESS MENU CARD */}
+      <View style={styles.hCard}>
+        <View style={styles.hCardHeader}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+            <View style={styles.hTealBar} />
+            <AppText style={styles.hCardTitle}>{pt("Today's mess menu")}</AppText>
+          </View>
+          {activeMenus.length > 1 && (
+            <View style={styles.dayNavArrows}>
+              <TouchableOpacity
+                style={[styles.dayNavBtn, selectedMenuIndex <= 0 && styles.dayNavBtnDisabled]}
+                disabled={selectedMenuIndex <= 0}
+                onPress={() => setSelectedMenuIndex((prev) => Math.max(0, prev - 1))}
+              >
+                <ChevronLeft size={15} color={selectedMenuIndex <= 0 ? '#CBD5E1' : '#0F766E'} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.dayNavBtn,
+                  selectedMenuIndex >= activeMenus.length - 1 && styles.dayNavBtnDisabled,
+                ]}
+                disabled={selectedMenuIndex >= activeMenus.length - 1}
+                onPress={() =>
+                  setSelectedMenuIndex((prev) => Math.min(activeMenus.length - 1, prev + 1))
+                }
+              >
+                <ChevronRight
+                  size={15}
+                  color={selectedMenuIndex >= activeMenus.length - 1 ? '#CBD5E1' : '#0F766E'}
+                />
+              </TouchableOpacity>
+            </View>
+          )}
+        </View>
+
+        {activeMenus.length === 0 ? (
+          <AppText style={styles.hEmptyNote}>
+            {pt('Mess schedule has not been updated yet.')}
+          </AppText>
+        ) : (
+          <View>
+            {[
+              { key: 'breakfast', label: pt('Breakfast'), items: currentMeals.breakfast, warm: false },
+              { key: 'lunch', label: pt('Lunch'), items: currentMeals.lunch, warm: false },
+              { key: 'snacks', label: pt('Snacks'), items: currentMeals.snacks, warm: false },
+              { key: 'dinner', label: pt('Dinner'), items: currentMeals.dinner, warm: true },
+            ].map((meal, idx, arr) => (
+              <View
+                key={meal.key}
+                style={[styles.hMealRow, idx < arr.length - 1 && styles.hRowDivider]}
+              >
+                <View
+                  style={[
+                    styles.hMealBadge,
+                    meal.warm ? styles.hMealBadgeWarm : styles.hMealBadgeNeutral,
+                  ]}
+                >
+                  <AppText
+                    style={[
+                      styles.hMealBadgeTitle,
+                      meal.warm && { color: '#C2410C' },
+                    ]}
+                  >
+                    {meal.label}
+                  </AppText>
+                </View>
+                <AppText style={styles.hMealItemsText} numberOfLines={2}>
+                  {formatMealNames(meal.items)}
+                </AppText>
+              </View>
+            ))}
+          </View>
+        )}
+      </View>
+
+      {/* 4. REQUEST PERMISSION CARD */}
+      <TouchableOpacity
+        style={styles.hRequestCard}
+        onPress={() => handleOpenApplyModal('Leave')}
+        activeOpacity={0.85}
+      >
+        <View style={styles.hRequestIconBox}>
+          <Plus size={20} color="#2DD4BF" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <AppText style={styles.hRequestTitle}>{pt('Request permission')}</AppText>
+          <AppText style={styles.hRequestSub} numberOfLines={2}>
+            {pt('Outpass for the day, or leave for overnight stays')}
+          </AppText>
+        </View>
+        <AppText style={styles.hRequestNewText}>{pt('New')}</AppText>
+      </TouchableOpacity>
+
+      {/* 5. MY REQUESTS CARD */}
+      <View style={styles.hCard}>
+        <View style={styles.hCardHeader}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <View style={styles.hTealBar} />
+            <AppText style={styles.hCardTitle}>{pt('My requests')}</AppText>
           </View>
         </View>
-      )}
+
+        {leaves.length === 0 ? (
+          <AppText style={styles.hEmptyNote}>
+            {pt('No leave or outing applications submitted yet.')}
+          </AppText>
+        ) : (
+          <View>
+            {leaves.map((l: any, idx: number) => {
+              const statusStr = (l.status || '').toLowerCase();
+              const isApproved = statusStr === 'approved' || statusStr === 'principal approved';
+              const isRejected = statusStr.includes('rejected') || statusStr === 'expired';
+              const isPendingOtp = statusStr === 'pending otp verification';
+              const typeStr = l.applicationType || 'Leave';
+              const isPermission = typeStr === 'Permission' || typeStr === 'Outing';
+              const displayType = typeStr === 'Permission' ? 'OUTING' : String(typeStr).toUpperCase();
+              const isStay = typeStr === 'Stay in Hostel';
+              const leaveKey = String(l.id || l._id);
+
+              const qrAvailableFromMs = l.qrAvailableFrom ? new Date(l.qrAvailableFrom).getTime() : 0;
+              const isQrWindowOpen = !qrAvailableFromMs || Date.now() >= qrAvailableFromMs;
+
+              const dateRangeText = isPermission
+                ? `${formatDate(l.permissionDate || l.startDate)}${
+                    l.outTime || l.inTime ? ` • ${l.outTime || '--'} to ${l.inTime || '--'}` : ''
+                  }`
+                : isStay
+                ? `${formatDate(l.stayDate || l.startDate)}`
+                : `${formatDate(l.startDate)} to ${formatDate(l.endDate)}`;
+
+              return (
+                <View
+                  key={leaveKey}
+                  style={[styles.hMyReqRow, idx < leaves.length - 1 && styles.hRowDivider]}
+                >
+                  <View style={styles.hMyReqTop}>
+                    <View style={{ flex: 1, paddingRight: 10 }}>
+                      <AppText style={styles.hMyReqType}>{displayType}</AppText>
+                      <AppText style={styles.hMyReqDate}>{dateRangeText}</AppText>
+                      {l.reason ? (
+                        <AppText style={styles.hMyReqReason} numberOfLines={2}>
+                          {l.reason}
+                        </AppText>
+                      ) : null}
+                    </View>
+                    <View
+                      style={[
+                        styles.hMyReqPill,
+                        {
+                          backgroundColor: isApproved
+                            ? '#E6FBF6'
+                            : isRejected
+                            ? '#FEE2E2'
+                            : '#FFF7ED',
+                        },
+                      ]}
+                    >
+                      <AppText
+                        style={[
+                          styles.hMyReqPillText,
+                          {
+                            color: isApproved ? '#0F766E' : isRejected ? '#DC2626' : '#C2410C',
+                          },
+                        ]}
+                      >
+                        {(l.status ? pt(l.status) : pt('Pending')).toUpperCase()}
+                      </AppText>
+                    </View>
+                  </View>
+
+                  {isPendingOtp && (
+                    <View style={styles.leaveActionBar}>
+                      <AppText style={styles.leaveActionHint}>Parent OTP verification pending</AppText>
+                      <TouchableOpacity
+                        style={styles.resendOtpBtn}
+                        onPress={() => handleResendOtp(leaveKey)}
+                        disabled={resendingLeaveId === leaveKey}
+                        activeOpacity={0.8}
+                      >
+                        <RotateCw size={12} color="#0F766E" />
+                        <AppText style={styles.resendOtpBtnText}>
+                          {resendingLeaveId === leaveKey ? 'Sending...' : 'Resend OTP'}
+                        </AppText>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+
+                  {isApproved && !isStay && l.qrCodeDataUrl && (
+                    <View style={styles.leaveActionBar}>
+                      <AppText style={styles.leaveActionHint}>
+                        {isQrWindowOpen
+                          ? `Scans: ${l.visitCount || 0}/${l.maxVisits || 2}`
+                          : `QR opens ${formatDateTime(l.qrAvailableFrom)}`}
+                      </AppText>
+                      <View style={{ flexDirection: 'row', gap: 8 }}>
+                        {isQrWindowOpen && (
+                          <TouchableOpacity
+                            style={styles.qrActionBtn}
+                            onPress={() => setQrModalState({ leave: l, mode: 'outgoing' })}
+                            activeOpacity={0.8}
+                          >
+                            <ShieldCheck size={13} color="#FFFFFF" />
+                            <AppText style={styles.qrActionBtnText}>Gate Pass QR</AppText>
+                          </TouchableOpacity>
+                        )}
+                        {l.incomingQrGenerated && l.incomingQrDataUrl && (
+                          <TouchableOpacity
+                            style={styles.incomingQrBtn}
+                            onPress={() => setQrModalState({ leave: l, mode: 'incoming' })}
+                            activeOpacity={0.8}
+                          >
+                            <AppText style={styles.incomingQrBtnText}>Return QR</AppText>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                    </View>
+                  )}
+                </View>
+              );
+            })}
+          </View>
+        )}
+      </View>
 
       {/* New Request Dialog Box (Aligned with HMS) */}
       <Modal
@@ -1227,7 +984,7 @@ export default function StudentHostelView({
                       onPress={() => openCalendarFor('start')}
                       hitSlop={10}
                     >
-                      <Calendar size={18} color="#1E40AF" />
+                      <Calendar size={18} color="#0F766E" />
                     </TouchableOpacity>
                   </View>
 
@@ -1244,7 +1001,7 @@ export default function StudentHostelView({
                       onPress={() => openCalendarFor('end')}
                       hitSlop={10}
                     >
-                      <Calendar size={18} color="#1E40AF" />
+                      <Calendar size={18} color="#0F766E" />
                     </TouchableOpacity>
                   </View>
 
@@ -1264,7 +1021,7 @@ export default function StudentHostelView({
                       onPress={() => openCalendarFor('gatepass')}
                       hitSlop={10}
                     >
-                      <Calendar size={18} color="#1E40AF" />
+                      <Calendar size={18} color="#0F766E" />
                     </TouchableOpacity>
                   </View>
                 </>
@@ -1283,7 +1040,7 @@ export default function StudentHostelView({
                       onPress={() => openCalendarFor('start')}
                       hitSlop={10}
                     >
-                      <Calendar size={18} color="#1E40AF" />
+                      <Calendar size={18} color="#0F766E" />
                     </TouchableOpacity>
                   </View>
 
@@ -1325,7 +1082,7 @@ export default function StudentHostelView({
                       onPress={() => openCalendarFor('start')}
                       hitSlop={10}
                     >
-                      <Calendar size={18} color="#1E40AF" />
+                      <Calendar size={18} color="#0F766E" />
                     </TouchableOpacity>
                   </View>
                 </>
@@ -1597,7 +1354,7 @@ const styles = StyleSheet.create({
     width: 68,
     height: 68,
     borderRadius: 34,
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 16,
@@ -1650,12 +1407,12 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     borderColor: '#BFDBFE',
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
   },
   checkAgainText: {
     fontSize: 13,
     fontFamily: FontFamily.bold,
-    color: '#0047BA',
+    color: '#0F766E',
   },
 
   /* Hero Banner Card */
@@ -1667,7 +1424,7 @@ const styles = StyleSheet.create({
     marginBottom: 14,
     position: 'relative',
     justifyContent: 'center',
-    shadowColor: '#0047BA',
+    shadowColor: '#0F766E',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.16,
     shadowRadius: 8,
@@ -1704,7 +1461,7 @@ const styles = StyleSheet.create({
   heroEyebrowText: {
     fontSize: 9.5,
     fontFamily: FontFamily.bold,
-    color: '#DBEAFE',
+    color: '#CCFBF1',
     letterSpacing: 0.7,
   },
   heroTitle: {
@@ -1750,7 +1507,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 14,
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1775,7 +1532,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 10,
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
@@ -1812,7 +1569,7 @@ const styles = StyleSheet.create({
   },
   roomDetailItemHighlight: {
     width: '31.5%',
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
     borderRadius: 12,
     padding: 10,
     borderWidth: 1,
@@ -1840,7 +1597,7 @@ const styles = StyleSheet.create({
   roomDetailPrimaryVal: {
     fontSize: 14,
     fontFamily: FontFamily.bold,
-    color: '#0047BA',
+    color: '#0F766E',
     marginTop: 3,
   },
   roomDetailVal: {
@@ -1885,7 +1642,7 @@ const styles = StyleSheet.create({
     color: '#64748B',
   },
   segmentedTabTextActive: {
-    color: '#0047BA',
+    color: '#0F766E',
     fontFamily: FontFamily.bold,
   },
 
@@ -1991,7 +1748,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 12,
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -2032,7 +1789,7 @@ const styles = StyleSheet.create({
   weeklyMenuLinkText: {
     fontSize: 12,
     fontFamily: FontFamily.bold,
-    color: '#0047BA',
+    color: '#0F766E',
   },
   notUpdatedNoticeBanner: {
     flexDirection: 'row',
@@ -2139,7 +1896,7 @@ const styles = StyleSheet.create({
     width: 4,
     height: 4,
     borderRadius: 2,
-    backgroundColor: '#0047BA',
+    backgroundColor: '#0F766E',
     marginTop: 5,
   },
   mealItemText: {
@@ -2169,7 +1926,7 @@ const styles = StyleSheet.create({
     borderColor: '#E2E8F0',
   },
   tabButtonActive: {
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
     borderColor: '#BFDBFE',
   },
   tabButtonText: {
@@ -2178,7 +1935,7 @@ const styles = StyleSheet.create({
     color: '#64748B',
   },
   tabButtonTextActive: {
-    color: '#0047BA',
+    color: '#0F766E',
     fontFamily: FontFamily.bold,
   },
   tabBadge: {
@@ -2218,13 +1975,13 @@ const styles = StyleSheet.create({
     height: 56,
     borderRadius: 16,
     borderWidth: 2,
-    borderColor: '#0047BA',
+    borderColor: '#0F766E',
   },
   profileAvatarPlaceholder: {
     width: 56,
     height: 56,
     borderRadius: 16,
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
@@ -2233,7 +1990,7 @@ const styles = StyleSheet.create({
   profileAvatarText: {
     fontSize: 22,
     fontFamily: FontFamily.bold,
-    color: '#0047BA',
+    color: '#0F766E',
   },
   profileName: {
     fontSize: 16,
@@ -2249,7 +2006,7 @@ const styles = StyleSheet.create({
   profileCourse: {
     fontSize: 12,
     fontFamily: FontFamily.semiBold,
-    color: '#0047BA',
+    color: '#0F766E',
     marginTop: 2,
   },
   profileDetailsGrid: {
@@ -2292,7 +2049,7 @@ const styles = StyleSheet.create({
   reportIssueBtnText: {
     fontSize: 12,
     fontFamily: FontFamily.bold,
-    color: '#0047BA',
+    color: '#0F766E',
   },
 
   /* Announcements */
@@ -2331,7 +2088,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   noticeTag: {
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
@@ -2339,7 +2096,7 @@ const styles = StyleSheet.create({
   noticeTagText: {
     fontSize: 10,
     fontFamily: FontFamily.bold,
-    color: '#0047BA',
+    color: '#0F766E',
   },
   announcementDate: {
     fontSize: 10.5,
@@ -2374,8 +2131,8 @@ const styles = StyleSheet.create({
     borderColor: '#E2E8F0',
   },
   dayTabButtonActive: {
-    backgroundColor: '#0047BA',
-    borderColor: '#0047BA',
+    backgroundColor: '#0F766E',
+    borderColor: '#0F766E',
   },
   dayTabButtonText: {
     fontSize: 12,
@@ -2418,7 +2175,7 @@ const styles = StyleSheet.create({
     color: '#0F172A',
   },
   todayPill: {
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 6,
@@ -2426,7 +2183,7 @@ const styles = StyleSheet.create({
   todayPillText: {
     fontSize: 10,
     fontFamily: FontFamily.bold,
-    color: '#0047BA',
+    color: '#0F766E',
   },
   dietSubtext: {
     fontSize: 11.5,
@@ -2442,7 +2199,7 @@ const styles = StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: 9,
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
     borderWidth: 1,
     borderColor: '#BFDBFE',
     alignItems: 'center',
@@ -2630,7 +2387,7 @@ const styles = StyleSheet.create({
     color: '#0F172A',
   },
   durationPill: {
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
     paddingHorizontal: 6,
     paddingVertical: 1,
     borderRadius: 6,
@@ -2638,7 +2395,7 @@ const styles = StyleSheet.create({
   durationPillText: {
     fontSize: 10.5,
     fontFamily: FontFamily.bold,
-    color: '#0047BA',
+    color: '#0F766E',
   },
   recordDateRange: {
     fontSize: 11.5,
@@ -2807,7 +2564,7 @@ const styles = StyleSheet.create({
   historyMetaVal: {
     fontSize: 12,
     fontFamily: FontFamily.bold,
-    color: '#0047BA',
+    color: '#0F766E',
     marginTop: 2,
   },
 
@@ -2857,8 +2614,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 10,
-    backgroundColor: '#0047BA',
-    shadowColor: '#0047BA',
+    backgroundColor: '#0F766E',
+    shadowColor: '#0F766E',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.2,
     shadowRadius: 2,
@@ -2876,9 +2633,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 12,
-    backgroundColor: '#0047BA',
+    backgroundColor: '#0F766E',
     marginTop: 14,
-    shadowColor: '#0047BA',
+    shadowColor: '#0F766E',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.2,
     shadowRadius: 3,
@@ -2965,7 +2722,7 @@ const styles = StyleSheet.create({
     borderBottomColor: '#F1F5F9',
   },
   dropdownOptionActive: {
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
   },
   dropdownOptionText: {
     fontSize: 13.5,
@@ -3074,7 +2831,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingVertical: 11,
     borderRadius: 10,
-    backgroundColor: '#1E40AF',
+    backgroundColor: '#0F766E',
   },
   modalSubmitBtnText: {
     fontSize: 13.5,
@@ -3149,10 +2906,10 @@ const styles = StyleSheet.create({
   },
   calendarDayToday: {
     borderWidth: 1.5,
-    borderColor: '#1E40AF',
+    borderColor: '#0F766E',
   },
   calendarDaySelected: {
-    backgroundColor: '#1E40AF',
+    backgroundColor: '#0F766E',
   },
   calendarDayText: {
     fontSize: 13,
@@ -3160,7 +2917,7 @@ const styles = StyleSheet.create({
     color: '#0F172A',
   },
   calendarDayTodayText: {
-    color: '#1E40AF',
+    color: '#0F766E',
     fontFamily: FontFamily.bold,
   },
   calendarDaySelectedText: {
@@ -3188,7 +2945,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F1F5F9',
   },
   calendarTimeChipActive: {
-    backgroundColor: '#1E40AF',
+    backgroundColor: '#0F766E',
   },
   calendarTimeChipText: {
     fontSize: 11.5,
@@ -3210,12 +2967,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 8,
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
   },
   calendarQuickBtnText: {
     fontSize: 12.5,
     fontFamily: FontFamily.bold,
-    color: '#1E40AF',
+    color: '#0F766E',
   },
   calendarCancelBtn: {
     paddingHorizontal: 14,
@@ -3251,14 +3008,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 8,
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
     borderWidth: 1,
     borderColor: '#BFDBFE',
   },
   resendOtpBtnText: {
     fontSize: 11.5,
     fontFamily: FontFamily.bold,
-    color: '#1E40AF',
+    color: '#0F766E',
   },
   qrActionBtn: {
     flexDirection: 'row',
@@ -3278,14 +3035,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 8,
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
     borderWidth: 1,
     borderColor: '#BFDBFE',
   },
   incomingQrBtnText: {
     fontSize: 11.5,
     fontFamily: FontFamily.bold,
-    color: '#1E40AF',
+    color: '#0F766E',
   },
   qrModalCard: {
     backgroundColor: '#FFFFFF',
@@ -3322,5 +3079,264 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontFamily: FontFamily.semiBold,
     color: '#64748B',
+  },
+
+  // Hostel Redesigned Cards
+  hRoomCard: {
+    backgroundColor: '#0B1E36',
+    borderRadius: 22,
+    padding: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  hRoomLabel: {
+    color: '#94A3B8',
+    fontSize: 12.5,
+    marginBottom: 2,
+  },
+  hRoomNumber: {
+    color: '#FFFFFF',
+    fontSize: 34,
+    fontFamily: FontFamily.bold,
+    letterSpacing: -0.6,
+    marginBottom: 2,
+  },
+  hRoomSub: {
+    color: '#CBD5E1',
+    fontSize: 13,
+    marginBottom: 10,
+  },
+  hCategoryPill: {
+    alignSelf: 'flex-start',
+    borderWidth: 1,
+    borderColor: '#14B8A6',
+    backgroundColor: 'rgba(20,184,166,0.12)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 10,
+  },
+  hCategoryPillText: {
+    color: '#2DD4BF',
+    fontSize: 11.5,
+    fontFamily: FontFamily.semiBold,
+  },
+  hBedBox: {
+    width: 96,
+    height: 104,
+    borderRadius: 18,
+    backgroundColor: '#5EEAD4',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  hBedLabel: {
+    color: '#0B1E36',
+    fontSize: 12.5,
+    fontFamily: FontFamily.semiBold,
+    marginBottom: 2,
+  },
+  hBedNum: {
+    color: '#0B1E36',
+    fontSize: 32,
+    fontFamily: FontFamily.bold,
+  },
+  hCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginBottom: 14,
+  },
+  hCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  hTealBar: {
+    width: 4,
+    height: 18,
+    borderRadius: 2,
+    backgroundColor: '#14B8A6',
+  },
+  hCardTitle: {
+    fontSize: 16.5,
+    fontFamily: FontFamily.bold,
+    color: '#0B1E36',
+  },
+  hCardRightTeal: {
+    fontSize: 12.5,
+    fontFamily: FontFamily.semiBold,
+    color: '#0F766E',
+  },
+  hSessionRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  hSessionTile: {
+    flex: 1,
+    borderRadius: 14,
+    padding: 11,
+    gap: 3,
+  },
+  hSessionTileMint: {
+    backgroundColor: '#E6FBF6',
+  },
+  hSessionTileNeutral: {
+    backgroundColor: '#F1F5F9',
+  },
+  hSessionTitle: {
+    fontSize: 13,
+    fontFamily: FontFamily.bold,
+    color: '#0B1E36',
+  },
+  hSessionCount: {
+    fontSize: 11.5,
+    color: '#64748B',
+  },
+  hSessionStatus: {
+    fontSize: 11.5,
+    fontFamily: FontFamily.semiBold,
+    marginTop: 2,
+  },
+  hLinkTeal: {
+    fontSize: 13,
+    fontFamily: FontFamily.semiBold,
+    color: '#0F766E',
+  },
+  hRecentRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  hRecentDate: {
+    fontSize: 13,
+    color: '#0B1E36',
+    fontFamily: FontFamily.medium,
+  },
+  hMiniDotPill: {
+    width: 26,
+    height: 24,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  hMiniDotText: {
+    fontSize: 11,
+    fontFamily: FontFamily.bold,
+  },
+  hEmptyNote: {
+    fontSize: 13,
+    color: '#64748B',
+  },
+  hRowDivider: {
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  hMealRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 11,
+  },
+  hMealBadge: {
+    width: 82,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  hMealBadgeNeutral: {
+    backgroundColor: '#F1F5F9',
+  },
+  hMealBadgeWarm: {
+    backgroundColor: '#FFF7ED',
+  },
+  hMealBadgeTitle: {
+    fontSize: 12,
+    fontFamily: FontFamily.bold,
+    color: '#0B1E36',
+  },
+  hMealItemsText: {
+    flex: 1,
+    fontSize: 13,
+    color: '#334155',
+    lineHeight: 18,
+  },
+  hRequestCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    marginBottom: 14,
+  },
+  hRequestIconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: '#0B1E36',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  hRequestTitle: {
+    fontSize: 15,
+    fontFamily: FontFamily.bold,
+    color: '#0B1E36',
+    marginBottom: 2,
+  },
+  hRequestSub: {
+    fontSize: 12,
+    color: '#64748B',
+    lineHeight: 16,
+  },
+  hRequestNewText: {
+    fontSize: 13.5,
+    fontFamily: FontFamily.bold,
+    color: '#0F766E',
+  },
+  hMyReqRow: {
+    paddingVertical: 13,
+  },
+  hMyReqTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  hMyReqType: {
+    fontSize: 10.5,
+    fontFamily: FontFamily.bold,
+    color: '#4F46E5',
+    letterSpacing: 0.5,
+    marginBottom: 3,
+  },
+  hMyReqDate: {
+    fontSize: 14,
+    fontFamily: FontFamily.bold,
+    color: '#0B1E36',
+    marginBottom: 2,
+  },
+  hMyReqReason: {
+    fontSize: 12.5,
+    color: '#64748B',
+    lineHeight: 17,
+  },
+  hMyReqPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 10,
+  },
+  hMyReqPillText: {
+    fontSize: 10.5,
+    fontFamily: FontFamily.bold,
   },
 });

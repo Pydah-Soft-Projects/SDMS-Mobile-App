@@ -168,15 +168,7 @@ export default function AttendanceScreen() {
               semester: student?.current_semester,
             },
           })
-          .catch(() =>
-            api.get('/timetable', {
-              params: {
-                branch: student?.branch,
-                year: student?.current_year,
-                semester: student?.current_semester,
-              },
-            })
-          ),
+          .catch(() => null),
         userType === 'student'
           ? api.get('/student-feedback/publications')
           : Promise.resolve(null),
@@ -462,22 +454,6 @@ export default function AttendanceScreen() {
           attendanceStatus: matchingHour?.status || null,
         };
       });
-    }
-
-    // Fallback to periodWise hours for the selected date if timetable isn't returned
-    if (dayAtt?.hours?.length) {
-      return dayAtt.hours
-        .filter((h) => h.subjectName && h.subjectCode !== 'DAILY' && !(h as any).isPlaceholder)
-        .map((h, idx) => ({
-          id: String(h.id || idx),
-          time: formatShortTime(h.startTime) !== '--:--' ? formatShortTime(h.startTime) : `P${h.periodNumber}`,
-          subject: h.subjectName,
-          topic: h.remarks || h.subjectCode || 'Class session',
-          meta: [h.roomLabel, h.facultyName].filter(Boolean).join(' • '),
-          isDone: h.status === 'present' || h.status === 'absent',
-          isNext: false,
-          attendanceStatus: h.status,
-        }));
     }
 
     return [];
@@ -804,9 +780,13 @@ export default function AttendanceScreen() {
               ) : (
                 <View style={styles.emptyCard}>
                   <Clock size={26} color="#94A3B8" />
-                  <Text style={styles.emptyTitle}>No classes scheduled</Text>
+                  <Text style={styles.emptyTitle}>
+                    {timetableEntries.length === 0 ? 'No timetable found' : 'No classes scheduled'}
+                  </Text>
                   <Text style={styles.emptySub}>
-                    No timetable periods found for {selectedDayInfo?.label}.
+                    {timetableEntries.length === 0
+                      ? 'No timetable has been published for your class yet.'
+                      : `No timetable periods found for ${selectedDayInfo?.label}.`}
                   </Text>
                 </View>
               )}

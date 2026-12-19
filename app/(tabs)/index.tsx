@@ -7,17 +7,20 @@ import {
   TouchableOpacity,
   useWindowDimensions,
   Image,
+  ImageBackground,
   Modal,
   Platform,
   Text,
   TextInput,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import RegistrationPendingModal from '../../src/components/RegistrationPendingModal';
 import DigitalStudentIdCardModal from '../../src/components/DigitalStudentIdCardModal';
+import NotificationPopupModal from '../../src/components/NotificationPopupModal';
 import { OfflineDashboardBanner } from '../../src/components/OfflineNotice';
 import { useNetworkStatus } from '../../src/utils/networkStatus';
 import {
@@ -51,8 +54,11 @@ import {
   Vote,
   Search,
   Contact2,
+  Cake,
+  PartyPopper,
 } from 'lucide-react-native';
 import { useAuth } from '../../src/context/AuthContext';
+import { SDMS_STUDENT_SECTIONS } from '../../src/components/StudentSidebarDrawer';
 import StaffDashboard from '../../src/components/StaffDashboard';
 import ParentDashboardView from '../../src/components/ParentDashboardView';
 import { DashboardSkeleton } from '../../src/components/SkeletonLoader';
@@ -128,10 +134,21 @@ function StudentDashboardView() {
   const [hasHostelAccount, setHasHostelAccount] = useState(false);
   const [pendingFeedbackCount, setPendingFeedbackCount] = useState(0);
   const [timetableEntries, setTimetableEntries] = useState<any[]>([]);
+  const [internalMarks, setInternalMarks] = useState<any[]>([]);
   const [timeTick, setTimeTick] = useState(0);
+  const [classBirthdays, setClassBirthdays] = useState<
+    Array<{ id: number; studentName: string; pinNo?: string; alreadyWished?: boolean }>
+  >([]);
+  const [receivedWishes, setReceivedWishes] = useState<
+    Array<{ id: number; senderId: number; senderName: string }>
+  >([]);
+  const [wishingId, setWishingId] = useState<number | null>(null);
+  const [showWishListModal, setShowWishListModal] = useState(false);
+  const [showBirthdayPopup, setShowBirthdayPopup] = useState(false);
 
   const [unreadCount, setUnreadCount] = useState(0);
   const [showIdModal, setShowIdModal] = useState(false);
+  const [showNotificationsModal, setShowNotificationsModal] = useState(false);
   const [showSearchModal, setShowSearchModal] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [showRestrictionModal, setShowRestrictionModal] = useState(false);
@@ -140,9 +157,13 @@ function StudentDashboardView() {
   useEffect(() => {
     notificationService.getUnreadCount().then(setUnreadCount);
     const unsubscribe = notificationService.subscribeBadge(setUnreadCount);
+    const unsubLayout = studentService.subscribeLayoutSettings((settings) => {
+      if (settings) setLayoutSettings(settings);
+    });
     const timer = setInterval(() => setTimeTick((t) => t + 1), 60000);
     return () => {
       unsubscribe();
+      unsubLayout();
       clearInterval(timer);
     };
   }, []);
@@ -166,6 +187,8 @@ function StudentDashboardView() {
         hostelRes,
         fbRes,
         ttRes,
+        bdayRes,
+        marksRes,
       ] = await Promise.allSettled([
         admissionNo ? studentService.getProfile(admissionNo) : Promise.resolve(null),
         studentService.getAttendance(),
@@ -187,15 +210,9 @@ function StudentDashboardView() {
               semester: (user as any)?.current_semester,
             },
           })
-          .catch(() =>
-            api.get('/timetable', {
-              params: {
-                branch: (user as any)?.branch,
-                year: (user as any)?.current_year,
-                semester: (user as any)?.current_semester,
-              },
-            })
-          ),
+          .catch(() => null),
+        api.get('/students/class-birthdays').catch(() => null),
+        api.get('/internal-marks/student/me').catch(() => null),
       ]);
 
       if (profRes.status === 'fulfilled' && profRes.value) {
@@ -277,8 +294,33 @@ function StudentDashboardView() {
         setPendingFeedbackCount(0);
       }
       if (ttRes.status === 'fulfilled' && ttRes.value?.data) {
-        const list = ttRes.value.data?.data || ttRes.value.data?.timetable || ttRes.value.data || [];
+        const list =
+          ttRes.value.data?.data ||
+          ttRes.value.data?.timetable ||
+          ttRes.value.data?.slots ||
+          ttRes.value.data ||
+          [];
         setTimetableEntries(Array.isArray(list) ? list : []);
+      }
+      if (bdayRes.status === 'fulfilled' && bdayRes.value?.data?.success) {
+        const bData = bdayRes.value.data;
+        setClassBirthdays(Array.isArray(bData.birthdays) ? bData.birthdays : []);
+        const wishes = Array.isArray(bData.receivedWishes) ? bData.receivedWishes : [];
+        setReceivedWishes(wishes);
+        if (wishes.length > 0 && bData.today) {
+          const dismissKey = `bday_popup_seen_${bData.today}_${wishes.length}`;
+          const seen = await AsyncStorage.getItem(dismissKey);
+          if (!seen) {
+            setShowBirthdayPopup(true);
+            AsyncStorage.setItem(dismissKey, '1').catch(() => {});
+          }
+        }
+      }
+      if (marksRes.status === 'fulfilled' && marksRes.value?.data) {
+        const mList = marksRes.value.data?.data || marksRes.value.data || [];
+        setInternalMarks(Array.isArray(mList) ? mList : []);
+      } else {
+        setInternalMarks([]);
       }
     } catch (e: any) {
       logger.error('STUDENT_DASHBOARD', 'Failed to load SDMS student data', e.message);
@@ -414,6 +456,13 @@ function StudentDashboardView() {
       setShowRestrictionModal(true);
       return;
     }
+    if (target && typeof target === 'object' && target.params) {
+      router.push({
+        ...target,
+        params: { ...target.params, _t: String(Date.now()) },
+      } as any);
+      return;
+    }
     router.push(target as any);
   };
 
@@ -468,116 +517,56 @@ function StudentDashboardView() {
   }, [isRegistrationCompleted, feeDueAmount, isProfileVerified, layoutSettings, pendingFeedbackCount]);
 
   const menuActions = useMemo(() => {
-    return [
-      {
-        key: 'transport',
-        label: 'Live bus',
-        route: '/student-module/transport',
-        iconName: 'Bus',
-        iconBg: '#E6FBF6',
-        iconColor: '#0D9488',
-        enabled: hasTransportPass && isEnabled('transport'),
-      },
-      {
-        key: 'hostel',
-        label: 'Hostel',
-        route: '/student-module/hostel',
-        iconName: 'Home',
-        iconBg: '#EEF2FF',
-        iconColor: '#4F46E5',
-        enabled: hasHostelAccount && isEnabled('hostel'),
-      },
-      {
-        key: 'library',
-        label: 'Library',
-        route: '/student-module/library',
-        iconName: 'BookOpen',
-        iconBg: '#FFF7ED',
-        iconColor: '#EA580C',
-        enabled: isEnabled('library'),
-      },
-      {
-        key: 'crt-portal',
-        label: 'Placements',
-        route: '/student-module/crt',
-        iconName: 'Briefcase',
-        iconBg: '#EFF6FF',
-        iconColor: '#2563EB',
-        enabled: true,
-      },
-      {
-        key: 'academic',
-        label: 'Academics',
-        route: '/student-module/academic',
-        iconName: 'Layers',
-        iconBg: '#FDF2F8',
-        iconColor: '#DB2777',
-        enabled: true,
-      },
-      {
-        key: 'timetable',
-        label: 'Timetable',
-        route: '/(tabs)/attendance',
-        iconName: 'Calendar',
-        iconBg: '#F3E8FF',
-        iconColor: '#7E22CE',
-        enabled: isEnabled('timetable'),
-      },
-      {
-        key: 'my-tickets',
-        label: 'Requests',
-        route: '/student-module/my-tickets',
-        iconName: 'Ticket',
-        iconBg: '#ECFDF5',
-        iconColor: '#059669',
-        enabled: isEnabled('my-tickets'),
-      },
-      {
-        key: 'scholarship',
-        label: 'Scholarship',
-        route: '/student-module/scholarship',
-        iconName: 'Award',
-        iconBg: '#FEF3C7',
-        iconColor: '#D97706',
-        enabled: isEnabled('scholarship'),
-      },
-      {
-        key: 'internal-marks',
-        label: 'Results',
-        route: '/student-module/internal-marks',
-        iconName: 'FileText',
-        iconBg: '#F1F5F9',
-        iconColor: '#334155',
-        enabled: true,
-      },
-      {
-        key: 'services',
-        label: 'Services',
-        route: '/student-module/services',
-        iconName: 'Sparkles',
-        iconBg: '#FEF9C3',
-        iconColor: '#CA8A04',
-        enabled: isEnabled('services'),
-      },
-      {
-        key: 'feedback',
-        label: 'Feedback',
-        route: '/student-module/feedback',
-        iconName: 'MessageSquare',
-        iconBg: '#E0F2FE',
-        iconColor: '#0284C7',
-        enabled: isEnabled('feedback'),
-      },
-      {
-        key: 'polls',
-        label: 'Polls',
-        route: { pathname: '/(tabs)/announcements', params: { tab: 'polls' } },
-        iconName: 'Vote',
-        iconBg: '#EDE9FE',
-        iconColor: '#6D28D9',
-        enabled: true,
-      },
-    ].filter((item) => item.enabled);
+    const iconPalette = [
+      { bg: '#CCFBF1', color: '#0F766E' }, // Teal
+      { bg: '#EEF2FF', color: '#4338CA' }, // Indigo
+      { bg: '#FFF7ED', color: '#EA580C' }, // Orange
+      { bg: '#FCE7F3', color: '#DB2777' }, // Pink
+      { bg: '#F3E8FF', color: '#7E22CE' }, // Purple
+      { bg: '#DCFCE7', color: '#15803D' }, // Emerald
+      { bg: '#FEF3C7', color: '#D97706' }, // Amber
+      { bg: '#E0F2FE', color: '#0284C7' }, // Sky
+      { bg: '#FEE2E2', color: '#DC2626' }, // Rose
+      { bg: '#ECFEFF', color: '#0891B2' }, // Cyan
+      { bg: '#FEF9C3', color: '#CA8A04' }, // Gold
+      { bg: '#EDE9FE', color: '#6D28D9' }, // Violet
+    ];
+
+    const excludedIds = new Set(['dashboard', 'ai-assistant', 'attendance', 'academic', 'events', 'polls', 'my-documents']);
+
+    return SDMS_STUDENT_SECTIONS.flatMap((section) => section.items)
+      .filter((item) => {
+        if (excludedIds.has(item.id)) return false;
+        if (item.id === 'announcements') {
+          return isEnabled('announcements') || isEnabled('events') || isEnabled('polls');
+        }
+        if (!isEnabled(item.layoutKey)) return false;
+        if (item.id === 'transport' && !hasTransportPass) return false;
+        if (item.id === 'hostel' && !hasHostelAccount) return false;
+        if (item.id === 'internship' && !hasInternship) return false;
+        return true;
+      })
+      .map((item, idx) => {
+        const palette = iconPalette[(idx * 5 + item.id.length) % iconPalette.length];
+        let route: any = `/student-module/${item.id}`;
+        if (item.id === 'timetable') {
+          route = '/(tabs)/attendance';
+        } else if (item.id === 'announcements') {
+          route = { pathname: '/(tabs)/announcements', params: { tab: 'announcements' } };
+        } else if (item.isTab && item.tabRoute) {
+          route = item.tabParam
+            ? { pathname: item.tabRoute, params: { tab: item.tabParam } }
+            : item.tabRoute;
+        }
+        return {
+          key: item.id,
+          label: item.id === 'announcements' ? 'Notices & Events' : item.title,
+          route,
+          iconName: item.iconName,
+          iconBg: palette.bg,
+          iconColor: palette.color,
+        };
+      });
   }, [layoutSettings, hasInternship, hasTransportPass, hasHostelAccount]);
 
   const filteredSearchActions = useMemo(() => {
@@ -620,6 +609,10 @@ function StudentDashboardView() {
         return <Vote size={size} color={color} />;
       case 'FolderOpen':
         return <FolderOpen size={size} color={color} />;
+      case 'CreditCard':
+        return <CreditCard size={size} color={color} />;
+      case 'CalendarCheck':
+        return <CalendarCheck size={size} color={color} />;
       default:
         return <Layers size={size} color={color} />;
     }
@@ -643,7 +636,10 @@ function StudentDashboardView() {
         const rawDay = String(t.day_of_week || t.day || '').trim().toUpperCase();
         return rawDay.startsWith(todayKey);
       })
-      .filter((t) => !t.is_break && String(t.slot_type || '').toLowerCase() !== 'break')
+      .filter((t) => {
+        const typeStr = String(t.type || t.entry_type || t.slot_type || '').toUpperCase();
+        return !t.is_break && typeStr !== 'BREAK';
+      })
       .map((t) => ({
         raw: t,
         startMins: parseTimeToMinutes(t.start_time || t.startTime),
@@ -652,30 +648,20 @@ function StudentDashboardView() {
       .filter((item) => item.startMins !== null)
       .sort((a, b) => (a.startMins ?? 0) - (b.startMins ?? 0));
 
-    // Prefer ongoing class, then next upcoming class today
-    const ongoing = todaySlots.find(
-      (s) => s.startMins! <= nowMins && nowMins < (s.endMins ?? s.startMins! + 60)
-    );
+    // Show next upcoming class today with time remaining
     const upcoming = todaySlots.find((s) => s.startMins! > nowMins);
-    const target = ongoing || upcoming;
-    if (!target) return null;
+    if (!upcoming) return null;
 
-    const slot = target.raw;
+    const slot = upcoming.raw;
     const subject = slot.subject_name || slot.subjectName || slot.subject || 'Class';
     const startLabel = formatShortTime(slot.start_time || slot.startTime);
-    const room = slot.room_no || slot.roomLabel;
-    const faculty = slot.faculty_name || slot.facultyName;
+    const room = slot.room_number || slot.room || slot.room_no || slot.roomLabel;
+    const faculty = slot.faculty_name || slot.teacher_name || slot.staff_name || slot.facultyName;
     const subLine = [startLabel, room, faculty].filter(Boolean).join(' • ');
 
-    let label = 'NEXT CLASS';
-    if (ongoing) {
-      const rem = (ongoing.endMins ?? ongoing.startMins! + 60) - nowMins;
-      label = rem > 0 ? `CURRENT CLASS • ${rem}M LEFT` : 'CURRENT CLASS • ONGOING';
-    } else if (upcoming) {
-      const diff = upcoming.startMins! - nowMins;
-      const countdown = diff < 60 ? `IN ${diff}M` : `IN ${Math.floor(diff / 60)}H ${diff % 60}M`;
-      label = `NEXT CLASS • ${countdown}`;
-    }
+    const diff = upcoming.startMins! - nowMins;
+    const countdown = diff < 60 ? `IN ${diff}M` : `IN ${Math.floor(diff / 60)}H ${diff % 60}M`;
+    const label = `NEXT CLASS • ${countdown}`;
 
     return { label, title: subject, subLine };
   }, [timetableEntries, timeTick]);
@@ -685,9 +671,7 @@ function StudentDashboardView() {
       <StatusBar style="light" />
 
       {loading ? (
-        <View style={{ paddingTop: insets.top + 16 }}>
-          <DashboardSkeleton paddingHorizontal={horizontalPadding} />
-        </View>
+        <DashboardSkeleton paddingHorizontal={horizontalPadding} />
       ) : (
         <ScrollView
           contentContainerStyle={[
@@ -750,10 +734,7 @@ function StudentDashboardView() {
 
                 <TouchableOpacity
                   style={styles.heroIconBtn}
-                  onPress={() => {
-                    notificationService.markAllAsSeen();
-                    navigateGuarded('/(tabs)/announcements');
-                  }}
+                  onPress={() => setShowNotificationsModal(true)}
                   activeOpacity={0.8}
                 >
                   <Bell size={20} color="#FFFFFF" />
@@ -868,6 +849,49 @@ function StudentDashboardView() {
                   <Text style={styles.yourDayViewBtnText}>View</Text>
                 </TouchableOpacity>
               </View>
+
+              {classBirthdays.length > 0 && (
+                <View style={styles.birthdayRow}>
+                  <View style={styles.birthdayLeft}>
+                    <Cake size={18} color="#FBBF24" />
+                    <Text style={styles.birthdayText} numberOfLines={2}>
+                      <Text style={{ color: '#94A3B8' }}>Birthdays: </Text>
+                      <Text style={{ color: '#F9A8D4', fontFamily: FontFamily.semiBold }}>
+                        {classBirthdays.map((b) => b.studentName).join(', ')}
+                      </Text>
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    style={[
+                      styles.birthdayWishBtn,
+                      classBirthdays.every((b) => b.alreadyWished) && styles.birthdayWishBtnDone,
+                    ]}
+                    onPress={async () => {
+                      if (classBirthdays.length === 1 && !classBirthdays[0].alreadyWished) {
+                        const target = classBirthdays[0];
+                        try {
+                          setWishingId(target.id);
+                          await api.post('/students/birthday-wish', { recipientId: target.id });
+                          setClassBirthdays((prev) =>
+                            prev.map((b) => (b.id === target.id ? { ...b, alreadyWished: true } : b))
+                          );
+                        } catch {
+                          // ignore
+                        } finally {
+                          setWishingId(null);
+                        }
+                      } else {
+                        setShowWishListModal(true);
+                      }
+                    }}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={styles.birthdayWishBtnText}>
+                      {classBirthdays.every((b) => b.alreadyWished) ? 'Wished ✓' : 'Wish'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              )}
             </View>
 
             {/* 3. "NEEDS YOUR ATTENTION" WHITE CARD */}
@@ -913,8 +937,10 @@ function StudentDashboardView() {
             )}
 
             {/* 4. ATTENDANCE & FEES DUE 2-COLUMN ROW */}
+            {(isEnabled('attendance') || isEnabled('fees')) && (
             <View style={styles.twoColRow}>
               {/* Attendance Card */}
+              {isEnabled('attendance') && (
               <TouchableOpacity
                 style={styles.attendanceCard}
                 onPress={() => navigateGuarded('/(tabs)/attendance')}
@@ -935,8 +961,10 @@ function StudentDashboardView() {
                     : todayAttendance.status}
                 </Text>
               </TouchableOpacity>
+              )}
 
               {/* Fees Due Card */}
+              {isEnabled('fees') && (
               <View style={styles.feesDueCard}>
                 <Text style={styles.feesDueLabel}>Fees due</Text>
                 <Text style={styles.metricBigValue} numberOfLines={1} adjustsFontSizeToFit>
@@ -955,9 +983,12 @@ function StudentDashboardView() {
                   </Text>
                 </TouchableOpacity>
               </View>
+              )}
             </View>
+            )}
 
             {/* 5. NOTICE BOARD CARD */}
+            {isEnabled('announcements') && (
             <View style={styles.sectionCard}>
               <View style={styles.sectionCardHeader}>
                 <View style={styles.sectionTitleGroup}>
@@ -1014,100 +1045,121 @@ function StudentDashboardView() {
                 <Text style={styles.emptyCardNote}>No recent notices posted.</Text>
               )}
             </View>
+            )}
 
-            {/* 6. EXAM DESK CARD */}
-            <View style={styles.sectionCard}>
-              <View style={styles.sectionCardHeader}>
-                <View style={styles.sectionTitleGroup}>
-                  <View style={styles.tealAccentBar} />
-                  <Text style={styles.sectionTitleDark}>Exam Desk</Text>
-                </View>
-                <TouchableOpacity
-                  onPress={() => navigateGuarded('/student-module/internal-marks')}
-                  activeOpacity={0.75}
-                >
-                  <Text style={styles.sectionCountTeal}>See all ›</Text>
-                </TouchableOpacity>
-              </View>
-
-              <View style={styles.examBanner}>
-                <Text style={styles.examBannerNum}>{semester || '—'}</Text>
-                <Text style={styles.examBannerText}>
-                  {academicSummary?.upcomingExam || 'Current semester academics & marks'}
-                </Text>
-              </View>
-
-              <View style={styles.examRows}>
-                <View style={[styles.examRow, styles.rowDivider]}>
-                  <View style={{ flex: 1, paddingRight: 10 }}>
-                    <View style={styles.examTagRow}>
-                      <View style={[styles.examTagPill, { backgroundColor: '#CCFBF1' }]}>
-                        <Text style={[styles.examTagText, { color: '#0F766E' }]}>RESULTS</Text>
-                      </View>
-                      <Text style={styles.examMetaText}>Live</Text>
-                    </View>
-                    <Text style={styles.examRowTitle}>Internal marks & results</Text>
-                    <Text style={styles.examRowSub}>View subject-wise scores & SGPA</Text>
+            {/* 6. EXAM DESK CARD (only shown when real exam or marks data exists & enabled) */}
+            {isEnabled('internal-marks') &&
+              (Boolean(academicSummary?.upcomingExam) ||
+                internalMarks.length > 0 ||
+                announcements.some((a) => isExamRelated(a))) && (
+              <View style={styles.sectionCard}>
+                <View style={styles.sectionCardHeader}>
+                  <View style={styles.sectionTitleGroup}>
+                    <View style={styles.tealAccentBar} />
+                    <Text style={styles.sectionTitleDark}>Exam Desk</Text>
                   </View>
                   <TouchableOpacity
-                    style={styles.mintActionPill}
-                    onPress={() => navigateGuarded('/student-module/internal-marks')}
-                    activeOpacity={0.85}
+                    onPress={() => navigateGuarded('/(tabs)/exams')}
+                    activeOpacity={0.75}
                   >
-                    <Text style={styles.mintActionPillText}>View</Text>
+                    <Text style={styles.sectionCountTeal}>See all ›</Text>
                   </TouchableOpacity>
                 </View>
 
-                <View style={[styles.examRow, styles.rowDivider]}>
-                  <View style={{ flex: 1, paddingRight: 10 }}>
-                    <View style={styles.examTagRow}>
-                      <View style={[styles.examTagPill, { backgroundColor: '#FCE7F3' }]}>
-                        <Text style={[styles.examTagText, { color: '#BE185D' }]}>ACADEMICS</Text>
-                      </View>
-                      <Text style={styles.examMetaText}>Materials</Text>
-                    </View>
-                    <Text style={styles.examRowTitle}>Syllabus & study resources</Text>
-                    <Text style={styles.examRowSub}>Notes, units & lab manuals</Text>
+                {academicSummary?.upcomingExam ? (
+                  <View style={styles.examBanner}>
+                    <Text style={styles.examBannerNum}>{semester || '—'}</Text>
+                    <Text style={styles.examBannerText}>
+                      {academicSummary.upcomingExam}
+                    </Text>
                   </View>
-                  <TouchableOpacity
-                    style={styles.navyActionPill}
-                    onPress={() => navigateGuarded('/student-module/academic')}
-                    activeOpacity={0.85}
-                  >
-                    <Text style={styles.navyActionPillText}>Open</Text>
-                  </TouchableOpacity>
-                </View>
+                ) : null}
 
-                {isEnabled('semester-registration') && (
-                  <View style={styles.examRow}>
-                    <View style={{ flex: 1, paddingRight: 10 }}>
-                      <View style={styles.examTagRow}>
-                        <View style={[styles.examTagPill, { backgroundColor: '#FFEDD5' }]}>
-                          <Text style={[styles.examTagText, { color: '#C2410C' }]}>REGISTRATION</Text>
+                <View style={styles.examRows}>
+                  {internalMarks.slice(0, 3).map((mark: any, idx: number) => {
+                    const obtained = Number(mark.marks_obtained ?? mark.marks ?? 0);
+                    const max = Number(mark.max_marks ?? mark.total_marks ?? 100);
+                    return (
+                      <View
+                        key={mark.id || idx}
+                        style={[
+                          styles.examRow,
+                          idx < Math.min(internalMarks.length, 3) - 1 && styles.rowDivider,
+                        ]}
+                      >
+                        <View style={{ flex: 1, paddingRight: 10 }}>
+                          <View style={styles.examTagRow}>
+                            <View style={[styles.examTagPill, { backgroundColor: '#CCFBF1' }]}>
+                              <Text style={[styles.examTagText, { color: '#0F766E' }]}>
+                                {(mark.exam_type || mark.exam_name || 'CIE').toUpperCase()}
+                              </Text>
+                            </View>
+                            {mark.semester ? (
+                              <Text style={styles.examMetaText}>Sem {mark.semester}</Text>
+                            ) : null}
+                          </View>
+                          <Text style={styles.examRowTitle} numberOfLines={1}>
+                            {mark.subject_name || mark.subject || 'Subject'}
+                          </Text>
+                          <Text style={styles.examRowSub}>
+                            Score: {obtained} / {max}
+                          </Text>
                         </View>
-                        <Text style={styles.examMetaText}>
-                          {isRegistrationCompleted ? 'Completed' : 'Pending'}
-                        </Text>
+                        <TouchableOpacity
+                          style={styles.mintActionPill}
+                          onPress={() => navigateGuarded('/(tabs)/exams')}
+                          activeOpacity={0.85}
+                        >
+                          <Text style={styles.mintActionPillText}>View</Text>
+                        </TouchableOpacity>
                       </View>
-                      <Text style={styles.examRowTitle}>Semester registration</Text>
-                      <Text style={styles.examRowSub}>Enrollment & academic clearance</Text>
-                    </View>
-                    <TouchableOpacity
-                      style={styles.navyActionPill}
-                      onPress={() => navigateGuarded('/student-module/semester-registration')}
-                      activeOpacity={0.85}
-                    >
-                      <Text style={styles.navyActionPillText}>
-                        {isRegistrationCompleted ? 'View' : 'Register'}
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
-              </View>
-            </View>
+                    );
+                  })}
 
-            {/* 7. CAMPUS HIGHLIGHTS CAROUSEL (only shown when events exist) */}
-            {eventItems.length > 0 && (
+                  {announcements
+                    .filter((a) => isExamRelated(a))
+                    .slice(0, 2)
+                    .map((ex: any, idx: number, arr: any[]) => (
+                      <View
+                        key={ex.id || idx}
+                        style={[
+                          styles.examRow,
+                          idx < arr.length - 1 && styles.rowDivider,
+                        ]}
+                      >
+                        <View style={{ flex: 1, paddingRight: 10 }}>
+                          <View style={styles.examTagRow}>
+                            <View style={[styles.examTagPill, { backgroundColor: '#FFEDD5' }]}>
+                              <Text style={[styles.examTagText, { color: '#C2410C' }]}>EXAM</Text>
+                            </View>
+                          </View>
+                          <Text style={styles.examRowTitle} numberOfLines={1}>
+                            {ex.title}
+                          </Text>
+                          {ex.createdAt ? (
+                            <Text style={styles.examRowSub}>
+                              {new Date(ex.createdAt).toLocaleDateString('en-IN', {
+                                day: 'numeric',
+                                month: 'short',
+                              })}
+                            </Text>
+                          ) : null}
+                        </View>
+                        <TouchableOpacity
+                          style={styles.navyActionPill}
+                          onPress={() => navigateGuarded('/(tabs)/exams')}
+                          activeOpacity={0.85}
+                        >
+                          <Text style={styles.navyActionPillText}>View</Text>
+                        </TouchableOpacity>
+                      </View>
+                    ))}
+                </View>
+              </View>
+            )}
+
+            {/* 7. CAMPUS HIGHLIGHTS CAROUSEL (only shown when events exist & enabled) */}
+            {isEnabled('events') && eventItems.length > 0 && (
               <>
                 <View style={styles.sectionPlainHeader}>
                   <View style={styles.sectionTitleGroup}>
@@ -1133,42 +1185,54 @@ function StudentDashboardView() {
                   }}
                   contentContainerStyle={{ gap: 12, paddingRight: 8 }}
                 >
-                  {eventItems.map((ev) => (
-                    <LinearGradient
-                      key={ev.id}
-                      colors={['#0B1E36', '#0D3B46']}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 1 }}
-                      style={[styles.highlightCard, { width: carouselCardWidth }]}
-                    >
-                      <View style={styles.highlightPill}>
-                        <Text style={styles.highlightPillText}>{ev.category}</Text>
-                      </View>
-                      <Text style={styles.highlightTitle} numberOfLines={2}>
-                        {ev.title}
-                      </Text>
-                      <Text style={styles.highlightSub} numberOfLines={1}>
-                        {ev.dateText} • {ev.venue}
-                      </Text>
-                      <TouchableOpacity
-                        style={styles.highlightBtn}
-                        onPress={() =>
-                          navigateGuarded({
-                            pathname: '/(tabs)/announcements',
-                            params: {
-                              tab: 'events',
-                              id: String(ev.id),
-                              type: 'event',
-                              _t: String(Date.now()),
-                            },
-                          })
-                        }
-                        activeOpacity={0.85}
+                  {eventItems.map((ev) => {
+                    const rawImg = ev.raw?.banner_image || ev.raw?.image_url || ev.raw?.poster_url;
+                    const eventImageSource = rawImg
+                      ? { uri: getStaticFileUrl(rawImg) }
+                      : require('../../assets/Campo-Login-BG.webp');
+                    return (
+                      <ImageBackground
+                        key={ev.id}
+                        source={eventImageSource}
+                        style={[styles.highlightCard, { width: carouselCardWidth, overflow: 'hidden' }]}
+                        imageStyle={{ borderRadius: 22 }}
+                        resizeMode="cover"
                       >
-                        <Text style={styles.highlightBtnText}>Explore</Text>
-                      </TouchableOpacity>
-                    </LinearGradient>
-                  ))}
+                        <LinearGradient
+                          colors={['rgba(11,30,54,0.72)', 'rgba(13,59,70,0.88)']}
+                          start={{ x: 0, y: 0 }}
+                          end={{ x: 1, y: 1 }}
+                          style={StyleSheet.absoluteFillObject}
+                        />
+                        <View style={styles.highlightPill}>
+                          <Text style={styles.highlightPillText}>{ev.category}</Text>
+                        </View>
+                        <Text style={styles.highlightTitle} numberOfLines={2}>
+                          {ev.title}
+                        </Text>
+                        <Text style={styles.highlightSub} numberOfLines={1}>
+                          {ev.dateText} • {ev.venue}
+                        </Text>
+                        <TouchableOpacity
+                          style={styles.highlightBtn}
+                          onPress={() =>
+                            navigateGuarded({
+                              pathname: '/(tabs)/announcements',
+                              params: {
+                                tab: 'events',
+                                id: String(ev.id),
+                                type: 'event',
+                                _t: String(Date.now()),
+                              },
+                            })
+                          }
+                          activeOpacity={0.85}
+                        >
+                          <Text style={styles.highlightBtnText}>Explore</Text>
+                        </TouchableOpacity>
+                      </ImageBackground>
+                    );
+                  })}
                 </ScrollView>
 
                 {eventItems.length > 1 && (
@@ -1188,12 +1252,19 @@ function StudentDashboardView() {
             )}
 
             {/* 8. SPOTLIGHT CARD */}
-            <LinearGradient
-              colors={['#0B1E36', '#102A43']}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.spotlightCard}
+            {isEnabled('crt') && (
+            <ImageBackground
+              source={require('../../assets/learn-build.webp')}
+              style={[styles.spotlightCard, { overflow: 'hidden' }]}
+              imageStyle={{ borderRadius: 22 }}
+              resizeMode="cover"
             >
+              <LinearGradient
+                colors={['rgba(11,30,54,0.88)', 'rgba(16,42,67,0.72)']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={StyleSheet.absoluteFillObject}
+              />
               <View style={styles.spotlightBadge}>
                 <Text style={styles.spotlightBadgeText}>✦ SPOTLIGHT</Text>
               </View>
@@ -1210,16 +1281,23 @@ function StudentDashboardView() {
                 <Text style={styles.mintExploreBtnText}>Explore</Text>
                 <ArrowRight size={15} color="#0B1E36" />
               </TouchableOpacity>
-            </LinearGradient>
+            </ImageBackground>
+            )}
 
             {/* 9. CLUBS CARD */}
             {isEnabled('clubs') && (
-              <LinearGradient
-                colors={['#0F3D3E', '#0B1E36']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.clubsCard}
+              <ImageBackground
+                source={require('../../assets/dashboard/clubs.webp')}
+                style={[styles.clubsCard, { overflow: 'hidden' }]}
+                imageStyle={{ borderRadius: 22 }}
+                resizeMode="cover"
               >
+                <LinearGradient
+                  colors={['rgba(15,61,62,0.86)', 'rgba(11,30,54,0.84)']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={StyleSheet.absoluteFillObject}
+                />
                 <Text style={styles.clubsKicker}>CLUBS</Text>
                 <Text style={styles.clubsTitle}>Find your tribe</Text>
                 <Text style={styles.clubsDesc}>
@@ -1251,7 +1329,7 @@ function StudentDashboardView() {
                     <ArrowRight size={15} color="#0B1E36" />
                   </TouchableOpacity>
                 </View>
-              </LinearGradient>
+              </ImageBackground>
             )}
 
             {/* 10. QUICK ACCESS 4-COLUMN GRID */}
@@ -1290,6 +1368,13 @@ function StudentDashboardView() {
         visible={showIdModal}
         onClose={() => setShowIdModal(false)}
         student={student}
+      />
+
+      {/* Full-Screen Notifications Modal */}
+      <NotificationPopupModal
+        visible={showNotificationsModal}
+        onClose={() => setShowNotificationsModal(false)}
+        onMarkAllAsRead={() => setUnreadCount(0)}
       />
 
       {/* Quick Module Search Modal */}
@@ -1347,6 +1432,102 @@ function StudentDashboardView() {
         visible={showRestrictionModal}
         onClose={() => setShowRestrictionModal(false)}
       />
+
+      {/* Classmate Birthdays Wish Modal */}
+      <Modal
+        visible={showWishListModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowWishListModal(false)}
+      >
+        <View style={styles.bdayOverlay}>
+          <View style={styles.bdayModalCard}>
+            <View style={styles.bdayModalHeader}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Cake size={20} color="#F59E0B" />
+                <Text style={styles.bdayModalTitle}>Classmate Birthdays</Text>
+              </View>
+              <TouchableOpacity onPress={() => setShowWishListModal(false)} style={styles.searchCloseBtn}>
+                <X size={18} color="#475569" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 300 }}>
+              {classBirthdays.map((mate) => (
+                <View key={mate.id} style={styles.bdayMateRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.bdayMateName}>{mate.studentName}</Text>
+                    {mate.pinNo ? <Text style={styles.bdayMatePin}>{mate.pinNo}</Text> : null}
+                  </View>
+                  <TouchableOpacity
+                    disabled={mate.alreadyWished || wishingId === mate.id}
+                    style={[
+                      styles.bdaySendBtn,
+                      mate.alreadyWished && styles.bdaySendBtnDone,
+                    ]}
+                    onPress={async () => {
+                      try {
+                        setWishingId(mate.id);
+                        await api.post('/students/birthday-wish', { recipientId: mate.id });
+                        setClassBirthdays((prev) =>
+                          prev.map((b) => (b.id === mate.id ? { ...b, alreadyWished: true } : b))
+                        );
+                      } catch {
+                        // ignore
+                      } finally {
+                        setWishingId(null);
+                      }
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.bdaySendBtnText,
+                        mate.alreadyWished && { color: '#0F766E' },
+                      ]}
+                    >
+                      {mate.alreadyWished ? 'Wished ✓' : wishingId === mate.id ? 'Sending...' : 'Send Wish'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Received Birthday Wishes Celebration Popup */}
+      <Modal
+        visible={showBirthdayPopup && receivedWishes.length > 0}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowBirthdayPopup(false)}
+      >
+        <View style={styles.bdayOverlay}>
+          <View style={styles.bdayPopupCard}>
+            <View style={styles.bdayPopupIconWrap}>
+              <PartyPopper size={34} color="#F59E0B" />
+            </View>
+            <Text style={styles.bdayPopupTitle}>Happy Birthday, {firstName}!</Text>
+            <Text style={styles.bdayPopupSub}>
+              {receivedWishes.length === 1
+                ? `${receivedWishes[0]?.senderName || 'A classmate'} wished you a very happy birthday!`
+                : receivedWishes.length > 1
+                ? `${receivedWishes[0]?.senderName || 'A classmate'} and ${
+                    receivedWishes.length - 1
+                  } other classmate${
+                    receivedWishes.length > 2 ? 's' : ''
+                  } wished you a very happy birthday!`
+                : ''}
+            </Text>
+            <TouchableOpacity
+              style={styles.bdayPopupCloseBtn}
+              onPress={() => setShowBirthdayPopup(false)}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.bdayPopupCloseText}>Thank you!</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -2197,5 +2378,147 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: FontFamily.medium,
     color: '#94A3B8',
+  },
+
+  // Classmate Birthdays
+  birthdayRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.08)',
+  },
+  birthdayLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+  },
+  birthdayText: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: FontFamily.regular,
+  },
+  birthdayWishBtn: {
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 12,
+  },
+  birthdayWishBtnDone: {
+    backgroundColor: 'rgba(45,212,191,0.2)',
+  },
+  birthdayWishBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontFamily: FontFamily.semiBold,
+  },
+  bdayOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(11,30,54,0.6)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  bdayModalCard: {
+    width: '100%',
+    maxWidth: 380,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 18,
+  },
+  bdayModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  bdayModalTitle: {
+    fontSize: 17,
+    fontFamily: FontFamily.bold,
+    color: '#0B1E36',
+  },
+  bdayMateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 11,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+    gap: 10,
+  },
+  bdayMateName: {
+    fontSize: 14.5,
+    fontFamily: FontFamily.semiBold,
+    color: '#0B1E36',
+  },
+  bdayMatePin: {
+    fontSize: 12,
+    fontFamily: FontFamily.regular,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  bdaySendBtn: {
+    backgroundColor: '#0B1E36',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 12,
+  },
+  bdaySendBtnDone: {
+    backgroundColor: '#CCFBF1',
+  },
+  bdaySendBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontFamily: FontFamily.bold,
+  },
+  bdayPopupCard: {
+    width: '100%',
+    maxWidth: 340,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
+    padding: 24,
+    alignItems: 'center',
+  },
+  bdayPopupIconWrap: {
+    width: 68,
+    height: 68,
+    borderRadius: 22,
+    backgroundColor: '#FEF3C7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+  },
+  bdayPopupTitle: {
+    fontSize: 20,
+    fontFamily: FontFamily.bold,
+    color: '#0B1E36',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  bdayPopupSub: {
+    fontSize: 14,
+    fontFamily: FontFamily.regular,
+    color: '#475569',
+    textAlign: 'center',
+    lineHeight: 20,
+    marginBottom: 20,
+  },
+  bdayPopupCloseBtn: {
+    backgroundColor: '#0B1E36',
+    paddingHorizontal: 28,
+    paddingVertical: 12,
+    borderRadius: 14,
+    width: '100%',
+    alignItems: 'center',
+  },
+  bdayPopupCloseText: {
+    color: '#FFFFFF',
+    fontSize: 14.5,
+    fontFamily: FontFamily.bold,
   },
 });

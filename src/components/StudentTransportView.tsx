@@ -217,9 +217,13 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
   const insets = useSafeAreaInsets();
   const [heroCardHeight, setHeroCardHeight] = useState(190);
   const [mapFocusMode, setMapFocusMode] = useState<'bus' | 'stop' | 'campus' | 'fit'>('bus');
+  const [isManualMapMove, setIsManualMapMove] = useState(false);
 
   const pollIntervalRef = useRef<any>(null);
   const webViewRef = useRef<any>(null);
+  const mapFocusModeRef = useRef<'bus' | 'stop' | 'campus' | 'fit'>('bus');
+  const isManualMapMoveRef = useRef<boolean>(false);
+  const initialBusPosRef = useRef<{ lat: number; lng: number } | null>(null);
 
   // Dynamic responsive map height filling remaining screen below top header + hero card
   const responsiveMapHeight = useMemo(() => {
@@ -280,17 +284,19 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
         setLiveBusData(res.data.data);
         setLastPingTime('Just now');
 
-        // Dynamically update bus marker in WebView without reloading map
+        // Dynamically animate bus marker in WebView along route path without reloading map
         const loc = res.data.data.location;
         if (loc?.latitude && loc?.longitude && webViewRef.current) {
           const lat = Number(loc.latitude);
           const lng = Number(loc.longitude);
           const spd = Number(loc.speed || 0);
-          const mov = loc.status === 'Moving' || spd > 0;
+          const statusStr = String(loc.status || '').trim();
+          const mov = statusStr.toLowerCase() === 'moving' || spd > 0;
           const hdg = Number(loc.heading || 0);
+          const follow = mapFocusModeRef.current === 'bus' && !isManualMapMoveRef.current;
           webViewRef.current.injectJavaScript(`
             if (typeof window.updateBusPosition === 'function') {
-              window.updateBusPosition(${lat}, ${lng}, ${spd}, ${mov}, ${hdg});
+              window.updateBusPosition(${lat}, ${lng}, ${spd}, ${mov}, ${hdg}, ${follow});
             }
             true;
           `);
@@ -303,14 +309,14 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
     }
   }, [hasActivePass, busIdentifier]);
 
-  // 10-second polling interval
+  // 6-second polling interval for smooth live vehicle tracking
   useEffect(() => {
     if (!hasActivePass || !busIdentifier) return;
 
     fetchLiveGps();
     pollIntervalRef.current = setInterval(() => {
       fetchLiveGps();
-    }, 10000);
+    }, 6000);
 
     return () => {
       if (pollIntervalRef.current) {
@@ -586,11 +592,18 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
   // Map Focus Control helper
   const handleMapFocus = (focus: 'bus' | 'stop' | 'campus' | 'fit') => {
     setMapFocusMode(focus);
+    mapFocusModeRef.current = focus;
+    if (focus === 'bus') {
+      setIsManualMapMove(false);
+      isManualMapMoveRef.current = false;
+    }
     if (!webViewRef.current) return;
 
     if (focus === 'bus' && busCoords) {
       webViewRef.current.injectJavaScript(`
-        if (window.map) {
+        if (window.recenterOnBus) {
+          window.recenterOnBus(${busCoords.lat}, ${busCoords.lng});
+        } else if (window.map) {
           window.map.flyTo([${busCoords.lat}, ${busCoords.lng}], 16, { animate: true });
         }
         true;
@@ -621,10 +634,16 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
     }
   };
 
-  // HTML content for Leaflet map inside WebView - Opens focused directly on Live Bus (NO BLUE ROUTE LINE)
+  // Capture initial bus coordinates once so WebView never reloads on live GPS updates
+  if (busCoords && !initialBusPosRef.current) {
+    initialBusPosRef.current = busCoords;
+  }
+
+  // HTML content for Leaflet map inside WebView - Smooth speed-based animation along route path
   const leafletMapHtml = useMemo(() => {
-    const busLat = busCoords ? busCoords.lat : (stopCoords ? stopCoords.lat : campusCoords.lat);
-    const busLng = busCoords ? busCoords.lng : (stopCoords ? stopCoords.lng : campusCoords.lng);
+    const startBus = initialBusPosRef.current || busCoords;
+    const busLat = startBus ? startBus.lat : (stopCoords ? stopCoords.lat : campusCoords.lat);
+    const busLng = startBus ? startBus.lng : (stopCoords ? stopCoords.lng : campusCoords.lng);
     const stopLat = stopCoords ? stopCoords.lat : busLat;
     const stopLng = stopCoords ? stopCoords.lng : busLng;
     const campusLat = campusCoords.lat;
@@ -632,8 +651,11 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
     const originLat = originCoords ? originCoords.lat : stopLat;
     const originLng = originCoords ? originCoords.lng : stopLng;
 
+    const routePoints = allRouteStages
+      .filter((s) => s?.latitude != null && s?.longitude != null && !isNaN(Number(s.latitude)) && !isNaN(Number(s.longitude)))
+      .map((s) => [Number(s.latitude), Number(s.longitude)]);
+
     const stopName = activePass?.stopName || studentStage?.stageName || 'Boarding Stop';
-    const busLabel = activePass?.busId || liveBusData?.busNumber || 'Assigned Bus';
     const campusName = activePass?.routeDetails?.destination?.name || 'Pydah College Campus';
     const originName = allRouteStages[0]?.stageName || 'Route Origin';
 
@@ -663,19 +685,75 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
       <body>
         <div id="map"></div>
         <script>
-          // Initialize focused directly on the Live Bus (Zoom level 16)
+          var stagePoints = ${JSON.stringify(routePoints)};
+          var routePoints = stagePoints.slice();
+          var currentBusPos = [${busLat}, ${busLng}];
+          var currentMoving = ${isMoving};
+          var currentHeading = ${busHeading};
+          var animFrameId = null;
+          var autoFollowBus = true;
+          var isProgrammaticMove = false;
+
           var map = L.map('map', {
             zoomControl: false,
             attributionControl: false
           }).setView([${busLat}, ${busLng}], 16);
 
-          // Tile Layer (OpenStreetMap Clean)
+          map.on('dragstart', function() {
+            if (!isProgrammaticMove) {
+              autoFollowBus = false;
+              if (window.ReactNativeWebView) {
+                window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'manual_map_move' }));
+              }
+            }
+          });
+
+          window.recenterOnBus = function(lat, lng) {
+            autoFollowBus = true;
+            isProgrammaticMove = true;
+            map.flyTo([lat, lng], 16, { animate: true });
+            setTimeout(function() { isProgrammaticMove = false; }, 600);
+          };
+
           L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 19
           }).addTo(map);
 
+          // Load road-snapped path silently for smooth bus animation (without drawing a route line)
+          if (stagePoints.length >= 2) {
+            (async function loadRoadGeometry() {
+              try {
+                var chunkSize = 20;
+                var roadCoords = [];
+                for (var start = 0; start < stagePoints.length - 1; start += (chunkSize - 1)) {
+                  var slice = stagePoints.slice(start, start + chunkSize);
+                  if (slice.length < 2) break;
+                  var coordStr = slice.map(function(p) { return p[1] + ',' + p[0]; }).join(';');
+                  var url = 'https://router.project-osrm.org/route/v1/driving/' + coordStr + '?overview=full&geometries=geojson';
+                  var resp = await fetch(url);
+                  if (!resp.ok) throw new Error('OSRM status ' + resp.status);
+                  var json = await resp.json();
+                  if (json && json.routes && json.routes[0] && json.routes[0].geometry && json.routes[0].geometry.coordinates) {
+                    var latLngs = json.routes[0].geometry.coordinates.map(function(c) { return [c[1], c[0]]; });
+                    if (roadCoords.length > 0 && latLngs.length > 0) {
+                      latLngs.shift();
+                    }
+                    roadCoords = roadCoords.concat(latLngs);
+                  } else {
+                    throw new Error('No OSRM route');
+                  }
+                }
+                if (roadCoords.length >= 2) {
+                  routePoints = roadCoords;
+                }
+              } catch (e) {
+                // Keep stagePoints fallback silently if routing is unavailable
+              }
+            })();
+          }
+
           // 1. Campus Geofence Circle
-          var campusCircle = L.circle([${campusLat}, ${campusLng}], {
+          L.circle([${campusLat}, ${campusLng}], {
             color: '#7C3AED',
             fillColor: '#8B5CF6',
             fillOpacity: 0.15,
@@ -717,14 +795,14 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
           window.stopMarker = L.marker([${stopLat}, ${stopLng}], { icon: stopIcon }).addTo(map)
             .bindPopup('<b>📍 Your Boarding Stop</b><br>${stopName}');
 
-          // 5. Live GPS Bus Marker (Radar Waves)
+          // 5. Live GPS Bus Marker (Radar Waves + Heading Indicator)
           function createBusIcon(heading, isMoving) {
             return L.divIcon({
               className: 'clean-leaflet-marker',
               html: '<div style="position:relative;width:50px;height:50px;display:flex;align-items:center;justify-content:center;">' +
                     (isMoving ? '<div style="position:absolute;inset:0;border-radius:50%;background:#10B981;opacity:0.35;animation:ping 1.5s cubic-bezier(0,0,0.2,1) infinite;"></div>' : '') +
                     '<div style="position:relative;width:36px;height:36px;border-radius:18px;background:' + (isMoving ? '#059669' : '#2563EB') + ';color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(0,0,0,0.3);border:2.5px solid #fff;font-size:17px;">🚌' +
-                    (heading > 0 ? '<div style="position:absolute;top:-4px;right:-4px;width:15px;height:15px;border-radius:7.5px;background:#0284C7;border:1.5px solid #fff;display:flex;align-items:center;justify-content:center;transform:rotate(' + heading + 'deg);font-size:8px;">▲</div>' : '') +
+                    '<div class="bus-heading-arrow" style="position:absolute;top:-4px;right:-4px;width:15px;height:15px;border-radius:7.5px;background:#0284C7;border:1.5px solid #fff;display:' + (heading > 0 || isMoving ? 'flex' : 'none') + ';align-items:center;justify-content:center;transform:rotate(' + heading + 'deg);font-size:8px;">▲</div>' +
                     '</div>' +
                     '</div>',
               iconSize: [50, 50],
@@ -732,36 +810,211 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
             });
           }
 
-          window.busMarker = L.marker([${busLat}, ${busLng}], {
-            icon: createBusIcon(${busHeading}, ${isMoving})
+          window.busMarker = L.marker(currentBusPos, {
+            icon: createBusIcon(currentHeading, currentMoving),
+            zIndexOffset: 1000
           }).addTo(map);
+
+          // Geo helpers for path-following & speed-based interpolation
+          function haversineMeters(a, b) {
+            var R = 6371000;
+            var dLat = (b[0] - a[0]) * Math.PI / 180;
+            var dLng = (b[1] - a[1]) * Math.PI / 180;
+            var sin1 = Math.sin(dLat / 2);
+            var sin2 = Math.sin(dLng / 2);
+            var h = sin1 * sin1 + Math.cos(a[0] * Math.PI / 180) * Math.cos(b[0] * Math.PI / 180) * sin2 * sin2;
+            return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+          }
+
+          function calcBearing(a, b) {
+            var lat1 = a[0] * Math.PI / 180;
+            var lat2 = b[0] * Math.PI / 180;
+            var dLng = (b[1] - a[1]) * Math.PI / 180;
+            var y = Math.sin(dLng) * Math.cos(lat2);
+            var x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
+            var brng = Math.atan2(y, x) * 180 / Math.PI;
+            return (brng + 360) % 360;
+          }
+
+          function projectOntoRoute(pt) {
+            if (routePoints.length < 2) return null;
+            var best = null;
+            for (var i = 0; i < routePoints.length - 1; i++) {
+              var p1 = routePoints[i];
+              var p2 = routePoints[i + 1];
+              var dx = p2[0] - p1[0];
+              var dy = p2[1] - p1[1];
+              var lenSq = dx * dx + dy * dy;
+              var t = lenSq > 0 ? ((pt[0] - p1[0]) * dx + (pt[1] - p1[1]) * dy) / lenSq : 0;
+              t = Math.max(0, Math.min(1, t));
+              var proj = [p1[0] + t * dx, p1[1] + t * dy];
+              var dist = haversineMeters(pt, proj);
+              if (!best || dist < best.dist) {
+                best = { segIdx: i, t: t, point: proj, dist: dist };
+              }
+            }
+            return best;
+          }
+
+          function buildPathWaypoints(fromPos, toPos) {
+            var waypoints = [fromPos];
+            var fromProj = projectOntoRoute(fromPos);
+            var toProj = projectOntoRoute(toPos);
+            if (fromProj && toProj && fromProj.dist < 600 && toProj.dist < 600) {
+              if (toProj.segIdx > fromProj.segIdx) {
+                for (var k = fromProj.segIdx + 1; k <= toProj.segIdx; k++) {
+                  waypoints.push(routePoints[k]);
+                }
+              } else if (toProj.segIdx < fromProj.segIdx) {
+                for (var k = fromProj.segIdx; k >= toProj.segIdx + 1; k--) {
+                  waypoints.push(routePoints[k]);
+                }
+              }
+            }
+            waypoints.push(toPos);
+            return waypoints;
+          }
+
+          function setArrowHeading(deg) {
+            if (!window.busMarker) return;
+            var el = window.busMarker.getElement();
+            if (!el) return;
+            var arrow = el.querySelector('.bus-heading-arrow');
+            if (arrow) {
+              arrow.style.transform = 'rotate(' + Math.round(deg) + 'deg)';
+              arrow.style.display = (deg > 0 || currentMoving) ? 'flex' : 'none';
+            }
+          }
 
           // Bounds fitter
           window.fitAllBounds = function() {
-            var allPoints = [[${busLat}, ${busLng}], [${stopLat}, ${stopLng}], [${campusLat}, ${campusLng}], [${originLat}, ${originLng}]];
+            var allPoints = routePoints.length >= 2
+              ? routePoints.concat([currentBusPos, [${stopLat}, ${stopLng}], [${campusLat}, ${campusLng}]])
+              : [currentBusPos, [${stopLat}, ${stopLng}], [${campusLat}, ${campusLng}], [${originLat}, ${originLng}]];
             var bounds = L.latLngBounds(allPoints);
             map.fitBounds(bounds, { padding: [35, 35], maxZoom: 16 });
           };
 
-          // On map open, directly focus and zoom on the LIVE BUS option
+          // On map open, directly focus and zoom on the LIVE BUS
           setTimeout(function() {
             if (window.busMarker) {
-              map.setView([${busLat}, ${busLng}], 16, { animate: true });
+              map.setView(currentBusPos, 16, { animate: true });
             }
           }, 350);
 
-          // Dynamic live update handler without reload
-          window.updateBusPosition = function(lat, lng, speed, moving, heading) {
-            if (window.busMarker) {
-              window.busMarker.setLatLng([lat, lng]);
-              window.busMarker.setIcon(createBusIcon(heading, moving));
+          var motionTrailPolyline = L.polyline([], {
+            color: '#0D9488',
+            weight: 4.5,
+            opacity: 0.85,
+            lineJoin: 'round',
+            lineCap: 'round'
+          }).addTo(map);
+          var motionTrailBase = [];
+
+          // Smooth speed-based animation along path waypoints
+          window.updateBusPosition = function(lat, lng, speed, moving, heading, followBus) {
+            if (!window.busMarker) return;
+            var targetPos = [lat, lng];
+            var stateChanged = (moving !== currentMoving);
+            currentMoving = moving;
+
+            if (stateChanged) {
+              window.busMarker.setIcon(createBusIcon(heading || currentHeading, moving));
             }
+
+            if (!moving) {
+              motionTrailBase = [];
+              motionTrailPolyline.setLatLngs([]);
+            } else if (motionTrailBase.length === 0) {
+              motionTrailBase = [currentBusPos];
+            }
+
+            if (animFrameId) {
+              cancelAnimationFrame(animFrameId);
+              animFrameId = null;
+            }
+
+            var waypoints = buildPathWaypoints(currentBusPos, targetPos);
+            var segDists = [];
+            var totalDist = 0;
+            for (var i = 0; i < waypoints.length - 1; i++) {
+              var d = haversineMeters(waypoints[i], waypoints[i + 1]);
+              segDists.push(d);
+              totalDist += d;
+            }
+
+            if (totalDist < 1.5) {
+              currentBusPos = targetPos;
+              currentHeading = heading || currentHeading;
+              window.busMarker.setLatLng(targetPos);
+              setArrowHeading(currentHeading);
+              if (followBus) map.panTo(targetPos, { animate: true });
+              return;
+            }
+
+            // Speed-driven duration (m/s from km/h, clamped cleanly inside 6s poll interval)
+            var speedMps = speed > 0 ? (speed * 1000) / 3600 : 8;
+            var durationMs = Math.max(900, Math.min(5800, (totalDist / speedMps) * 1000));
+            var startTime = performance.now();
+
+            function step(now) {
+              var elapsed = now - startTime;
+              var tGlobal = Math.min(1, elapsed / durationMs);
+              var targetDist = tGlobal * totalDist;
+
+              var acc = 0;
+              var segIdx = 0;
+              while (segIdx < segDists.length - 1 && acc + segDists[segIdx] < targetDist) {
+                acc += segDists[segIdx];
+                segIdx++;
+              }
+
+              var segLen = segDists[segIdx] || 1;
+              var segT = Math.max(0, Math.min(1, (targetDist - acc) / segLen));
+              var pA = waypoints[segIdx];
+              var pB = waypoints[segIdx + 1];
+              var curLat = pA[0] + (pB[0] - pA[0]) * segT;
+              var curLng = pA[1] + (pB[1] - pA[1]) * segT;
+              currentBusPos = [curLat, curLng];
+
+              var segBearing = (heading && heading > 0) ? heading : calcBearing(pA, pB);
+              currentHeading = segBearing;
+
+              window.busMarker.setLatLng(currentBusPos);
+              setArrowHeading(segBearing);
+
+              if (moving) {
+                var reachedPts = waypoints.slice(1, segIdx + 1);
+                motionTrailPolyline.setLatLngs(motionTrailBase.concat(reachedPts, [currentBusPos]));
+              }
+
+              if (followBus && autoFollowBus) {
+                isProgrammaticMove = true;
+                map.panTo(currentBusPos, { animate: false });
+                isProgrammaticMove = false;
+              }
+
+              if (tGlobal < 1) {
+                animFrameId = requestAnimationFrame(step);
+              } else {
+                if (moving) {
+                  motionTrailBase = motionTrailBase.concat(waypoints.slice(1));
+                  if (motionTrailBase.length > 200) {
+                    motionTrailBase = motionTrailBase.slice(-200);
+                  }
+                  motionTrailPolyline.setLatLngs(motionTrailBase);
+                }
+                animFrameId = null;
+              }
+            }
+
+            animFrameId = requestAnimationFrame(step);
           };
         </script>
       </body>
       </html>
     `;
-  }, [busCoords, stopCoords, campusCoords, originCoords, activePass, liveBusData, allRouteStages, isMoving, liveSpeed, busHeading]);
+  }, [stopCoords, campusCoords, originCoords, allRouteStages, activePass?.routeId, activePass?.stopName]);
 
   // Open Phone call
   const handleCallDriver = (phone?: string) => {
@@ -938,6 +1191,52 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
       ? allRouteStages[nextStageIdx]?.stageName
       : null;
 
+  // Vehicle status tag (Moving / Idle / Stopped / Offline) from live GPS API
+  const rawApiStatus = String(liveBusData?.location?.status || '').trim();
+  const vehicleStatus = !busRouteProgress.hasGps
+    ? {
+        label: pt('Offline'),
+        dotColor: '#64748B',
+        bgColor: 'rgba(100,116,139,0.2)',
+        borderColor: 'rgba(148,163,184,0.4)',
+        textColor: '#CBD5E1',
+        mapBgColor: 'rgba(248,250,252,0.95)',
+        mapBorderColor: '#CBD5E1',
+        mapTextColor: '#475569',
+      }
+    : isMoving
+    ? {
+        label: liveSpeed > 0 ? `${pt('Moving')} · ${Math.round(liveSpeed)} km/h` : pt('Moving'),
+        dotColor: '#10B981',
+        bgColor: 'rgba(16,185,129,0.2)',
+        borderColor: 'rgba(16,185,129,0.45)',
+        textColor: '#6EE7B7',
+        mapBgColor: 'rgba(236,253,245,0.95)',
+        mapBorderColor: '#A7F3D0',
+        mapTextColor: '#047857',
+      }
+    : rawApiStatus.toLowerCase() === 'idle' || ignitionActive
+    ? {
+        label: pt('Idle'),
+        dotColor: '#F59E0B',
+        bgColor: 'rgba(245,158,11,0.2)',
+        borderColor: 'rgba(245,158,11,0.45)',
+        textColor: '#FCD34D',
+        mapBgColor: 'rgba(255,251,235,0.95)',
+        mapBorderColor: '#FDE68A',
+        mapTextColor: '#B45309',
+      }
+    : {
+        label: rawApiStatus ? pt(rawApiStatus) : pt('Stopped'),
+        dotColor: '#EF4444',
+        bgColor: 'rgba(239,68,68,0.2)',
+        borderColor: 'rgba(248,113,113,0.45)',
+        textColor: '#FCA5A5',
+        mapBgColor: 'rgba(254,242,242,0.95)',
+        mapBorderColor: '#FECACA',
+        mapTextColor: '#B91C1C',
+      };
+
   return (
     <View style={styles.container}>
       {/* ── 1. LIVE MAP CARD (TOP, FILLS REMAINING VIEWPORT) ── */}
@@ -952,11 +1251,46 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
             domStorageEnabled={true}
             scrollEnabled={false}
             nestedScrollEnabled={true}
+            onMessage={(event: any) => {
+              try {
+                const payload = JSON.parse(event?.nativeEvent?.data || '{}');
+                if (payload.type === 'manual_map_move') {
+                  isManualMapMoveRef.current = true;
+                  setIsManualMapMove(true);
+                }
+              } catch {}
+            }}
+            onLoadEnd={() => {
+              if (busCoords && webViewRef.current) {
+                const follow = mapFocusModeRef.current === 'bus' && !isManualMapMoveRef.current;
+                webViewRef.current.injectJavaScript(`
+                  if (typeof window.updateBusPosition === 'function') {
+                    window.updateBusPosition(${busCoords.lat}, ${busCoords.lng}, ${liveSpeed}, ${isMoving}, ${busHeading}, ${follow});
+                  }
+                  true;
+                `);
+              }
+            }}
             onError={(syntheticEvent: any) => {
               const { nativeEvent } = syntheticEvent;
               console.warn('WebView map error: ', nativeEvent);
             }}
           />
+          {/* Floating Vehicle Status Tag (Top-Left) */}
+          <View
+            style={[
+              styles.mapVehicleStatusTag,
+              {
+                backgroundColor: vehicleStatus.mapBgColor,
+                borderColor: vehicleStatus.mapBorderColor,
+              },
+            ]}
+          >
+            <View style={[styles.mapVehicleStatusDot, { backgroundColor: vehicleStatus.dotColor }]} />
+            <Text style={[styles.mapVehicleStatusText, { color: vehicleStatus.mapTextColor }]} numberOfLines={1}>
+              {vehicleStatus.label}
+            </Text>
+          </View>
           {/* Floating Map Focus Pills */}
           <View style={styles.liveMapOverlayPills}>
             <TouchableOpacity
@@ -990,6 +1324,17 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
               </Text>
             </TouchableOpacity>
           </View>
+          {/* Floating Recenter Button when user manually pans or switches focus */}
+          {(isManualMapMove || mapFocusMode !== 'bus') && (
+            <TouchableOpacity
+              style={styles.mapRecenterBtn}
+              onPress={() => handleMapFocus('bus')}
+              activeOpacity={0.85}
+            >
+              <Crosshair size={13} color="#2DD4BF" />
+              <Text style={styles.mapRecenterBtnText}>{pt('Recenter')}</Text>
+            </TouchableOpacity>
+          )}
         </View>
       </View>
 
@@ -1019,13 +1364,29 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
           {pt('Reaches your stage')} · {stopDisplayName}
         </Text>
 
-        <Text style={styles.liveEtaBig}>
-          {etaToStop?.formattedTime
-            ? etaToStop.formattedTime
-            : busRouteProgress.hasGps
-            ? pt('On Route')
-            : pt('Waiting GPS')}
-        </Text>
+        <View style={styles.liveEtaRow}>
+          <Text style={styles.liveEtaBig}>
+            {etaToStop?.formattedTime
+              ? etaToStop.formattedTime
+              : busRouteProgress.hasGps
+              ? pt('On Route')
+              : pt('Waiting GPS')}
+          </Text>
+          <View
+            style={[
+              styles.heroVehicleStatusTag,
+              {
+                backgroundColor: vehicleStatus.bgColor,
+                borderColor: vehicleStatus.borderColor,
+              },
+            ]}
+          >
+            <View style={[styles.heroVehicleStatusDot, { backgroundColor: vehicleStatus.dotColor }]} />
+            <Text style={[styles.heroVehicleStatusText, { color: vehicleStatus.textColor }]} numberOfLines={1}>
+              {vehicleStatus.label}
+            </Text>
+          </View>
+        </View>
 
         {/* Horizontal Route Stage Progress Dots */}
         {totalStages > 0 && (
@@ -2812,12 +3173,37 @@ const styles = StyleSheet.create({
     fontSize: 13,
     marginBottom: 4,
   },
+  liveEtaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    marginBottom: 16,
+  },
   liveEtaBig: {
     color: '#FFFFFF',
     fontSize: 34,
     fontWeight: '800',
     letterSpacing: -0.6,
-    marginBottom: 16,
+  },
+  heroVehicleStatusTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  heroVehicleStatusDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+  },
+  heroVehicleStatusText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    letterSpacing: 0.2,
   },
   liveTrackWrap: {
     flexDirection: 'row',
@@ -2876,6 +3262,28 @@ const styles = StyleSheet.create({
     borderColor: '#E2E8F0',
     marginBottom: 14,
   },
+  mapVehicleStatusTag: {
+    position: 'absolute',
+    top: 10,
+    left: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  mapVehicleStatusDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+  },
+  mapVehicleStatusText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
   liveMapOverlayPills: {
     position: 'absolute',
     top: 10,
@@ -2885,6 +3293,30 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.92)',
     padding: 4,
     borderRadius: 14,
+  },
+  mapRecenterBtn: {
+    position: 'absolute',
+    bottom: 12,
+    right: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#0B1E36',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.18)',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 4,
+  },
+  mapRecenterBtnText: {
+    color: '#FFFFFF',
+    fontSize: 11.5,
+    fontWeight: '700',
   },
   liveMapPillActive: {
     backgroundColor: '#0B1E36',

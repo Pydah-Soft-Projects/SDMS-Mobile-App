@@ -205,9 +205,12 @@ function StudentDashboardView() {
         api
           .get('/timetable/my-timetable', {
             params: {
+              branch_id: (user as any)?.branch_id,
               branch: (user as any)?.branch,
               year: (user as any)?.current_year,
               semester: (user as any)?.current_semester,
+              section: (user as any)?.section,
+              batch: (user as any)?.batch,
             },
           })
           .catch(() => null),

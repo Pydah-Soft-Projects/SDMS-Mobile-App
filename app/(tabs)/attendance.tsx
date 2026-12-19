@@ -163,9 +163,12 @@ export default function AttendanceScreen() {
         api
           .get('/timetable/my-timetable', {
             params: {
+              branch_id: student?.branch_id,
               branch: student?.branch,
               year: student?.current_year,
               semester: student?.current_semester,
+              section: student?.section,
+              batch: student?.batch,
             },
           })
           .catch(() => null),

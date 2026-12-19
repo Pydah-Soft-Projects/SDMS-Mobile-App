@@ -26,7 +26,6 @@ export const announcementService = {
       const hasMore = typeof raw?.hasMore === 'boolean' ? raw.hasMore : false;
 
       const formatted = (list || [])
-        .filter((item: any) => !isExamRelated(item))
         .map((item: any) => {
           const rawImg =
             item.image_url ||

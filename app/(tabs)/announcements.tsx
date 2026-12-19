@@ -259,13 +259,12 @@ export default function AnnouncementsScreen() {
           const res = isStaff
             ? await announcementService.getAdminAnnouncementsPaginated({ limit: PAGE_SIZE, offset: 0 })
             : await announcementService.getStudentAnnouncementsPaginated({ limit: PAGE_SIZE, offset: 0 });
-          const filteredAnnouncements = (res.data || []).filter((item: any) => !isExamRelated(item));
-          setAnnouncements(filteredAnnouncements);
+          setAnnouncements(res.data || []);
           setHasMoreMap((prev) => ({ ...prev, announcements: res.hasMore }));
         } else if (tab === 'events') {
           const res = await studentService.getEventsPaginated({ limit: PAGE_SIZE, offset: 0 });
           const filteredEvents = sortEventsNewestFirst(
-            (res.data || []).filter((item: any) => !isExamRelated(item))
+            (res.data || []).filter((item: any) => String(item.event_type || '').toLowerCase() === 'event')
           );
           setEvents(filteredEvents);
           eventsOffsetRef.current = res.nextOffset;

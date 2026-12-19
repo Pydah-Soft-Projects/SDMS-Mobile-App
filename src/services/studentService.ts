@@ -280,7 +280,7 @@ export const studentService = {
     const offset = params?.offset || 0;
     const sortEvents = (items: any[]) =>
       items
-        .filter((item: any) => !isExamRelated(item))
+        .filter((item: any) => String(item.event_type || '').toLowerCase() === 'event')
         .slice()
         .sort((a: any, b: any) => {
           const timeA = new Date(a.event_date || a.createdAt || 0).getTime();
@@ -290,7 +290,7 @@ export const studentService = {
         });
 
     try {
-      const requestParams = { ...params, exclude_exam: 'true' };
+      const requestParams = { ...params };
       let endpoint = '/events/student';
       let res;
       try {
@@ -312,7 +312,7 @@ export const studentService = {
         const sorted = sortEvents(list);
 
         if (params?.limit && sorted.length === 0 && list.length > 0 && hasMore) {
-          const fullRes = await api.get(endpoint, { params: { exclude_exam: 'true' } });
+          const fullRes = await api.get(endpoint);
           const fullRaw = fullRes?.data;
           const fullList = fullRaw?.data || fullRaw?.events || (Array.isArray(fullRaw) ? fullRaw : []);
           const allFiltered = Array.isArray(fullList) ? sortEvents(fullList) : [];

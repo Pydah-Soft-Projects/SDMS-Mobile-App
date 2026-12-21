@@ -796,6 +796,62 @@ export const notificationService = {
   },
 
   /**
+   * Trigger a one-time-per-trip local + in-app alert when the assigned bus leaves the stop before the student's stop
+   */
+  async triggerBusLeftPrevStopAlert({
+    busLabel,
+    prevStopName,
+    stopName,
+  }: {
+    busLabel: string;
+    prevStopName: string;
+    stopName: string;
+  }): Promise<void> {
+    try {
+      const todayStr = new Date().toISOString().slice(0, 10);
+      const periodKey = new Date().getHours() < 12 ? 'am' : 'pm';
+      const dedupKey = `@campo_bus_prev_stop_${todayStr}_${periodKey}`;
+      const alreadySent = await AsyncStorage.getItem(dedupKey);
+      if (alreadySent === '1') return;
+
+      await AsyncStorage.setItem(dedupKey, '1');
+
+      const title = `${busLabel} left ${prevStopName}`;
+      const body = `Your bus has departed ${prevStopName} and is heading to ${stopName}. Please get ready at your stop.`;
+
+      alertListeners.forEach((listener) => {
+        try {
+          listener({
+            id: `bus_prev_${Date.now()}`,
+            type: 'announcement',
+            category: 'Transport',
+            title,
+            body,
+            url: '/student-module/transport',
+          });
+        } catch {}
+      });
+
+      if (Notifications?.scheduleNotificationAsync) {
+        try {
+          await Notifications.scheduleNotificationAsync({
+            content: {
+              title,
+              body,
+              sound: 'default',
+              data: { url: '/student-module/transport', type: 'transport' },
+              ...(Platform.OS === 'android' ? { channelId: 'urgent' } : {}),
+            },
+            trigger: null,
+          });
+        } catch (notifErr: any) {
+          logger.warn('NOTIFICATIONS', 'Bus previous stop notification trigger error', notifErr?.message);
+        }
+      }
+    } catch {}
+  },
+
+  /**
    * Subscribe to live in-app alert banners
    */
   subscribeAlert(listener: AlertListener): () => void {

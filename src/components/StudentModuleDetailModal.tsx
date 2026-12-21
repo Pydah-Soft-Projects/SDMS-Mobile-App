@@ -81,6 +81,7 @@ import StudentServicesView from './StudentServicesView';
 import StudentHostelView from './StudentHostelView';
 import StudentAcademicsView from './StudentAcademicsView';
 import StudentSemesterRegistrationView from './StudentSemesterRegistrationView';
+import StudentExamsAndFeesView from './StudentExamsAndFeesView';
 import {
   ModuleContentSkeleton,
   FeedbackSkeleton,
@@ -743,6 +744,10 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
       setLoading(true);
     }
       try {
+        if (module.id === 'exams-fees' || module.id === 'examinations' || module.id === 'internal-marks') {
+          setData(null);
+          return;
+        }
         if (module.id === 'timetable') {
           const branchCode = student?.branch || student?.branch_name;
           const currentYear = student?.current_year || 1;
@@ -1018,6 +1023,11 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
             {/* 1. Timetable View (Matches Image 1 design & live period highlighting) */}
             {module.id === 'timetable' && (
               <StudentTimetableView data={data} student={student} />
+            )}
+
+            {/* 1b. EMS Exams & Dynamic Fees View */}
+            {(module.id === 'exams-fees' || module.id === 'examinations' || module.id === 'internal-marks') && (
+              <StudentExamsAndFeesView nested />
             )}
 
             {/* 2. Events & Academic Calendar */}

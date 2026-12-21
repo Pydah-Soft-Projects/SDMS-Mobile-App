@@ -1,8 +1,8 @@
 import React from 'react';
 import { View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { StudentModuleView } from '../../src/components/StudentModuleDetailModal';
-import { getStudentModuleById } from '../../src/components/StudentSidebarDrawer';
+import StudentExamsAndFeesView from '../../src/components/StudentExamsAndFeesView';
 import { useAuth } from '../../src/context/AuthContext';
 import RegistrationPendingModal from '../../src/components/RegistrationPendingModal';
 import { isRegistrationPendingForUser } from '../../src/utils/registrationRestriction';
@@ -10,11 +10,10 @@ import { isRegistrationPendingForUser } from '../../src/utils/registrationRestri
 export default function ExamsTabScreen() {
   const router = useRouter();
   const { user, userType } = useAuth();
-  const moduleItem = getStudentModuleById('internal-marks');
 
   if (isRegistrationPendingForUser(user, userType)) {
     return (
-      <View style={{ flex: 1, backgroundColor: '#F1F5F9' }}>
+      <View style={{ flex: 1, backgroundColor: '#F4F7FB' }}>
         <RegistrationPendingModal
           visible={true}
           onClose={() => router.replace('/(tabs)' as any)}
@@ -24,9 +23,8 @@ export default function ExamsTabScreen() {
   }
 
   return (
-    <StudentModuleView
-      module={moduleItem}
-      onBack={() => router.replace('/(tabs)' as any)}
-    />
+    <SafeAreaView style={{ flex: 1, backgroundColor: '#F4F7FB' }} edges={['top']}>
+      <StudentExamsAndFeesView showTitle />
+    </SafeAreaView>
   );
 }

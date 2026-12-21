@@ -250,7 +250,11 @@ export default function TabLayout() {
         case 'fees':
           return layoutSettings.fees !== false;
         case 'exams':
-          return isStudent && layoutSettings['internal-marks'] !== false;
+          return (
+            isStudent &&
+            layoutSettings.examinations !== false &&
+            layoutSettings['internal-marks'] !== false
+          );
         case 'announcements':
           return !isStudent && layoutSettings.announcements !== false;
         case 'profile':

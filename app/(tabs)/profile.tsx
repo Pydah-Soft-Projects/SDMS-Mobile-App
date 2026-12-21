@@ -126,6 +126,8 @@ export default function ProfileScreen() {
 
   // Edit Profile Modal State
   const [profileModalVisible, setProfileModalVisible] = useState(false);
+  const [editingField, setEditingField] = useState<'name' | 'mobile' | 'email' | 'address' | null>(null);
+  const [editName, setEditName] = useState('');
   const [editMobile, setEditMobile] = useState('');
   const [editEmail, setEditEmail] = useState('');
   const [editAddress, setEditAddress] = useState('');
@@ -384,8 +386,10 @@ export default function ProfileScreen() {
     return layoutSettings[key] !== false;
   };
 
-  // Edit Profile Modal
-  const handleOpenEditModal = () => {
+  // Edit Profile Modal (field-specific)
+  const handleOpenEditModal = (field: 'name' | 'mobile' | 'email' | 'address') => {
+    setEditingField(field);
+    setEditName(studentName === '—' ? '' : studentName);
     setEditMobile(studentMobile);
     setEditEmail(studentEmail === '—' ? '' : studentEmail);
     setEditAddress(getVal(displayData.student_address) || getVal(getStudentData('Student Address', '')));
@@ -397,6 +401,7 @@ export default function ProfileScreen() {
 
   const handleProfileRequest = async () => {
     const changes: Record<string, string> = {};
+    const curName = studentName === '—' ? '' : studentName;
     const curMobile = studentMobile;
     const curEmail = studentEmail === '—' ? '' : studentEmail;
     const curAddress = getVal(displayData.student_address) || getVal(getStudentData('Student Address', ''));
@@ -404,27 +409,35 @@ export default function ProfileScreen() {
     const curMandal = getVal(displayData.mandal_name) || getVal(getStudentData('Mandal', ''));
     const curDistrict = getVal(displayData.district) || getVal(getStudentData('District', ''));
 
-    if (editMobile.trim() && editMobile.trim() !== curMobile.trim()) {
-      changes.student_mobile = editMobile.trim();
-    }
-    if (editEmail.trim() && editEmail.trim() !== curEmail.trim()) {
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editEmail.trim())) {
-        SweetAlert.warning(pt('Invalid Email'), pt('Please enter a valid email address.'));
-        return;
+    if (editingField === 'name') {
+      if (editName.trim() && editName.trim() !== curName.trim()) {
+        changes.student_name = editName.trim();
       }
-      changes.email = editEmail.trim();
-    }
-    if (editAddress.trim() && editAddress.trim() !== curAddress.trim()) {
-      changes.student_address = editAddress.trim();
-    }
-    if (editCity.trim() && editCity.trim() !== curCity.trim()) {
-      changes.city_village = editCity.trim();
-    }
-    if (editMandal.trim() && editMandal.trim() !== curMandal.trim()) {
-      changes.mandal_name = editMandal.trim();
-    }
-    if (editDistrict.trim() && editDistrict.trim() !== curDistrict.trim()) {
-      changes.district = editDistrict.trim();
+    } else if (editingField === 'mobile') {
+      if (editMobile.trim() && editMobile.trim() !== curMobile.trim()) {
+        changes.student_mobile = editMobile.trim();
+      }
+    } else if (editingField === 'email') {
+      if (editEmail.trim() && editEmail.trim() !== curEmail.trim()) {
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editEmail.trim())) {
+          SweetAlert.warning(pt('Invalid Email'), pt('Please enter a valid email address.'));
+          return;
+        }
+        changes.email = editEmail.trim();
+      }
+    } else if (editingField === 'address') {
+      if (editAddress.trim() && editAddress.trim() !== curAddress.trim()) {
+        changes.student_address = editAddress.trim();
+      }
+      if (editCity.trim() && editCity.trim() !== curCity.trim()) {
+        changes.city_village = editCity.trim();
+      }
+      if (editMandal.trim() && editMandal.trim() !== curMandal.trim()) {
+        changes.mandal_name = editMandal.trim();
+      }
+      if (editDistrict.trim() && editDistrict.trim() !== curDistrict.trim()) {
+        changes.district = editDistrict.trim();
+      }
     }
 
     if (Object.keys(changes).length === 0) {
@@ -816,7 +829,11 @@ export default function ProfileScreen() {
                 {activeTab === 'student' && (
                   <>
                     <Text style={styles.subSectionKicker}>PERSONAL</Text>
-                    <DetailRow label="Full name" value={studentName} onEdit={isStudent ? handleOpenEditModal : undefined} />
+                    <DetailRow
+                      label="Full name"
+                      value={studentName}
+                      onEdit={isStudent ? () => handleOpenEditModal('name') : undefined}
+                    />
                     <DetailRow label="Date of birth" value={dob} />
                     <DetailRow label="Gender" value={gender} />
                     <DetailRow label="Blood group" value={bloodGroup || '—'} />
@@ -824,17 +841,17 @@ export default function ProfileScreen() {
                     <DetailRow
                       label="Mobile"
                       value={studentMobile || '—'}
-                      onEdit={isStudent ? handleOpenEditModal : undefined}
+                      onEdit={isStudent ? () => handleOpenEditModal('mobile') : undefined}
                     />
                     <DetailRow
                       label="Email"
                       value={studentEmail}
-                      onEdit={isStudent ? handleOpenEditModal : undefined}
+                      onEdit={isStudent ? () => handleOpenEditModal('email') : undefined}
                     />
                     <DetailRow
                       label="Address"
                       value={studentAddress}
-                      onEdit={isStudent ? handleOpenEditModal : undefined}
+                      onEdit={isStudent ? () => handleOpenEditModal('address') : undefined}
                       isLast
                     />
 
@@ -1257,76 +1274,101 @@ export default function ProfileScreen() {
             </View>
 
             <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 360 }}>
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>{pt('Student Mobile Number')}</Text>
-                <TextInput
-                  style={styles.modalTextInput}
-                  placeholder={pt('10-digit mobile number')}
-                  placeholderTextColor="#94A3B8"
-                  value={editMobile}
-                  onChangeText={setEditMobile}
-                  keyboardType="phone-pad"
-                />
-              </View>
-
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>{pt('Email Address')}</Text>
-                <TextInput
-                  style={styles.modalTextInput}
-                  placeholder="name@example.com"
-                  placeholderTextColor="#94A3B8"
-                  value={editEmail}
-                  onChangeText={setEditEmail}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                />
-              </View>
-
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>{pt('Full Residential Address')}</Text>
-                <TextInput
-                  style={[styles.modalTextInput, { height: 64, textAlignVertical: 'top' }]}
-                  placeholder={pt('House/Door No, Street name')}
-                  placeholderTextColor="#94A3B8"
-                  value={editAddress}
-                  onChangeText={setEditAddress}
-                  multiline
-                />
-              </View>
-
-              <View style={styles.inputRow}>
-                <View style={{ flex: 1, marginRight: 6 }}>
-                  <Text style={styles.inputLabel}>{pt('City / Village')}</Text>
+              {editingField === 'name' && (
+                <View style={styles.inputGroup}>
+                  <Text style={styles.inputLabel}>{pt('Full Name')}</Text>
                   <TextInput
                     style={styles.modalTextInput}
-                    placeholder={pt('City or Village')}
+                    placeholder={pt('Enter full name')}
                     placeholderTextColor="#94A3B8"
-                    value={editCity}
-                    onChangeText={setEditCity}
+                    value={editName}
+                    onChangeText={setEditName}
+                    autoFocus
                   />
                 </View>
-                <View style={{ flex: 1, marginLeft: 6 }}>
-                  <Text style={styles.inputLabel}>{pt('Mandal')}</Text>
+              )}
+
+              {editingField === 'mobile' && (
+                <View style={styles.inputGroup}>
+                  <Text style={styles.inputLabel}>{pt('Student Mobile Number')}</Text>
                   <TextInput
                     style={styles.modalTextInput}
-                    placeholder={pt('Mandal name')}
+                    placeholder={pt('10-digit mobile number')}
                     placeholderTextColor="#94A3B8"
-                    value={editMandal}
-                    onChangeText={setEditMandal}
+                    value={editMobile}
+                    onChangeText={setEditMobile}
+                    keyboardType="phone-pad"
+                    autoFocus
                   />
                 </View>
-              </View>
+              )}
 
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>{pt('District')}</Text>
-                <TextInput
-                  style={styles.modalTextInput}
-                  placeholder={pt('District')}
-                  placeholderTextColor="#94A3B8"
-                  value={editDistrict}
-                  onChangeText={setEditDistrict}
-                />
-              </View>
+              {editingField === 'email' && (
+                <View style={styles.inputGroup}>
+                  <Text style={styles.inputLabel}>{pt('Email Address')}</Text>
+                  <TextInput
+                    style={styles.modalTextInput}
+                    placeholder="name@example.com"
+                    placeholderTextColor="#94A3B8"
+                    value={editEmail}
+                    onChangeText={setEditEmail}
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    autoFocus
+                  />
+                </View>
+              )}
+
+              {editingField === 'address' && (
+                <>
+                  <View style={styles.inputGroup}>
+                    <Text style={styles.inputLabel}>{pt('Full Residential Address')}</Text>
+                    <TextInput
+                      style={[styles.modalTextInput, { height: 64, textAlignVertical: 'top' }]}
+                      placeholder={pt('House/Door No, Street name')}
+                      placeholderTextColor="#94A3B8"
+                      value={editAddress}
+                      onChangeText={setEditAddress}
+                      multiline
+                      autoFocus
+                    />
+                  </View>
+
+                  <View style={styles.inputRow}>
+                    <View style={{ flex: 1, marginRight: 6 }}>
+                      <Text style={styles.inputLabel}>{pt('City / Village')}</Text>
+                      <TextInput
+                        style={styles.modalTextInput}
+                        placeholder={pt('City or Village')}
+                        placeholderTextColor="#94A3B8"
+                        value={editCity}
+                        onChangeText={setEditCity}
+                      />
+                    </View>
+                    <View style={{ flex: 1, marginLeft: 6 }}>
+                      <Text style={styles.inputLabel}>{pt('Mandal')}</Text>
+                      <TextInput
+                        style={styles.modalTextInput}
+                        placeholder={pt('Mandal name')}
+                        placeholderTextColor="#94A3B8"
+                        value={editMandal}
+                        onChangeText={setEditMandal}
+                      />
+                    </View>
+                  </View>
+
+                  <View style={styles.inputGroup}>
+                    <Text style={styles.inputLabel}>{pt('District')}</Text>
+                    <TextInput
+                      style={styles.modalTextInput}
+                      placeholder={pt('District')}
+                      placeholderTextColor="#94A3B8"
+                      value={editDistrict}
+                      onChangeText={setEditDistrict}
+                    />
+                  </View>
+                </>
+              )}
             </ScrollView>
 
             <View style={styles.modalButtonsRow}>

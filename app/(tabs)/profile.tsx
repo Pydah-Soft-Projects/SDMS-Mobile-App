@@ -100,6 +100,7 @@ export default function ProfileScreen() {
   const [changeRequests, setChangeRequests] = useState<any[]>([]);
   const [layoutSettings, setLayoutSettings] = useState<Record<string, boolean>>({});
   const [hasHostelAccount, setHasHostelAccount] = useState(false);
+  const [hasTransportPass, setHasTransportPass] = useState(false);
 
   // Password Modal State
   const [passwordModalVisible, setPasswordModalVisible] = useState(false);
@@ -179,10 +180,11 @@ export default function ProfileScreen() {
         }
         setStudentData(merged);
       } else {
-        const [res, layoutRes, hostelRes] = await Promise.allSettled([
+        const [res, layoutRes, hostelRes, transportRes] = await Promise.allSettled([
           api.get(`/students/${encodeURIComponent(admissionNo)}`),
           studentService.getLayoutSettings(),
           studentService.getHostelDetails(),
+          studentService.getTransportDetails(),
         ]);
         if (res.status === 'fulfilled' && res.value?.data) {
           const d = res.value.data;
@@ -195,6 +197,9 @@ export default function ProfileScreen() {
         if (hostelRes.status === 'fulfilled' && hostelRes.value?.hasHostelAccount) {
           setHasHostelAccount(true);
         }
+        setHasTransportPass(
+          transportRes.status === 'fulfilled' && Boolean(transportRes.value?.hasActivePass)
+        );
       }
     } catch {
       // Keep fallback
@@ -633,14 +638,18 @@ export default function ProfileScreen() {
 
   const moduleRows = useMemo(() => {
     return [
-      { key: 'hostel', code: 'Hs', bg: '#E6FBF6', color: '#0D9488', label: 'Hostel & mess', route: '/student-module/hostel', show: hasHostelAccount && isEnabled('hostel') },
+      { key: 'transport', code: 'Lb', bg: '#E0F2FE', color: '#0284C7', label: 'Live bus', route: '/student-module/transport', show: hasTransportPass && isEnabled('live-bus') },
+      { key: 'hostel', code: 'Hs', bg: '#E6FBF6', color: '#0D9488', label: 'Hostel', route: '/student-module/hostel', show: hasHostelAccount && isEnabled('hostel') },
       { key: 'library', code: 'Lb', bg: '#EEF2FF', color: '#4F46E5', label: 'Library', route: '/student-module/library', show: isEnabled('library') },
-      { key: 'my-tickets', code: 'Cm', bg: '#FFF7ED', color: '#EA580C', label: 'Complaints & tickets', route: '/student-module/my-tickets', show: isEnabled('my-tickets') },
-      { key: 'services', code: 'Ct', bg: '#FDF2F8', color: '#DB2777', label: 'Certificates & services', route: '/student-module/services', show: isEnabled('services') },
-      { key: 'crt', code: 'Pl', bg: '#ECFDF5', color: '#059669', label: 'Placements & CRT', route: '/student-module/crt', show: isEnabled('crt') },
-      { key: 'scholarship', code: 'Sc', bg: '#FEF3C7', color: '#D97706', label: 'Scholarship', route: '/student-module/scholarship', show: isEnabled('scholarship') },
+      { key: 'placements', code: 'Pl', bg: '#ECFDF5', color: '#059669', label: 'Placements', route: '/student-module/placements', show: isEnabled('placements') },
+      { key: 'assignments', code: 'As', bg: '#FFF7ED', color: '#EA580C', label: 'Assignments', route: '/student-module/assignments', show: isEnabled('assignments') },
+      { key: 'events', code: 'Ev', bg: '#FDF2F8', color: '#DB2777', label: 'Events', route: '/(tabs)/announcements?tab=events', show: isEnabled('events') },
+      { key: 'my-tickets', code: 'Rq', bg: '#FFF7ED', color: '#EA580C', label: 'Requests', route: '/student-module/my-tickets', show: isEnabled('requests') },
+      { key: 'services', code: 'Ct', bg: '#FDF2F8', color: '#DB2777', label: 'Certificates', route: '/student-module/services', show: isEnabled('certificates') },
+      { key: 'announcements', code: 'Nl', bg: '#FEF3C7', color: '#D97706', label: 'Newsletter', route: '/(tabs)/announcements?tab=announcements', show: isEnabled('newsletter') },
+      { key: 'achievements', code: 'Ac', bg: '#F3E8FF', color: '#7C3AED', label: 'Achievements', route: '/student-module/achievements', show: isEnabled('achievements') },
     ].filter((r) => r.show);
-  }, [hasHostelAccount, layoutSettings]);
+  }, [hasTransportPass, hasHostelAccount, layoutSettings]);
 
   const appVersion = Constants.expoConfig?.version || '1.0.0';
 

@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { useRouter } from 'expo-router';
 import {
   View,
   StyleSheet,
@@ -84,6 +85,7 @@ export default function StudentHostelView({
   user,
 }: StudentHostelViewProps) {
   const { pt } = useParentTranslation();
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState<'menu' | 'attendance' | 'leaves'>('menu');
   const [selectedMenuIndex, setSelectedMenuIndex] = useState<number>(0);
   const [showRecentAttendance, setShowRecentAttendance] = useState<boolean>(false);
@@ -117,6 +119,7 @@ export default function StudentHostelView({
   const student = data.student || {};
   const allocation = data.allocation || {};
   const leaves = Array.isArray(data.leaves) ? data.leaves : [];
+  const complaints = Array.isArray(data.complaints) ? data.complaints : [];
   const leaveApplicationTypes: string[] = useMemo(() => {
     const raw = data.leaveApplicationTypes;
     if (Array.isArray(raw) && raw.length > 0) {
@@ -563,6 +566,53 @@ export default function StudentHostelView({
           <AppText style={styles.hBedLabel}>{pt('Bed')}</AppText>
           <AppText style={styles.hBedNum}>{allocation.bedNumber || '—'}</AppText>
         </View>
+      </View>
+
+      <View style={styles.hCard}>
+        <View style={styles.hCardHeader}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+            <View style={styles.hTealBar} />
+            <AppText style={styles.hCardTitle}>{pt('My hostel complaints')}</AppText>
+          </View>
+          <TouchableOpacity
+            onPress={() => router.push('/student-module/my-tickets' as any)}
+            activeOpacity={0.75}
+          >
+            <AppText style={styles.hLinkTeal}>{pt('Report issue')}</AppText>
+          </TouchableOpacity>
+        </View>
+        {complaints.length === 0 ? (
+          <AppText style={styles.hEmptyNote}>{pt('No hostel complaints have been submitted.')}</AppText>
+        ) : (
+          complaints.slice(0, 5).map((complaint: any, index: number) => {
+            const status = String(complaint.currentStatus || 'Open');
+            const statusLower = status.toLowerCase();
+            const statusColor = ['resolved', 'closed', 'completed'].some((s) => statusLower.includes(s))
+              ? '#15803D'
+              : statusLower.includes('progress')
+                ? '#1D4ED8'
+                : '#B45309';
+            return (
+              <View
+                key={String(complaint.id || index)}
+                style={[styles.hostelComplaintRow, index === Math.min(complaints.length, 5) - 1 && styles.hostelComplaintRowLast]}
+              >
+                <View style={styles.hostelComplaintCopy}>
+                  <AppText style={styles.hostelComplaintTitle}>
+                    {complaint.category || pt('General')}{complaint.subCategory ? ` · ${complaint.subCategory}` : ''}
+                  </AppText>
+                  <AppText style={styles.hostelComplaintDescription} numberOfLines={2}>
+                    {complaint.description || pt('No description provided')}
+                  </AppText>
+                  {complaint.createdAt ? (
+                    <AppText style={styles.hostelComplaintDate}>{formatDate(complaint.createdAt)}</AppText>
+                  ) : null}
+                </View>
+                <AppText style={[styles.hostelComplaintStatus, { color: statusColor }]}>{pt(status)}</AppText>
+              </View>
+            );
+          })
+        )}
       </View>
 
       {/* 2. HOSTEL ATTENDANCE CARD */}
@@ -3205,6 +3255,41 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: FontFamily.semiBold,
     color: '#0F766E',
+  },
+  hostelComplaintRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    paddingVertical: 11,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#E2E8F0',
+  },
+  hostelComplaintRowLast: {
+    borderBottomWidth: 0,
+    paddingBottom: 0,
+  },
+  hostelComplaintCopy: {
+    flex: 1,
+  },
+  hostelComplaintTitle: {
+    color: '#0B1E36',
+    fontSize: 12.5,
+    fontFamily: FontFamily.semiBold,
+  },
+  hostelComplaintDescription: {
+    color: '#475569',
+    fontSize: 11.5,
+    marginTop: 3,
+  },
+  hostelComplaintDate: {
+    color: '#94A3B8',
+    fontSize: 10,
+    marginTop: 4,
+  },
+  hostelComplaintStatus: {
+    fontSize: 10,
+    fontFamily: FontFamily.bold,
+    textTransform: 'uppercase',
   },
   hRecentRow: {
     flexDirection: 'row',

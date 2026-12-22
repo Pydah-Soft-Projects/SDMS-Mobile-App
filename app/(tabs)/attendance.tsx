@@ -659,14 +659,14 @@ export default function AttendanceScreen() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#0B1E36" />}
           showsVerticalScrollIndicator={false}
         >
-          {/* Faculty Feedback Banner (only shown when feedback module is enabled and open with pending subjects) */}
-          {feedbackModuleEnabled && pendingFeedbackSubjects.size > 0 && (
+          {feedbackModuleEnabled && (
             <View style={styles.feedbackBanner}>
               <View style={{ flex: 1, paddingRight: 10 }}>
-                <Text style={styles.feedbackBannerTitle}>Faculty feedback is open</Text>
+                <Text style={styles.feedbackBannerTitle}>Faculty Feedback</Text>
                 <Text style={styles.feedbackBannerSub}>
-                  {pendingFeedbackSubjects.size}{' '}
-                  {pendingFeedbackSubjects.size === 1 ? 'subject' : 'subjects'} pending
+                  {pendingFeedbackSubjects.size > 0
+                    ? `${pendingFeedbackSubjects.size} ${pendingFeedbackSubjects.size === 1 ? 'subject' : 'subjects'} pending`
+                    : 'View feedback surveys and previous rounds'}
                 </Text>
               </View>
               <TouchableOpacity
@@ -674,7 +674,9 @@ export default function AttendanceScreen() {
                 onPress={() => router.push('/student-module/feedback' as any)}
                 activeOpacity={0.85}
               >
-                <Text style={styles.feedbackGiveBtnText}>Give now</Text>
+                <Text style={styles.feedbackGiveBtnText}>
+                  {pendingFeedbackSubjects.size > 0 ? 'Give now' : 'View'}
+                </Text>
               </TouchableOpacity>
             </View>
           )}

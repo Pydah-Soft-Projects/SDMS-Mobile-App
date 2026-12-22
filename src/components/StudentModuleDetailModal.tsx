@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import {
   View,
   StyleSheet,
@@ -77,11 +77,13 @@ import StudentLibraryView from './StudentLibraryView';
 import StudentFeesView from './StudentFeesView';
 import StudentFeedbackView from './StudentFeedbackView';
 import StudentTransportView from './StudentTransportView';
+import StudentMakerSpaceView from './StudentMakerSpaceView';
 import StudentServicesView from './StudentServicesView';
 import StudentHostelView from './StudentHostelView';
 import StudentAcademicsView from './StudentAcademicsView';
 import StudentSemesterRegistrationView from './StudentSemesterRegistrationView';
 import StudentExamsAndFeesView from './StudentExamsAndFeesView';
+import StudentAssignmentsView from './StudentAssignmentsView';
 import {
   ModuleContentSkeleton,
   FeedbackSkeleton,
@@ -289,6 +291,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
   const [complaintFilter, setComplaintFilter] = useState<'all' | 'pending' | 'in_progress' | 'completed'>('all');
   const [refreshingComplaints, setRefreshingComplaints] = useState(false);
   const [refreshingModule, setRefreshingModule] = useState(false);
+  const makerSpaceRefreshHandler = useRef<(() => Promise<void>) | null>(null);
   const [expandedMaterialSubject, setExpandedMaterialSubject] = useState<string | null>(null);
   const [materialSearchQuery, setMaterialSearchQuery] = useState('');
   const [materialFileSearchQuery, setMaterialFileSearchQuery] = useState('');
@@ -877,6 +880,8 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
               booksRes.data?.isConnected !== false &&
               historyRes.data?.isConnected !== false,
           });
+        } else if (module.id === 'maker-space') {
+          setData({});
         } else if (module.id === 'transport') {
           const res = await api
             .get(`/transport/my-details?admission_number=${encodeURIComponent(admissionNo)}`)
@@ -906,11 +911,24 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
             status: statusRes?.data?.status || null,
             attendanceWindows: assignRes?.data?.attendanceWindows || statusRes?.data?.attendanceWindows || null,
           });
-        } else if (module.id === 'crt' || module.id === 'crt-portal') {
+        } else if (module.id === 'placements' || module.id === 'crt' || module.id === 'crt-portal') {
           const ssoRes = await api.get('/auth/crt-sso').catch(() => null);
           setData({
             ssoUrl: ssoRes?.data?.url || 'https://crt.pydah.edu.in',
           });
+        } else if (module.id === 'assignments') {
+          const res = await api.get('/academic-content', {
+            params: { type: 'assignment' },
+          });
+          setData(Array.isArray(res.data?.data) ? res.data.data : []);
+        } else if (module.id === 'achievements') {
+          const res = await api.get('/announcements/student');
+          const list = res.data?.data || [];
+          setData(
+            Array.isArray(list)
+              ? list.filter((item: any) => String(item.announcement_type || item.type || '').toLowerCase() === 'achievement')
+              : []
+          );
         } else if (module.id === 'academic' || module.id === 'academic-content') {
           const res = await api
             .get('/academic-content', {
@@ -954,6 +972,26 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
       }
   }, [module?.id, admissionNo, student]);
 
+  const registerMakerSpaceRefreshHandler = useCallback(
+    (handler: (() => Promise<void>) | null) => {
+      makerSpaceRefreshHandler.current = handler;
+    },
+    []
+  );
+
+  const handleModuleRefresh = useCallback(async () => {
+    if (module?.id === 'maker-space' && makerSpaceRefreshHandler.current) {
+      setRefreshingModule(true);
+      try {
+        await makerSpaceRefreshHandler.current();
+      } finally {
+        setRefreshingModule(false);
+      }
+      return;
+    }
+    await fetchModuleData(true);
+  }, [module?.id, fetchModuleData]);
+
   useEffect(() => {
     fetchModuleData();
   }, [fetchModuleData]);
@@ -980,7 +1018,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
             <ChevronLeft size={22} color="#0B1E36" />
           </TouchableOpacity>
           <Text style={styles.cleanTopTitle} numberOfLines={1}>
-            {module.title}
+            {module.id === 'achievements' ? 'Leaderboard' : module.title}
           </Text>
         </View>
 
@@ -1013,7 +1051,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                 onRefresh={
                   module.id === 'my-tickets'
                     ? handleRefreshComplaints
-                    : () => fetchModuleData(true)
+                    : handleModuleRefresh
                 }
                 colors={['#0F766E']}
                 tintColor="#0F766E"
@@ -1361,6 +1399,11 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
             {/* 7. Campus Library */}
             {module.id === 'library' && (
               <StudentLibraryView data={data} />
+            )}
+
+            {/* 7b. Maker Space */}
+            {module.id === 'maker-space' && (
+              <StudentMakerSpaceView registerRefreshHandler={registerMakerSpaceRefreshHandler} />
             )}
 
             {/* 8. Transport Details */}
@@ -1994,7 +2037,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
             })()}
 
             {/* 12. CRT Training Portal */}
-            {module.id === 'crt' && (
+            {(module.id === 'crt' || module.id === 'placements') && (
               <View style={styles.section}>
                 <View style={styles.card}>
                   <Text style={styles.cardTitle}>Campus Recruitment Training (CRT)</Text>
@@ -2014,6 +2057,185 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                     <Text style={styles.actionBtnText}>Launch CRT Training Portal</Text>
                   </TouchableOpacity>
                 </View>
+              </View>
+            )}
+
+            {module.id === 'assignments' && (
+              <View style={styles.section}>
+                <StudentAssignmentsView
+                  items={Array.isArray(data) ? data : []}
+                  onRefresh={fetchModuleData}
+                />
+              </View>
+            )}
+
+            {module.id === 'achievements' && (
+              <View style={styles.section}>
+                {Array.isArray(data) && data.length > 0 ? data.map((item: any) => {
+                  const achievement =
+                    item.achievement_data && typeof item.achievement_data === 'object'
+                      ? item.achievement_data
+                      : {};
+                  const students =
+                    Array.isArray(achievement.students) && achievement.students.length > 0
+                      ? achievement.students
+                      : achievement.student_name
+                        ? [achievement]
+                        : [];
+
+                  return (
+                    <View key={item.id} style={styles.card}>
+                      <View style={styles.cardHeader}>
+                        <Award size={18} color="#D97706" />
+                        <Text style={[styles.cardTitle, { flex: 1 }]}>
+                          {item.title || achievement.hackathon_name || 'Student achievement'}
+                        </Text>
+                      </View>
+                      {item.content ? <Text style={styles.cardSub}>{item.content}</Text> : null}
+                      {(item.created_at || item.createdAt) ? (
+                        <Text style={styles.infoLabel}>
+                          {new Date(item.created_at || item.createdAt).toLocaleDateString()}
+                        </Text>
+                      ) : null}
+
+                      <View
+                        style={{
+                          marginTop: 12,
+                          padding: 14,
+                          borderRadius: 18,
+                          backgroundColor: '#1E2B50',
+                        }}
+                      >
+                        {achievement.rank_title ? (
+                          <Text
+                            style={{
+                              color: '#FDE68A',
+                              fontSize: 12,
+                              fontWeight: '700',
+                              textAlign: 'center',
+                              marginBottom: 12,
+                            }}
+                          >
+                            {achievement.rank_title}
+                          </Text>
+                        ) : null}
+                        {students.length > 0 ? (
+                          <View
+                            style={{
+                              flexDirection: 'row',
+                              flexWrap: 'wrap',
+                              justifyContent: 'center',
+                              rowGap: 14,
+                            }}
+                          >
+                            {students.map((student: any, index: number) => {
+                              const photo = student.student_photo || item.image_url;
+                              return (
+                                <View
+                                  key={student.id || `${student.student_name}-${index}`}
+                                  style={{
+                                    width: '33.33%',
+                                    alignItems: 'center',
+                                    paddingHorizontal: 4,
+                                  }}
+                                >
+                                  <View
+                                    style={{
+                                      width: 54,
+                                      height: 54,
+                                      borderRadius: 27,
+                                      borderWidth: 2,
+                                      borderColor: '#FBBF24',
+                                      padding: 2,
+                                      backgroundColor: '#FFFFFF',
+                                      marginBottom: 6,
+                                    }}
+                                  >
+                                    {photo ? (
+                                      <Image
+                                        source={{ uri: getStaticFileUrl(photo) }}
+                                        style={{ width: '100%', height: '100%', borderRadius: 25 }}
+                                        resizeMode="cover"
+                                        accessibilityLabel={`${student.student_name} photo`}
+                                      />
+                                    ) : (
+                                      <View
+                                        style={{
+                                          flex: 1,
+                                          alignItems: 'center',
+                                          justifyContent: 'center',
+                                          borderRadius: 25,
+                                          backgroundColor: '#FEF3C7',
+                                        }}
+                                      >
+                                        <Text
+                                          style={{
+                                            color: '#92400E',
+                                            fontSize: 20,
+                                            fontWeight: '800',
+                                          }}
+                                        >
+                                          {String(student.student_name || '?').trim().charAt(0).toUpperCase()}
+                                        </Text>
+                                      </View>
+                                    )}
+                                  </View>
+                                  <Text
+                                    style={{
+                                      color: '#FFFFFF',
+                                      fontSize: 11,
+                                      fontWeight: '700',
+                                      textAlign: 'center',
+                                    }}
+                                    numberOfLines={1}
+                                  >
+                                    {student.student_name || 'Student'}
+                                  </Text>
+                                  <Text
+                                    style={{
+                                      color: '#C7D2FE',
+                                      fontSize: 9,
+                                      textAlign: 'center',
+                                      marginTop: 2,
+                                    }}
+                                    numberOfLines={1}
+                                  >
+                                    {[student.branch, student.year_sem].filter(Boolean).join(' · ')}
+                                  </Text>
+                                </View>
+                              );
+                            })}
+                          </View>
+                        ) : (
+                          <Text style={[styles.cardSub, { color: '#FFFFFF', textAlign: 'center' }]}>
+                            No student details were included in this achievement.
+                          </Text>
+                        )}
+                      </View>
+                      {achievement.topper_prize ? (
+                        <Text
+                          style={{
+                            color: '#92400E',
+                            fontSize: 12,
+                            fontWeight: '700',
+                            textAlign: 'center',
+                            marginTop: 10,
+                          }}
+                        >
+                          Award: {achievement.topper_prize}
+                        </Text>
+                      ) : null}
+                    </View>
+                  );
+                }) : (
+                  <View style={styles.emptyCard}>
+                    <Award size={28} color="#94A3B8" />
+                    <Text style={styles.emptyTitle}>No leaderboard announcements</Text>
+                    <Text style={styles.emptySub}>
+                      Student achievement announcements will appear here.
+                    </Text>
+                  </View>
+                )}
               </View>
             )}
 

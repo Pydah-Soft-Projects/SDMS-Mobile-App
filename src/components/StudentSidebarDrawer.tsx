@@ -64,8 +64,7 @@ export interface SDMSModuleItem extends StudentModuleItem {
 }
 
 /**
- * All student-side SDMS modules mapped to their exact keys in SDMS Student Portal Layout Settings.
- * Exactly corresponds to the 18 items in frontend/src/components/Layout/StudentLayout.jsx
+ * Student-side modules mapped to their visibility keys in the student portal settings.
  */
 export const SDMS_STUDENT_SECTIONS: {
   categoryTitle: string;
@@ -164,8 +163,8 @@ export const SDMS_STUDENT_SECTIONS: {
       },
       {
         id: 'services',
-        layoutKey: 'services',
-        title: 'Services',
+        layoutKey: 'certificates',
+        title: 'Certificates',
         subtitle: 'Request official certificates, applications & track status in real-time',
         category: 'finance',
         iconName: 'FileText',
@@ -185,8 +184,8 @@ export const SDMS_STUDENT_SECTIONS: {
     items: [
       {
         id: 'announcements',
-        layoutKey: 'announcements',
-        title: 'Announcements',
+        layoutKey: 'newsletter',
+        title: 'Newsletter',
         subtitle: 'Official College & Dept Notices',
         category: 'campus',
         iconName: 'Bell',
@@ -215,8 +214,8 @@ export const SDMS_STUDENT_SECTIONS: {
       },
       {
         id: 'transport',
-        layoutKey: 'transport',
-        title: 'Transport',
+        layoutKey: 'live-bus',
+        title: 'Live Bus',
         subtitle: 'Bus Routes, Stops & Passes',
         category: 'campus',
         iconName: 'Bus',
@@ -243,18 +242,10 @@ export const SDMS_STUDENT_SECTIONS: {
     categoryTitle: 'Career & Student Support',
     items: [
       {
-        id: 'internship',
-        layoutKey: 'internship',
-        title: 'Internship',
-        subtitle: 'Industry Assignments & Logs',
-        category: 'support',
-        iconName: 'Briefcase',
-      },
-      {
-        id: 'crt',
-        layoutKey: 'crt',
-        title: 'CRT Portal',
-        subtitle: 'Campus Recruitment Training (SSO)',
+        id: 'placements',
+        layoutKey: 'placements',
+        title: 'Placements',
+        subtitle: 'Placement training and opportunities',
         category: 'support',
         iconName: 'Briefcase',
       },
@@ -268,11 +259,27 @@ export const SDMS_STUDENT_SECTIONS: {
       },
       {
         id: 'my-tickets',
-        layoutKey: 'my-tickets',
-        title: 'Complaints',
+        layoutKey: 'requests',
+        title: 'Requests',
         subtitle: 'Raise & Track Support Tickets',
         category: 'support',
         iconName: 'Ticket',
+      },
+      {
+        id: 'assignments',
+        layoutKey: 'assignments',
+        title: 'Assignments',
+        subtitle: 'View due dates and submit coursework',
+        category: 'academics',
+        iconName: 'FileText',
+      },
+      {
+        id: 'achievements',
+        layoutKey: 'achievements',
+        title: 'Achievements',
+        subtitle: 'Student achievements and recognition',
+        category: 'support',
+        iconName: 'Award',
       },
       {
         id: 'ai-assistant',
@@ -286,13 +293,27 @@ export const SDMS_STUDENT_SECTIONS: {
   },
 ];
 
+export const STUDENT_MODULE_ALLOWLIST = new Set([
+  'maker-space',
+  'transport',
+  'hostel',
+  'library',
+  'placements',
+  'assignments',
+  'events',
+  'my-tickets',
+  'services',
+  'announcements',
+  'achievements',
+]);
+
 export const getStudentModuleById = (id: string): SDMSModuleItem => {
   for (const section of SDMS_STUDENT_SECTIONS) {
     const item = section.items.find(
       (i) =>
         i.id === id ||
         i.layoutKey === id ||
-        (id === 'crt-portal' && i.id === 'crt') ||
+        ((id === 'crt' || id === 'crt-portal') && i.id === 'placements') ||
         (id === 'academic' && (i.id === 'academic' || i.id === 'academic-content')) ||
         (id === 'academic-content' && (i.id === 'academic' || i.id === 'academic-content')) ||
         (id === 'internal-marks' && i.id === 'internal-marks')
@@ -413,13 +434,11 @@ export const StudentSidebarDrawer: React.FC<StudentSidebarDrawerProps> = ({
   // Filter modules directly based on SDMS Student Portal Layout settings
   const activeSections = useMemo(() => {
     const layout = internalLayout || externalLayoutSettings;
-    if (!layout) {
-      return SDMS_STUDENT_SECTIONS;
-    }
     return SDMS_STUDENT_SECTIONS.map((sectionGroup) => {
       const activeItems = sectionGroup.items.filter((item) => {
-        if (layout[item.layoutKey] === false) return false;
-        if (layout[item.id] === false) return false;
+        if (!STUDENT_MODULE_ALLOWLIST.has(item.id)) return false;
+        if (layout?.[item.layoutKey] === false) return false;
+        if (layout?.[item.id] === false) return false;
         return true;
       });
       return {

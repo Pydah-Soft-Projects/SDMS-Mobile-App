@@ -41,7 +41,9 @@ api.interceptors.request.use(
       }
       const token = await AsyncStorage.getItem(STORAGE_KEYS.TOKEN);
       if (token && config.headers) {
-        config.headers.Authorization = `Bearer ${token}`;
+        if (!config.headers.Authorization) {
+          config.headers.Authorization = `Bearer ${token}`;
+        }
       }
     } catch (e) {
       // Ignored

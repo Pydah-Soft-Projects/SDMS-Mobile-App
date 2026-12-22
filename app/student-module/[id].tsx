@@ -2,7 +2,10 @@ import React from 'react';
 import { View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StudentModuleView } from '../../src/components/StudentModuleDetailModal';
-import { getStudentModuleById } from '../../src/components/StudentSidebarDrawer';
+import {
+  getStudentModuleById,
+  STUDENT_MODULE_ALLOWLIST,
+} from '../../src/components/StudentSidebarDrawer';
 import { useAuth } from '../../src/context/AuthContext';
 import studentService from '../../src/services/studentService';
 import RegistrationPendingModal from '../../src/components/RegistrationPendingModal';
@@ -33,10 +36,12 @@ export default function StudentModuleScreen() {
     return unsub;
   }, []);
 
+  const isAllowedStudentModule =
+    STUDENT_MODULE_ALLOWLIST.has(moduleItem.id) || moduleId === 'feedback';
   const isDisabledByLayout =
     userType === 'student' &&
-    Boolean(moduleItem?.layoutKey) &&
-    layoutSettings[moduleItem.layoutKey] === false;
+    (!isAllowedStudentModule ||
+      (Boolean(moduleItem?.layoutKey) && layoutSettings[moduleItem.layoutKey] === false));
 
   React.useEffect(() => {
     if (isMergedClassesModule) {

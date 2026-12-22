@@ -2,7 +2,7 @@ import { Platform, Linking, Alert, PermissionsAndroid } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { isRunningInExpoGo } from 'expo';
-import api from '../config/api';
+import api, { STORAGE_KEYS } from '../config/api';
 import logger from '../utils/logger';
 import { isExamRelated } from '../utils/filterUtils';
 
@@ -39,9 +39,36 @@ const LAST_CHECKED_TIMESTAMP_KEY = '@campo_last_alert_checked_timestamp';
 const PERMISSION_PROMPTED_KEY = '@campo_notification_prompted_v2';
 const NOTIFICATIONS_ENABLED_KEY = '@campo_notifications_enabled';
 const HOSTEL_LEAVE_STATUS_MAP_KEY = '@campo_hostel_leave_statuses';
+const ACTIVE_NOTIFICATION_ACCOUNT_KEY = '@campo_active_notification_account';
 const EAS_PROJECT_ID = 'dfd664bd-0f17-41a3-a4d3-05e1ecb72fcb';
 
 let sessionDismissed = false;
+
+const getNotificationAccountScope = async (): Promise<string> => {
+  const [[, userJson], [, userType]] = await AsyncStorage.multiGet([
+    STORAGE_KEYS.USER,
+    STORAGE_KEYS.USER_TYPE,
+  ]);
+  if (!userJson) return `${userType || 'anonymous'}:anonymous`;
+
+  let user: Record<string, any>;
+  try {
+    user = JSON.parse(userJson);
+  } catch (error: any) {
+    logger.warn('NOTIFICATIONS', 'Could not identify notification account', error?.message);
+    return `${userType || 'unknown'}:invalid`;
+  }
+
+  const identity =
+    userType === 'student'
+      ? user.admission_number || user.id || user.username
+      : user.id || user.admission_number || user.username;
+  const parentStudent = userType === 'parent' && user.studentId != null ? `:${user.studentId}` : '';
+  return encodeURIComponent(`${userType || 'unknown'}:${identity || 'unknown'}${parentStudent}`);
+};
+
+const getAccountScopedKey = (key: string, accountScope: string): string =>
+  `${key}:${accountScope}`;
 
 export interface InAppAlert {
   id: string | number;
@@ -146,6 +173,57 @@ const badgeListeners = new Set<BadgeListener>();
 const alertListeners = new Set<AlertListener>();
 
 export const notificationService = {
+  async activateAccount(): Promise<void> {
+    try {
+      const accountScope = await getNotificationAccountScope();
+      const previousAccountScope = await AsyncStorage.getItem(ACTIVE_NOTIFICATION_ACCOUNT_KEY);
+      if ((await getNotificationAccountScope()) !== accountScope) return;
+      if (previousAccountScope !== accountScope) {
+        await this.clearPendingNotifications();
+      }
+      if ((await getNotificationAccountScope()) !== accountScope) return;
+      await AsyncStorage.setItem(ACTIVE_NOTIFICATION_ACCOUNT_KEY, accountScope);
+    } catch (err: any) {
+      logger.warn('NOTIFICATIONS', 'Failed to activate account notification state', err?.message);
+    }
+  },
+
+  async clearPendingNotifications(): Promise<void> {
+    this.notifyBadgeListeners(0);
+    if (Platform.OS === 'web' || !Notifications) return;
+
+    try {
+      if (Notifications.dismissAllNotificationsAsync) {
+        await Notifications.dismissAllNotificationsAsync();
+      }
+      if (Notifications.cancelAllScheduledNotificationsAsync) {
+        await Notifications.cancelAllScheduledNotificationsAsync();
+      }
+      if (Notifications.setBadgeCountAsync) {
+        await Notifications.setBadgeCountAsync(0);
+      }
+    } catch (err: any) {
+      logger.warn('NOTIFICATIONS', 'Failed to clear pending notifications', err?.message);
+    }
+  },
+
+  async unregisterForPushNotifications(authToken?: string | null): Promise<void> {
+    try {
+      const [pushToken, storedAuthToken] = await Promise.all([
+        AsyncStorage.getItem(PUSH_TOKEN_STORAGE_KEY),
+        authToken ? Promise.resolve(authToken) : AsyncStorage.getItem(STORAGE_KEYS.TOKEN),
+      ]);
+      if (!pushToken || !storedAuthToken) return;
+      await api.post(
+        '/push/unregister-mobile',
+        { token: pushToken },
+        { headers: { Authorization: `Bearer ${storedAuthToken}` } }
+      );
+    } catch (err: any) {
+      logger.warn('NOTIFICATIONS', 'Failed to unregister push token', err?.message);
+    }
+  },
+
   /**
    * Check if notification permission is currently granted
    */
@@ -369,11 +447,15 @@ export const notificationService = {
    */
   async checkForNewAlerts(): Promise<void> {
     try {
-      const isInitialized = await AsyncStorage.getItem(ALERTS_BASELINE_INITIALIZED_KEY);
-      const lastCheckedStr = await AsyncStorage.getItem(LAST_CHECKED_TIMESTAMP_KEY);
+      const accountScope = await getNotificationAccountScope();
+      const baselineKey = getAccountScopedKey(ALERTS_BASELINE_INITIALIZED_KEY, accountScope);
+      const lastCheckedKey = getAccountScopedKey(LAST_CHECKED_TIMESTAMP_KEY, accountScope);
+      const seenIdsKey = getAccountScopedKey(SEEN_ALERT_IDS_KEY, accountScope);
+      const isInitialized = await AsyncStorage.getItem(baselineKey);
+      const lastCheckedStr = await AsyncStorage.getItem(lastCheckedKey);
       const lastCheckedTime = lastCheckedStr ? parseInt(lastCheckedStr, 10) : 0;
 
-      const seenRaw = await AsyncStorage.getItem(SEEN_ALERT_IDS_KEY);
+      const seenRaw = await AsyncStorage.getItem(seenIdsKey);
       let seenIds: string[] = [];
       try {
         seenIds = seenRaw ? JSON.parse(seenRaw) : [];
@@ -386,6 +468,7 @@ export const notificationService = {
         api.get('/announcements/student').catch(() => ({ data: [] })),
         api.get('/events/student').catch(() => ({ data: [] })),
       ]);
+      if ((await getNotificationAccountScope()) !== accountScope) return;
 
       const annList = annRes.data?.data || (Array.isArray(annRes.data) ? annRes.data : []);
       const eventList = eventRes.data?.data || (Array.isArray(eventRes.data) ? eventRes.data : []);
@@ -403,9 +486,9 @@ export const notificationService = {
         });
 
         await AsyncStorage.multiSet([
-          [SEEN_ALERT_IDS_KEY, JSON.stringify(seenIds.slice(-100))],
-          [ALERTS_BASELINE_INITIALIZED_KEY, 'true'],
-          [LAST_CHECKED_TIMESTAMP_KEY, Date.now().toString()],
+          [seenIdsKey, JSON.stringify(seenIds.slice(-100))],
+          [baselineKey, 'true'],
+          [lastCheckedKey, Date.now().toString()],
         ]);
         logger.info('NOTIFICATIONS', 'Baseline initialized with existing history; no popups triggered.');
         await this.getUnreadCount();
@@ -493,8 +576,8 @@ export const notificationService = {
         seenIds = seenIds.slice(-100);
       }
       await AsyncStorage.multiSet([
-        [SEEN_ALERT_IDS_KEY, JSON.stringify(seenIds)],
-        [LAST_CHECKED_TIMESTAMP_KEY, currentTime.toString()],
+        [seenIdsKey, JSON.stringify(seenIds)],
+        [lastCheckedKey, currentTime.toString()],
       ]);
 
       // Also check for Hostel Leave approvals / rejections
@@ -502,6 +585,7 @@ export const notificationService = {
       if (leaveAlerts.length > 0) {
         pendingAlerts.push(...leaveAlerts);
       }
+      if ((await getNotificationAccountScope()) !== accountScope) return;
 
       // 3. Trigger popups & OS tray alerts ONLY for genuine new updates
       if (pendingAlerts.length > 0) {
@@ -548,6 +632,8 @@ export const notificationService = {
    */
   async checkHostelLeaveStatusAlerts(providedLeaves?: any[], emitImmediately = false): Promise<InAppAlert[]> {
     try {
+      const accountScope = await getNotificationAccountScope();
+      const statusMapKey = getAccountScopedKey(HOSTEL_LEAVE_STATUS_MAP_KEY, accountScope);
       let leaves = providedLeaves;
       if (!Array.isArray(leaves)) {
         const res = await api.get('/hostel/my-details').catch(() => null);
@@ -555,14 +641,15 @@ export const notificationService = {
       }
       if (!Array.isArray(leaves) || leaves.length === 0) return [];
 
-      const storedRaw = await AsyncStorage.getItem(HOSTEL_LEAVE_STATUS_MAP_KEY);
+      if ((await getNotificationAccountScope()) !== accountScope) return [];
+      const storedRaw = await AsyncStorage.getItem(statusMapKey);
       if (storedRaw === null) {
         const baselineMap: Record<string, string> = {};
         leaves.forEach((l: any) => {
           const id = String(l.id || l._id || '');
           if (id) baselineMap[id] = String(l.status || 'Pending').trim();
         });
-        await AsyncStorage.setItem(HOSTEL_LEAVE_STATUS_MAP_KEY, JSON.stringify(baselineMap));
+        await AsyncStorage.setItem(statusMapKey, JSON.stringify(baselineMap));
         return [];
       }
 
@@ -619,9 +706,11 @@ export const notificationService = {
         }
       }
 
-      await AsyncStorage.setItem(HOSTEL_LEAVE_STATUS_MAP_KEY, JSON.stringify(nextMap));
+      if ((await getNotificationAccountScope()) !== accountScope) return [];
+      await AsyncStorage.setItem(statusMapKey, JSON.stringify(nextMap));
 
       if (emitImmediately && generatedAlerts.length > 0) {
+        if ((await getNotificationAccountScope()) !== accountScope) return [];
         alertListeners.forEach((listener) => {
           try {
             listener(generatedAlerts[0]);
@@ -659,7 +748,9 @@ export const notificationService = {
    */
   async getUnreadCount(): Promise<number> {
     try {
-      const lastViewed = await AsyncStorage.getItem(LAST_VIEWED_NOTICES_KEY);
+      const accountScope = await getNotificationAccountScope();
+      const lastViewedKey = getAccountScopedKey(LAST_VIEWED_NOTICES_KEY, accountScope);
+      const lastViewed = await AsyncStorage.getItem(lastViewedKey);
       const lastViewedTime = lastViewed ? new Date(lastViewed).getTime() : 0;
 
       let unread = 0;
@@ -686,6 +777,7 @@ export const notificationService = {
         });
       } catch {}
 
+      if ((await getNotificationAccountScope()) !== accountScope) return 0;
       this.notifyBadgeListeners(unread);
       return unread;
     } catch {
@@ -698,7 +790,10 @@ export const notificationService = {
    */
   async markAllAsSeen(): Promise<void> {
     try {
-      await AsyncStorage.setItem(LAST_VIEWED_NOTICES_KEY, new Date().toISOString());
+      const accountScope = await getNotificationAccountScope();
+      const lastViewedKey = getAccountScopedKey(LAST_VIEWED_NOTICES_KEY, accountScope);
+      await AsyncStorage.setItem(lastViewedKey, new Date().toISOString());
+      if ((await getNotificationAccountScope()) !== accountScope) return;
       this.notifyBadgeListeners(0);
 
       // Dismiss OS tray notifications and reset system app icon badge count
@@ -751,11 +846,13 @@ export const notificationService = {
     try {
       const todayStr = new Date().toISOString().slice(0, 10);
       const periodKey = new Date().getHours() < 12 ? 'am' : 'pm';
-      const dedupKey = `@campo_bus_5m_${todayStr}_${periodKey}`;
+      const accountScope = await getNotificationAccountScope();
+      const dedupKey = getAccountScopedKey(`@campo_bus_5m_${todayStr}_${periodKey}`, accountScope);
       const alreadySent = await AsyncStorage.getItem(dedupKey);
       if (alreadySent === '1') return;
 
       await AsyncStorage.setItem(dedupKey, '1');
+      if ((await getNotificationAccountScope()) !== accountScope) return;
 
       const title =
         minutes <= 1
@@ -810,11 +907,13 @@ export const notificationService = {
     try {
       const todayStr = new Date().toISOString().slice(0, 10);
       const periodKey = new Date().getHours() < 12 ? 'am' : 'pm';
-      const dedupKey = `@campo_bus_prev_stop_${todayStr}_${periodKey}`;
+      const accountScope = await getNotificationAccountScope();
+      const dedupKey = getAccountScopedKey(`@campo_bus_prev_stop_${todayStr}_${periodKey}`, accountScope);
       const alreadySent = await AsyncStorage.getItem(dedupKey);
       if (alreadySent === '1') return;
 
       await AsyncStorage.setItem(dedupKey, '1');
+      if ((await getNotificationAccountScope()) !== accountScope) return;
 
       const title = `${busLabel} left ${prevStopName}`;
       const body = `Your bus has departed ${prevStopName} and is heading to ${stopName}. Please get ready at your stop.`;

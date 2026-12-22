@@ -22,6 +22,7 @@ import RegistrationPendingModal from '../../src/components/RegistrationPendingMo
 import DigitalStudentIdCardModal from '../../src/components/DigitalStudentIdCardModal';
 import NotificationPopupModal from '../../src/components/NotificationPopupModal';
 import { OfflineDashboardBanner } from '../../src/components/OfflineNotice';
+import MakerSpaceArtwork from '../../src/components/MakerSpaceArtwork';
 import { useNetworkStatus } from '../../src/utils/networkStatus';
 import {
   isAllowedWhenRegistrationPending,
@@ -56,15 +57,27 @@ import {
   Contact2,
   Cake,
   PartyPopper,
+  Trophy,
 } from 'lucide-react-native';
 import { useAuth } from '../../src/context/AuthContext';
-import { SDMS_STUDENT_SECTIONS } from '../../src/components/StudentSidebarDrawer';
+import {
+  SDMS_STUDENT_SECTIONS,
+  STUDENT_MODULE_ALLOWLIST,
+} from '../../src/components/StudentSidebarDrawer';
 import StaffDashboard from '../../src/components/StaffDashboard';
 import ParentDashboardView from '../../src/components/ParentDashboardView';
 import { DashboardSkeleton } from '../../src/components/SkeletonLoader';
+import DefaultEventPoster from '../../src/components/DefaultEventPoster';
 import studentService from '../../src/services/studentService';
 import notificationService from '../../src/services/notificationService';
-import { StudentUser, StudentAttendanceData, StudentFeeDetails, Announcement } from '../../src/types';
+import {
+  StudentUser,
+  StudentAttendanceData,
+  StudentFeeDetails,
+  Announcement,
+  AnnouncementAchievementData,
+  AnnouncementAchievementStudent,
+} from '../../src/types';
 import logger from '../../src/utils/logger';
 import { getStaticFileUrl } from '../../src/config/api';
 import api from '../../src/config/api';
@@ -114,7 +127,10 @@ function StudentDashboardView() {
   const { width: screenWidth } = useWindowDimensions();
   const horizontalPadding = screenWidth < 360 ? 14 : 16;
   const contentMaxWidth = Math.min(screenWidth, 720);
-  const carouselCardWidth = Math.min(Math.max(Math.floor(screenWidth * 0.78), 250), 330);
+  const highlightCardWidth = Math.min(
+    Math.max(Math.floor((contentMaxWidth - horizontalPadding * 2 - 12) / 2), 145),
+    200
+  );
   const { user, userType, updateUser } = useAuth();
   const { isOffline, retry: retryNetwork } = useNetworkStatus();
 
@@ -125,14 +141,11 @@ function StudentDashboardView() {
   const [feeDetails, setFeeDetails] = useState<StudentFeeDetails | null>(null);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [events, setEvents] = useState<any[]>([]);
-  const [clubs, setClubs] = useState<any[]>([]);
   const [academicSummary, setAcademicSummary] = useState<any>(null);
   const [layoutSettings, setLayoutSettings] = useState<Record<string, boolean>>({});
-  const [hasInternship, setHasInternship] = useState(false);
   const [hasTransportPass, setHasTransportPass] = useState(false);
   const [transportInfo, setTransportInfo] = useState<any>(null);
   const [hasHostelAccount, setHasHostelAccount] = useState(false);
-  const [pendingFeedbackCount, setPendingFeedbackCount] = useState(0);
   const [timetableEntries, setTimetableEntries] = useState<any[]>([]);
   const [internalMarks, setInternalMarks] = useState<any[]>([]);
   const [timeTick, setTimeTick] = useState(0);
@@ -153,6 +166,8 @@ function StudentDashboardView() {
   const [searchQuery, setSearchQuery] = useState('');
   const [showRestrictionModal, setShowRestrictionModal] = useState(false);
   const [activeHighlightIdx, setActiveHighlightIdx] = useState(0);
+  const [failedEventImages, setFailedEventImages] = useState<Record<string, boolean>>({});
+  const [activeAchievementId, setActiveAchievementId] = useState<number | null>(null);
 
   useEffect(() => {
     notificationService.getUnreadCount().then(setUnreadCount);
@@ -179,13 +194,10 @@ function StudentDashboardView() {
         feeRes,
         noticesRes,
         eventsRes,
-        clubsRes,
         academicRes,
         layoutRes,
         transRes,
-        internRes,
         hostelRes,
-        fbRes,
         ttRes,
         bdayRes,
         marksRes,
@@ -195,13 +207,10 @@ function StudentDashboardView() {
         admissionNo ? studentService.getFeeDetails(admissionNo) : Promise.resolve(null),
         studentService.getAnnouncements(),
         studentService.getEvents(),
-        studentService.getClubs(),
         studentService.getAcademicContent(),
         studentService.getLayoutSettings(),
         studentService.getTransportDetails(),
-        studentService.getInternshipAssignment(),
         studentService.getHostelDetails(),
-        api.get('/student-feedback/publications'),
         api
           .get('/timetable/my-timetable', {
             params: {
@@ -247,9 +256,6 @@ function StudentDashboardView() {
         });
         setEvents(sortedEvents);
       }
-      if (clubsRes.status === 'fulfilled' && Array.isArray(clubsRes.value)) {
-        setClubs(clubsRes.value);
-      }
       if (academicRes.status === 'fulfilled' && academicRes.value) {
         setAcademicSummary(academicRes.value);
       }
@@ -263,38 +269,10 @@ function StudentDashboardView() {
         setHasTransportPass(false);
         setTransportInfo(null);
       }
-      if (internRes.status === 'fulfilled' && internRes.value) {
-        setHasInternship(true);
-      } else {
-        setHasInternship(false);
-      }
       if (hostelRes.status === 'fulfilled' && hostelRes.value?.hasHostelAccount) {
         setHasHostelAccount(true);
       } else {
         setHasHostelAccount(false);
-      }
-      if (fbRes.status === 'fulfilled' && fbRes.value?.data?.success) {
-        const nowMs = Date.now();
-        const pubs = fbRes.value.data.data || [];
-        let pendingTotal = 0;
-        for (const pub of pubs) {
-          const startMs = pub.start_date ? new Date(pub.start_date).getTime() : 0;
-          const endMs = pub.end_date ? new Date(pub.end_date).getTime() : Infinity;
-          if (pub.is_active === 0 || pub.is_active === false) continue;
-          if (startMs && nowMs < startMs) continue;
-          if (endMs && nowMs > endMs) continue;
-
-          const submitted = new Set(
-            (pub.submittedSubjects || []).map((s: string) => String(s).trim().toLowerCase())
-          );
-          for (const subj of pub.mappedStaffSubjects || []) {
-            const name = String(subj?.subjectName || '').trim().toLowerCase();
-            if (name && !submitted.has(name)) pendingTotal += 1;
-          }
-        }
-        setPendingFeedbackCount(pendingTotal);
-      } else {
-        setPendingFeedbackCount(0);
       }
       if (ttRes.status === 'fulfilled' && ttRes.value?.data) {
         const list =
@@ -407,7 +385,11 @@ function StudentDashboardView() {
 
   const noticeItems = useMemo(() => {
     return (announcements || [])
-      .filter((a) => !isExamRelated(a))
+      .filter(
+        (a) =>
+          !isExamRelated(a) &&
+          String(a.announcement_type || '').toLowerCase() !== 'achievement'
+      )
       .slice(0, 3)
       .map((a) => ({
         id: a.id,
@@ -419,6 +401,29 @@ function StudentDashboardView() {
         }`,
         raw: a,
       }));
+  }, [announcements]);
+
+  const todayAnnouncement = useMemo(() => {
+    const now = new Date();
+    const isSameLocalDay = (dateValue?: string | Date | null) => {
+      if (!dateValue) return false;
+      const d = new Date(dateValue);
+      if (Number.isNaN(d.getTime())) return false;
+      return (
+        d.getFullYear() === now.getFullYear() &&
+        d.getMonth() === now.getMonth() &&
+        d.getDate() === now.getDate()
+      );
+    };
+
+    return (
+      (announcements || []).find(
+        (a) =>
+          !isExamRelated(a) &&
+          String(a.announcement_type || '').toLowerCase() !== 'achievement' &&
+          isSameLocalDay(a.createdAt)
+      ) || null
+    );
   }, [announcements]);
 
   const eventItems = useMemo(() => {
@@ -437,11 +442,41 @@ function StudentDashboardView() {
       }));
   }, [events]);
 
-  const displayClubs = useMemo(() => {
-    if (!Array.isArray(clubs) || clubs.length === 0) return [];
-    const joined = clubs.filter((c) => c.userStatus === 'approved');
-    return { total: clubs.length, joinedCount: joined.length, joinedNames: joined.map((c) => c.name) };
-  }, [clubs]);
+  const achievementItems = useMemo(() => {
+    const items: Array<{
+      announcement: Announcement;
+      data: AnnouncementAchievementData;
+      students: AnnouncementAchievementStudent[];
+    }> = [];
+
+    announcements.forEach((announcement) => {
+      const data = announcement.achievement_data;
+      if (String(announcement.announcement_type || '').toLowerCase() !== 'achievement' || !data) return;
+
+      const students = data.students?.length
+        ? data.students
+        : data.student_name
+          ? [{
+              id: data.id,
+              student_name: data.student_name,
+              branch: data.branch,
+              year_sem: data.year_sem,
+              roll_no: data.roll_no,
+              student_photo: data.student_photo,
+            }]
+          : [];
+      const namedStudents = students.filter((student) => student.student_name?.trim());
+      if (namedStudents.length) items.push({ announcement, data, students: namedStudents });
+    });
+
+    return items.sort(
+      (left, right) =>
+        new Date(right.announcement.createdAt).getTime() -
+        new Date(left.announcement.createdAt).getTime()
+    );
+  }, [announcements]);
+  const selectedAchievement =
+    achievementItems.find((item) => item.announcement.id === activeAchievementId) || achievementItems[0];
 
   const isRegistrationCompleted = useMemo(() => {
     const reg = String(student?.registration_status || '').toLowerCase();
@@ -475,9 +510,9 @@ function StudentDashboardView() {
 
   const isEnabled = (key: string) => {
     if (!layoutSettings || Object.keys(layoutSettings).length === 0) return true;
+    if (key === 'fees') return layoutSettings.pay !== false && layoutSettings.fees !== false;
     return layoutSettings[key] !== false;
   };
-
   const attentionItems = useMemo(() => {
     const items: Array<{ key: string; title: string; subtitle: string; cta: string; route: any }> = [];
     if (!isRegistrationCompleted && isEnabled('semester-registration')) {
@@ -498,15 +533,6 @@ function StudentDashboardView() {
         route: '/(tabs)/fees',
       });
     }
-    if (isEnabled('feedback') && pendingFeedbackCount > 0) {
-      items.push({
-        key: 'feedback',
-        title: 'Faculty feedback is open',
-        subtitle: `${pendingFeedbackCount} ${pendingFeedbackCount === 1 ? 'subject' : 'subjects'} pending`,
-        cta: 'Start',
-        route: '/student-module/feedback',
-      });
-    }
     if (!isProfileVerified) {
       items.push({
         key: 'profile-verify',
@@ -517,7 +543,7 @@ function StudentDashboardView() {
       });
     }
     return items.slice(0, 4);
-  }, [isRegistrationCompleted, feeDueAmount, isProfileVerified, layoutSettings, pendingFeedbackCount]);
+  }, [isRegistrationCompleted, feeDueAmount, isProfileVerified, layoutSettings]);
 
   const menuActions = useMemo(() => {
     const iconPalette = [
@@ -535,18 +561,12 @@ function StudentDashboardView() {
       { bg: '#EDE9FE', color: '#6D28D9' }, // Violet
     ];
 
-    const excludedIds = new Set(['dashboard', 'ai-assistant', 'attendance', 'academic', 'events', 'polls', 'my-documents']);
-
     return SDMS_STUDENT_SECTIONS.flatMap((section) => section.items)
       .filter((item) => {
-        if (excludedIds.has(item.id)) return false;
-        if (item.id === 'announcements') {
-          return isEnabled('announcements') || isEnabled('events') || isEnabled('polls');
-        }
+        if (!STUDENT_MODULE_ALLOWLIST.has(item.id)) return false;
         if (!isEnabled(item.layoutKey)) return false;
         if (item.id === 'transport' && !hasTransportPass) return false;
         if (item.id === 'hostel' && !hasHostelAccount) return false;
-        if (item.id === 'internship' && !hasInternship) return false;
         return true;
       })
       .map((item, idx) => {
@@ -556,6 +576,8 @@ function StudentDashboardView() {
           route = '/(tabs)/attendance';
         } else if (item.id === 'announcements') {
           route = { pathname: '/(tabs)/announcements', params: { tab: 'announcements' } };
+        } else if (item.id === 'placements') {
+          route = '/student-module/placements';
         } else if (item.isTab && item.tabRoute) {
           route = item.tabParam
             ? { pathname: item.tabRoute, params: { tab: item.tabParam } }
@@ -563,14 +585,14 @@ function StudentDashboardView() {
         }
         return {
           key: item.id,
-          label: item.id === 'announcements' ? 'Notices & Events' : item.title,
+          label: item.title,
           route,
           iconName: item.iconName,
           iconBg: palette.bg,
           iconColor: palette.color,
         };
       });
-  }, [layoutSettings, hasInternship, hasTransportPass, hasHostelAccount]);
+  }, [layoutSettings, hasTransportPass, hasHostelAccount]);
 
   const filteredSearchActions = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -815,9 +837,11 @@ function StudentDashboardView() {
                 </TouchableOpacity>
               </View>
 
-              <Text style={styles.yourDayHighlight} numberOfLines={2}>
-                {noticeItems[0]?.title || `Today's session: ${todayAttendance.status} (${todayAttendance.dateText})`}
-              </Text>
+              {todayAnnouncement ? (
+                <Text style={styles.yourDayHighlight} numberOfLines={2}>
+                  {todayAnnouncement.title}
+                </Text>
+              ) : null}
 
               {hasTransportPass && isEnabled('transport') && (
                 <TouchableOpacity
@@ -1180,60 +1204,86 @@ function StudentDashboardView() {
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={false}
-                  snapToInterval={carouselCardWidth + 12}
+                  snapToInterval={highlightCardWidth + 12}
                   decelerationRate="fast"
                   onMomentumScrollEnd={(e) => {
-                    const idx = Math.round(e.nativeEvent.contentOffset.x / (carouselCardWidth + 12));
+                    const idx = Math.round(e.nativeEvent.contentOffset.x / (highlightCardWidth + 12));
                     setActiveHighlightIdx(idx);
                   }}
                   contentContainerStyle={{ gap: 12, paddingRight: 8 }}
                 >
                   {eventItems.map((ev) => {
-                    const rawImg = ev.raw?.banner_image || ev.raw?.image_url || ev.raw?.poster_url;
-                    const eventImageSource = rawImg
-                      ? { uri: getStaticFileUrl(rawImg) }
-                      : require('../../assets/Campo-Login-BG.webp');
+                    const rawImg = String(
+                      ev.raw?.banner_image || ev.raw?.image_url || ev.raw?.poster_url || ''
+                    ).trim();
+                    const isRenderableUrl =
+                      rawImg.length > 0 &&
+                      rawImg.toLowerCase() !== 'null' &&
+                      rawImg.toLowerCase() !== 'undefined' &&
+                      !/\.svg(\?.*)?$/i.test(rawImg);
+                    const resolvedEventUri = isRenderableUrl ? getStaticFileUrl(rawImg) : '';
+                    const eventImageKey = `${ev.id}:${resolvedEventUri}`;
+                    const showRemoteImage =
+                      Boolean(resolvedEventUri) && !failedEventImages[eventImageKey];
                     return (
-                      <ImageBackground
+                      <TouchableOpacity
                         key={ev.id}
-                        source={eventImageSource}
-                        style={[styles.highlightCard, { width: carouselCardWidth, overflow: 'hidden' }]}
-                        imageStyle={{ borderRadius: 22 }}
-                        resizeMode="cover"
+                        style={[styles.highlightCard, { width: highlightCardWidth }]}
+                        onPress={() =>
+                          navigateGuarded({
+                            pathname: '/(tabs)/announcements',
+                            params: {
+                              tab: 'events',
+                              id: String(ev.id),
+                              type: 'event',
+                              _t: String(Date.now()),
+                            },
+                          })
+                        }
+                        activeOpacity={0.9}
                       >
-                        <LinearGradient
-                          colors={['rgba(11,30,54,0.72)', 'rgba(13,59,70,0.88)']}
-                          start={{ x: 0, y: 0 }}
-                          end={{ x: 1, y: 1 }}
-                          style={StyleSheet.absoluteFillObject}
-                        />
-                        <View style={styles.highlightPill}>
-                          <Text style={styles.highlightPillText}>{ev.category}</Text>
+                        <View style={styles.highlightImage}>
+                          <DefaultEventPoster
+                            style={[StyleSheet.absoluteFillObject, styles.highlightImageStyle]}
+                          />
+                          {showRemoteImage && (
+                            <>
+                              <Image
+                                key={eventImageKey}
+                                source={{ uri: resolvedEventUri }}
+                                style={[StyleSheet.absoluteFillObject, styles.highlightImageStyle]}
+                                resizeMode="cover"
+                                onError={() =>
+                                  setFailedEventImages((previous) => ({
+                                    ...previous,
+                                    [eventImageKey]: true,
+                                  }))
+                                }
+                              />
+                              <LinearGradient
+                                colors={['rgba(11,30,54,0.32)', 'rgba(13,59,70,0.12)']}
+                                style={StyleSheet.absoluteFillObject}
+                              />
+                            </>
+                          )}
+                          <View style={styles.highlightPill}>
+                            <Text style={styles.highlightPillText} numberOfLines={1}>
+                              {ev.category === 'EVENT' ? 'EVENT' : `EVENT · ${ev.category}`}
+                            </Text>
+                          </View>
                         </View>
-                        <Text style={styles.highlightTitle} numberOfLines={2}>
-                          {ev.title}
-                        </Text>
-                        <Text style={styles.highlightSub} numberOfLines={1}>
-                          {ev.dateText} • {ev.venue}
-                        </Text>
-                        <TouchableOpacity
-                          style={styles.highlightBtn}
-                          onPress={() =>
-                            navigateGuarded({
-                              pathname: '/(tabs)/announcements',
-                              params: {
-                                tab: 'events',
-                                id: String(ev.id),
-                                type: 'event',
-                                _t: String(Date.now()),
-                              },
-                            })
-                          }
-                          activeOpacity={0.85}
-                        >
-                          <Text style={styles.highlightBtnText}>Explore</Text>
-                        </TouchableOpacity>
-                      </ImageBackground>
+                        <View style={styles.highlightCardBody}>
+                          <Text style={styles.highlightTitle} numberOfLines={1}>
+                            {ev.title}
+                          </Text>
+                          <Text style={styles.highlightSub} numberOfLines={1}>
+                            {ev.dateText} · {ev.venue}
+                          </Text>
+                          <View style={styles.highlightBtn}>
+                            <Text style={styles.highlightBtnText}>Register</Text>
+                          </View>
+                        </View>
+                      </TouchableOpacity>
                     );
                   })}
                 </ScrollView>
@@ -1254,85 +1304,166 @@ function StudentDashboardView() {
               </View>
             )}
 
-            {/* 8. SPOTLIGHT CARD */}
-            {isEnabled('crt') && (
-            <ImageBackground
-              source={require('../../assets/learn-build.webp')}
-              style={[styles.spotlightCard, { overflow: 'hidden' }]}
-              imageStyle={{ borderRadius: 22 }}
-              resizeMode="cover"
-            >
-              <LinearGradient
-                colors={['rgba(11,30,54,0.88)', 'rgba(16,42,67,0.72)']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={StyleSheet.absoluteFillObject}
-              />
-              <View style={styles.spotlightBadge}>
-                <Text style={styles.spotlightBadgeText}>✦ SPOTLIGHT</Text>
+            {/* 8. SPOTLIGHT CAROUSEL */}
+            {isEnabled('maker-space') && (
+              <View style={styles.spotlightSection}>
+                <View style={styles.sectionPlainHeader}>
+                  <View style={styles.sectionTitleGroup}>
+                    <View style={styles.tealAccentBar} />
+                    <Text style={styles.sectionTitleDark}>Spotlight</Text>
+                  </View>
+                </View>
+                <TouchableOpacity
+                  style={styles.makerSpaceSpotlightCard}
+                  onPress={() => navigateGuarded('/student-module/maker-space')}
+                  activeOpacity={0.9}
+                >
+                  <View style={styles.makerSpaceSpotlightCopy}>
+                    <Text style={styles.makerSpaceSpotlightKicker}>✦ MAKER SPACE</Text>
+                    <Text style={styles.makerSpaceSpotlightTitle}>Build anything</Text>
+                    <Text style={styles.makerSpaceSpotlightDesc} numberOfLines={2}>
+                      3D printers, laser cutter, IoT kits and mentors. Open to all.
+                    </Text>
+                    <View style={styles.makerSpaceExploreButton}>
+                      <Text style={styles.makerSpaceExploreText}>Explore</Text>
+                      <ArrowRight size={13} color="#0D806F" />
+                    </View>
+                  </View>
+                  <View style={styles.makerSpaceSpotlightArtwork} pointerEvents="none">
+                    <MakerSpaceArtwork />
+                  </View>
+                </TouchableOpacity>
               </View>
-              <Text style={styles.spotlightKicker}>CRT & PLACEMENTS</Text>
-              <Text style={styles.spotlightTitle}>Build your career</Text>
-              <Text style={styles.spotlightDesc}>
-                Coding practice, mock tests, internships and placement drives.
-              </Text>
-              <TouchableOpacity
-                style={styles.mintExploreBtn}
-                onPress={() => navigateGuarded('/student-module/crt')}
-                activeOpacity={0.88}
-              >
-                <Text style={styles.mintExploreBtnText}>Explore</Text>
-                <ArrowRight size={15} color="#0B1E36" />
-              </TouchableOpacity>
-            </ImageBackground>
             )}
 
-            {/* 9. CLUBS CARD */}
-            {isEnabled('clubs') && (
-              <ImageBackground
-                source={require('../../assets/dashboard/clubs.webp')}
-                style={[styles.clubsCard, { overflow: 'hidden' }]}
-                imageStyle={{ borderRadius: 22 }}
-                resizeMode="cover"
+            {/* 9. ACHIEVEMENT LEADERBOARD */}
+            {isEnabled('achievements') && (
+              <TouchableOpacity
+                style={styles.leaderboardCard}
+                onPress={() => navigateGuarded('/student-module/achievements')}
+                activeOpacity={1}
+                accessibilityRole="button"
+                accessibilityLabel="Open student achievement leaderboard"
               >
-                <LinearGradient
-                  colors={['rgba(15,61,62,0.86)', 'rgba(11,30,54,0.84)']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={StyleSheet.absoluteFillObject}
-                />
-                <Text style={styles.clubsKicker}>CLUBS</Text>
-                <Text style={styles.clubsTitle}>Find your tribe</Text>
-                <Text style={styles.clubsDesc}>
-                  {displayClubs && 'total' in displayClubs && displayClubs.total > 0
-                    ? `Want to join a club? ${displayClubs.total} clubs are waiting for you.`
-                    : 'Join campus clubs, workshops and student communities.'}
-                </Text>
-
-                {displayClubs && 'joinedNames' in displayClubs && displayClubs.joinedNames.length > 0 && (
-                  <View style={styles.joinedClubPill}>
-                    <Text style={styles.joinedClubPillText} numberOfLines={1}>
-                      Your clubs: {displayClubs.joinedNames.slice(0, 2).join(', ')}
-                    </Text>
+                <View style={styles.leaderboardHeader}>
+                  <View style={styles.leaderboardHeading}>
+                    <Trophy size={17} color="#D97706" fill="#FBBF24" />
+                    <Text style={styles.leaderboardTitle}>Leaderboard</Text>
                   </View>
-                )}
-
-                <View style={styles.clubsFooterRow}>
-                  <Text style={styles.clubsJoinedCount}>
-                    {displayClubs && 'total' in displayClubs
-                      ? `${displayClubs.joinedCount} of ${displayClubs.total} joined`
-                      : 'Explore communities'}
-                  </Text>
                   <TouchableOpacity
-                    style={styles.mintExploreBtn}
-                    onPress={() => navigateGuarded('/student-module/clubs')}
-                    activeOpacity={0.88}
+                    onPress={() => navigateGuarded('/student-module/achievements')}
+                    activeOpacity={0.75}
+                    accessibilityRole="button"
                   >
-                    <Text style={styles.mintExploreBtnText}>Explore clubs</Text>
-                    <ArrowRight size={15} color="#0B1E36" />
+                    <Text style={styles.leaderboardSeeAll}>See all ›</Text>
                   </TouchableOpacity>
                 </View>
-              </ImageBackground>
+
+                {selectedAchievement ? (
+                  <>
+                    <Text style={styles.leaderboardSubtitle}>
+                      {new Date(selectedAchievement.announcement.createdAt).toLocaleDateString('en-US', {
+                        month: 'long',
+                      })}
+                      {' · '}
+                      {selectedAchievement.students[0]?.branch || 'Campus'}
+                    </Text>
+                    {achievementItems.length > 1 && (
+                      <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        contentContainerStyle={styles.leaderboardTabs}
+                      >
+                        {achievementItems.map((item) => {
+                          const isActive = item.announcement.id === selectedAchievement.announcement.id;
+                          return (
+                            <TouchableOpacity
+                              key={item.announcement.id}
+                              style={[styles.leaderboardTab, isActive && styles.leaderboardTabActive]}
+                              onPress={(event) => {
+                                event.stopPropagation();
+                                setActiveAchievementId(item.announcement.id);
+                              }}
+                              activeOpacity={0.8}
+                              accessibilityRole="button"
+                              accessibilityState={{ selected: isActive }}
+                            >
+                              <Text
+                                style={[styles.leaderboardTabText, isActive && styles.leaderboardTabTextActive]}
+                                numberOfLines={1}
+                              >
+                                {item.announcement.title}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </ScrollView>
+                    )}
+
+                    <Text style={styles.leaderboardEventTitle} numberOfLines={1}>
+                      {selectedAchievement.announcement.title}
+                    </Text>
+                    <View style={styles.leaderboardStudents}>
+                      {selectedAchievement.students.slice(0, 3).map((student, index) => {
+                        const photo = student.student_photo || selectedAchievement.announcement.imageUrl;
+                        return (
+                          <View
+                            key={student.id || `${student.student_name}-${index}`}
+                            style={styles.leaderboardStudent}
+                          >
+                            <View style={styles.leaderboardAvatarFrame}>
+                              {photo ? (
+                                <Image
+                                  source={{ uri: getStaticFileUrl(photo) }}
+                                  style={styles.leaderboardAvatar}
+                                  resizeMode="cover"
+                                  accessibilityLabel={`${student.student_name} photo`}
+                                />
+                              ) : (
+                                <View style={styles.leaderboardAvatarFallback}>
+                                  <Text style={styles.leaderboardInitial}>
+                                    {student.student_name.trim().charAt(0).toUpperCase()}
+                                  </Text>
+                                </View>
+                              )}
+                            </View>
+                            <Text style={styles.leaderboardStudentName} numberOfLines={1}>
+                              {student.student_name}
+                            </Text>
+                            <Text style={styles.leaderboardStudentMeta} numberOfLines={1}>
+                              {[student.branch, student.year_sem].filter(Boolean).join(' · ') || 'Student'}
+                            </Text>
+                          </View>
+                        );
+                      })}
+                    </View>
+
+                    {(selectedAchievement.data.rank_title || selectedAchievement.data.topper_prize) && (
+                      <View style={styles.leaderboardAwardRow}>
+                        {selectedAchievement.data.rank_title && (
+                          <Text style={styles.leaderboardAward} numberOfLines={1}>
+                            {selectedAchievement.data.rank_title}
+                          </Text>
+                        )}
+                        {selectedAchievement.data.topper_prize && (
+                          <Text style={styles.leaderboardPrize} numberOfLines={1}>
+                            {selectedAchievement.data.topper_prize}
+                          </Text>
+                        )}
+                      </View>
+                    )}
+                    {selectedAchievement.students.length > 3 && (
+                      <Text style={styles.leaderboardMore}>
+                        +{selectedAchievement.students.length - 3} more achievers
+                      </Text>
+                    )}
+                  </>
+                ) : (
+                  <Text style={styles.leaderboardEmpty}>
+                    No student achievement announcements have been published yet.
+                  </Text>
+                )}
+              </TouchableOpacity>
             )}
 
             {/* 10. QUICK ACCESS 4-COLUMN GRID */}
@@ -2099,9 +2230,30 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   highlightCard: {
-    borderRadius: 22,
-    padding: 18,
-    minHeight: 165,
+    borderRadius: 20,
+    overflow: 'hidden',
+    backgroundColor: '#FFFFFF',
+    minHeight: 210,
+    shadowColor: '#0B1E36',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  highlightImage: {
+    height: 100,
+    padding: 8,
+    justifyContent: 'flex-start',
+  },
+  highlightImageStyle: {
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+  },
+  highlightCardBody: {
+    flex: 1,
+    paddingHorizontal: 10,
+    paddingTop: 10,
+    paddingBottom: 10,
     justifyContent: 'space-between',
   },
   highlightCardFull: {
@@ -2114,39 +2266,39 @@ const styles = StyleSheet.create({
   highlightPill: {
     alignSelf: 'flex-start',
     backgroundColor: '#FFFFFF',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 10,
-    marginBottom: 12,
+    maxWidth: '100%',
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 8,
   },
   highlightPillText: {
     color: '#0B1E36',
-    fontSize: 10.5,
+    fontSize: 8,
     fontFamily: FontFamily.bold,
-    letterSpacing: 0.4,
+    letterSpacing: 0.35,
   },
   highlightTitle: {
-    color: '#FFFFFF',
-    fontSize: 19,
-    fontFamily: FontFamily.bold,
-    marginBottom: 4,
+    color: '#0B1E36',
+    fontSize: 12.5,
+    fontFamily: FontFamily.semiBold,
+    marginBottom: 5,
   },
   highlightSub: {
-    color: '#CBD5E1',
-    fontSize: 12.5,
+    color: '#64748B',
+    fontSize: 10,
     fontFamily: FontFamily.regular,
-    marginBottom: 14,
+    marginBottom: 8,
   },
   highlightBtn: {
     alignSelf: 'flex-start',
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 18,
-    paddingVertical: 9,
-    borderRadius: 12,
+    backgroundColor: '#1E2B50',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
   },
   highlightBtnText: {
-    color: '#0B1E36',
-    fontSize: 13,
+    color: '#FFFFFF',
+    fontSize: 10,
     fontFamily: FontFamily.bold,
   },
   dotsRow: {
@@ -2171,106 +2323,226 @@ const styles = StyleSheet.create({
   },
 
   // Spotlight & Clubs Cards
-  spotlightCard: {
+  spotlightSection: {
+    marginBottom: 8,
+  },
+  makerSpaceSpotlightCard: {
+    width: '100%',
+    height: 135,
     borderRadius: 22,
-    padding: 20,
-    marginBottom: 16,
+    overflow: 'hidden',
+    backgroundColor: '#0D806F',
+    justifyContent: 'center',
   },
-  spotlightBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 10,
-    marginBottom: 14,
+  makerSpaceSpotlightCopy: {
+    width: '68%',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    zIndex: 2,
   },
-  spotlightBadgeText: {
-    color: '#0B1E36',
-    fontSize: 10.5,
-    fontFamily: FontFamily.bold,
-  },
-  spotlightKicker: {
-    color: '#2DD4BF',
-    fontSize: 11,
+  makerSpaceSpotlightKicker: {
+    color: '#C4FFF3',
+    fontSize: 9,
     fontFamily: FontFamily.bold,
     letterSpacing: 0.7,
-    marginBottom: 4,
+    marginBottom: 2,
   },
-  spotlightTitle: {
+  makerSpaceSpotlightTitle: {
     color: '#FFFFFF',
-    fontSize: 22,
+    fontSize: 18,
     fontFamily: FontFamily.bold,
-    marginBottom: 6,
+    lineHeight: 22,
   },
-  spotlightDesc: {
-    color: '#CBD5E1',
-    fontSize: 13,
-    fontFamily: FontFamily.regular,
-    lineHeight: 19,
-    marginBottom: 16,
+  makerSpaceSpotlightDesc: {
+    color: 'rgba(255,255,255,0.9)',
+    fontSize: 10.5,
+    fontFamily: FontFamily.medium,
+    lineHeight: 14,
+    marginTop: 2,
+    marginBottom: 8,
   },
-  mintExploreBtn: {
+  makerSpaceExploreButton: {
     alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#5EEAD4',
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    borderRadius: 12,
+    gap: 5,
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 18,
   },
-  mintExploreBtnText: {
-    color: '#0B1E36',
-    fontSize: 13.5,
+  makerSpaceExploreText: {
+    color: '#0D806F',
+    fontSize: 10,
     fontFamily: FontFamily.bold,
   },
-  clubsCard: {
+  makerSpaceSpotlightArtwork: {
+    position: 'absolute',
+    right: -38,
+    top: 0,
+    height: '100%',
+    width: '47%',
+    borderTopLeftRadius: 120,
+    borderBottomLeftRadius: 120,
+    overflow: 'hidden',
+    backgroundColor: '#0B1E36',
+  },
+  leaderboardCard: {
+    backgroundColor: '#FFFDF3',
+    borderColor: '#FCD34D',
+    borderWidth: 1,
     borderRadius: 22,
-    padding: 20,
+    padding: 14,
     marginBottom: 16,
   },
-  clubsKicker: {
-    color: '#2DD4BF',
-    fontSize: 11,
-    fontFamily: FontFamily.bold,
-    letterSpacing: 0.7,
-    marginBottom: 4,
-  },
-  clubsTitle: {
-    color: '#FFFFFF',
-    fontSize: 22,
-    fontFamily: FontFamily.bold,
-    marginBottom: 6,
-  },
-  clubsDesc: {
-    color: '#CBD5E1',
-    fontSize: 13,
-    fontFamily: FontFamily.regular,
-    marginBottom: 12,
-  },
-  joinedClubPill: {
-    alignSelf: 'flex-start',
-    backgroundColor: 'rgba(255, 255, 255, 0.14)',
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: 12,
-    marginBottom: 14,
-  },
-  joinedClubPillText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontFamily: FontFamily.medium,
-  },
-  clubsFooterRow: {
+  leaderboardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 10,
   },
-  clubsJoinedCount: {
-    color: '#CBD5E1',
-    fontSize: 13,
+  leaderboardHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  leaderboardTitle: {
+    color: '#0B1E36',
+    fontSize: 15,
+    fontFamily: FontFamily.bold,
+  },
+  leaderboardSeeAll: {
+    color: '#B45309',
+    fontSize: 11,
     fontFamily: FontFamily.semiBold,
+  },
+  leaderboardSubtitle: {
+    color: '#64748B',
+    fontSize: 11,
+    fontFamily: FontFamily.medium,
+    marginTop: 1,
+  },
+  leaderboardTabs: {
+    flexDirection: 'row',
+    gap: 6,
+    paddingVertical: 10,
+  },
+  leaderboardTab: {
+    maxWidth: 150,
+    borderWidth: 1,
+    borderColor: '#FCD34D',
+    borderRadius: 16,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  leaderboardTabActive: {
+    backgroundColor: '#1E2B50',
+    borderColor: '#1E2B50',
+  },
+  leaderboardTabText: {
+    color: '#92400E',
+    fontSize: 10,
+    fontFamily: FontFamily.semiBold,
+  },
+  leaderboardTabTextActive: {
+    color: '#FFFFFF',
+  },
+  leaderboardEventTitle: {
+    color: '#1E2B50',
+    fontSize: 12,
+    fontFamily: FontFamily.bold,
+    textAlign: 'center',
+    marginTop: 12,
+  },
+  leaderboardStudents: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-around',
+    gap: 6,
+    marginTop: 14,
+  },
+  leaderboardStudent: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: 'center',
+  },
+  leaderboardAvatarFrame: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    borderWidth: 2,
+    borderColor: '#FBBF24',
+    padding: 2,
+    marginBottom: 5,
+    backgroundColor: '#FFFFFF',
+  },
+  leaderboardAvatar: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 25,
+  },
+  leaderboardAvatarFallback: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 25,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FEF3C7',
+  },
+  leaderboardInitial: {
+    color: '#92400E',
+    fontSize: 18,
+    fontFamily: FontFamily.bold,
+  },
+  leaderboardStudentName: {
+    maxWidth: '100%',
+    color: '#1E2B50',
+    fontSize: 10,
+    fontFamily: FontFamily.semiBold,
+    textAlign: 'center',
+  },
+  leaderboardStudentMeta: {
+    maxWidth: '100%',
+    color: '#64748B',
+    fontSize: 9,
+    fontFamily: FontFamily.regular,
+    textAlign: 'center',
+    marginTop: 2,
+  },
+  leaderboardAwardRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 10,
+  },
+  leaderboardAward: {
+    color: '#92400E',
+    backgroundColor: '#FEF3C7',
+    borderRadius: 12,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    fontSize: 9,
+    fontFamily: FontFamily.bold,
+  },
+  leaderboardPrize: {
+    color: '#1E2B50',
+    fontSize: 10,
+    fontFamily: FontFamily.semiBold,
+  },
+  leaderboardMore: {
+    color: '#64748B',
+    fontSize: 10,
+    fontFamily: FontFamily.medium,
+    textAlign: 'center',
+    marginTop: 8,
+  },
+  leaderboardEmpty: {
+    color: '#64748B',
+    fontSize: 12,
+    fontFamily: FontFamily.medium,
+    textAlign: 'center',
+    paddingVertical: 22,
   },
 
   // Quick Access 4-Column Grid

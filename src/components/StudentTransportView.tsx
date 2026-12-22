@@ -17,7 +17,9 @@ import {
   Animated,
   Easing,
   AppState,
+  Share,
 } from 'react-native';
+import { useRouter } from 'expo-router';
 import { WebView } from 'react-native-webview';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -45,6 +47,7 @@ import {
   ArrowLeft,
   ArrowDown,
   Check,
+  Share2,
 } from 'lucide-react-native';
 import api from '../config/api';
 import notificationService from '../services/notificationService';
@@ -400,6 +403,7 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
   onRefresh: parentRefresh,
   onMapTouchChange,
 }) => {
+  const router = useRouter();
   const { pt } = useParentTranslation();
   const admissionNo = student?.admission_number || student?.pin_no || '';
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
@@ -1545,6 +1549,28 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
     });
   };
 
+  const handleShareTripStatus = async () => {
+    const routeLabel = activePass?.routeName || activePass?.routeId || pt('College bus route');
+    const stopLabel = activePass?.stopName || activePass?.boardingStop || '';
+    const status = busRouteProgress?.statusText || pt('Live location is not currently available');
+    try {
+      await Share.share({
+        message: [
+          `${pt('Bus status')}: ${status}`,
+          `${pt('Route')}: ${routeLabel}`,
+          stopLabel ? `${pt('Boarding stop')}: ${stopLabel}` : '',
+        ].filter(Boolean).join('\n'),
+      });
+    } catch (error) {
+      console.error('Failed to share transport status:', error);
+      SweetAlert.error(pt('Unable to Share'), pt('Please try sharing the bus status again.'));
+    }
+  };
+
+  const handleReportTransportIssue = () => {
+    router.push('/student-module/my-tickets' as any);
+  };
+
   // Open Google Maps navigation to a stop
   const handleOpenNavigation = (lat?: number, lng?: number, label?: string) => {
     if (!lat || !lng) {
@@ -2163,37 +2189,57 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
 
       {/* ── 4. DRIVER & CREW CONTACT CARD ── */}
       <View style={styles.driverCard}>
-        <View style={styles.driverLeft}>
-          <View style={[styles.driverAvatar, { backgroundColor: '#E6FBF6' }]}>
-            <User size={18} color="#0D9488" />
-          </View>
-          <View style={styles.driverInfoCol}>
-            <Text style={styles.driverLabel}>{pt('Vehicle Crew & Driver')}</Text>
-            <Text style={styles.driverName} numberOfLines={1}>
-              {driverName}
-            </Text>
-            {attendantName && (
-              <Text style={styles.attendantSub} numberOfLines={1}>
-                {pt('Attendant')}: {attendantName}
+        <View style={styles.driverTopRow}>
+          <View style={styles.driverLeft}>
+            <View style={[styles.driverAvatar, { backgroundColor: '#E6FBF6' }]}>
+              <User size={18} color="#0D9488" />
+            </View>
+            <View style={styles.driverInfoCol}>
+              <Text style={styles.driverLabel}>{pt('Vehicle Crew & Driver')}</Text>
+              <Text style={styles.driverName} numberOfLines={1}>
+                {driverName}
               </Text>
-            )}
+              {attendantName && (
+                <Text style={styles.attendantSub} numberOfLines={1}>
+                  {pt('Attendant')}: {attendantName}
+                </Text>
+              )}
+            </View>
           </View>
-        </View>
 
-        {driverPhone ? (
+          {driverPhone ? (
+            <TouchableOpacity
+              style={[styles.callBtn, { backgroundColor: '#0B1E36' }]}
+              onPress={() => handleCallDriver(driverPhone)}
+              activeOpacity={0.8}
+            >
+              <Phone size={13} color="#FFFFFF" />
+              <Text style={styles.callBtnText}>{pt('Call Driver')}</Text>
+            </TouchableOpacity>
+          ) : (
+            <View style={styles.noPhonePill}>
+              <Text style={styles.noPhoneText}>{pt('Helpline Active')}</Text>
+            </View>
+          )}
+        </View>
+        <View style={styles.driverActions}>
           <TouchableOpacity
-            style={[styles.callBtn, { backgroundColor: '#0B1E36' }]}
-            onPress={() => handleCallDriver(driverPhone)}
+            style={styles.driverActionButton}
+            onPress={handleShareTripStatus}
             activeOpacity={0.8}
           >
-            <Phone size={13} color="#FFFFFF" />
-            <Text style={styles.callBtnText}>{pt('Call Driver')}</Text>
+            <Share2 size={14} color="#0F766E" />
+            <Text style={styles.driverActionText}>{pt('Share status')}</Text>
           </TouchableOpacity>
-        ) : (
-          <View style={styles.noPhonePill}>
-            <Text style={styles.noPhoneText}>{pt('Helpline Active')}</Text>
-          </View>
-        )}
+          <TouchableOpacity
+            style={[styles.driverActionButton, styles.driverReportButton]}
+            onPress={handleReportTransportIssue}
+            activeOpacity={0.8}
+          >
+            <AlertCircle size={14} color="#B45309" />
+            <Text style={[styles.driverActionText, { color: '#B45309' }]}>{pt('Report issue')}</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* ── 6. TRANSPORT PASS DETAILS CARD (BOTTOM) ── */}
@@ -3429,11 +3475,39 @@ const styles = StyleSheet.create({
     padding: 11,
     borderWidth: 1,
     borderColor: '#E2E8F0',
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 8,
+    width: '100%',
+  },
+  driverTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
-    width: '100%',
+  },
+  driverActions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  driverActionButton: {
+    flex: 1,
+    minHeight: 36,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 8,
+    borderRadius: 9,
+    backgroundColor: '#E6FBF6',
+  },
+  driverReportButton: {
+    backgroundColor: '#FEF3C7',
+  },
+  driverActionText: {
+    color: '#0F766E',
+    fontSize: 10.5,
+    fontWeight: '700',
   },
   driverLeft: {
     flexDirection: 'row',

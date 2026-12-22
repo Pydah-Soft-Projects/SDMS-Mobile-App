@@ -246,19 +246,15 @@ export default function TabLayout() {
         case 'index':
           return layoutSettings.dashboard !== false;
         case 'attendance':
-          return layoutSettings.attendance !== false;
+          return layoutSettings.classes !== false;
         case 'fees':
-          return layoutSettings.fees !== false;
+          return layoutSettings.pay !== false;
         case 'exams':
-          return (
-            isStudent &&
-            layoutSettings.examinations !== false &&
-            layoutSettings['internal-marks'] !== false
-          );
+          return isStudent && layoutSettings.exams !== false;
         case 'announcements':
           return !isStudent && layoutSettings.announcements !== false;
         case 'profile':
-          return layoutSettings.profile !== false;
+          return layoutSettings.me !== false;
         default:
           return true;
       }

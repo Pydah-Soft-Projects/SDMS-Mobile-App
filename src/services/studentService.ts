@@ -128,6 +128,7 @@ export const studentService = {
         amount: Number(t.amount || 0),
         date: t.paymentDate || t.created_at || t.payment_date || new Date().toISOString(),
         paymentMode: t.paymentMode || t.payment_mode || t.method || 'ONLINE',
+        rawStatus: t.status,
         status:
           t.status === 'success' || t.status === 'captured' || t.status === 'active'
             ? 'SUCCESS'
@@ -143,6 +144,7 @@ export const studentService = {
         dueDate: data.dueDate,
         feeHeaders,
         transactions,
+        rawTransactions: Array.isArray(data.transactions) ? data.transactions : [],
         fees: data.fees || [],
         studentDetails: data.studentDetails || null,
         summary: data.summary || { totalFee: totalAmount, totalPaid: paidAmount, dueAmount },

@@ -61,7 +61,7 @@ export const CustomButton: React.FC<CustomButtonProps> = ({
       {...props}
     >
       {isLoading ? (
-        <ActivityIndicator color={variant === 'outline' ? '#1E3A8A' : '#FFFFFF'} />
+        <ActivityIndicator color={variant === 'outline' ? '#0B1E36' : '#FFFFFF'} />
       ) : (
         <>
           {icon}

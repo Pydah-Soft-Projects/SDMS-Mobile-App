@@ -18,11 +18,15 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  CreditCard,
   IndianRupee,
   RefreshCw,
   X,
 } from 'lucide-react-native';
+import { useRouter } from 'expo-router';
 import api from '../config/api';
+import { useAuth } from '../context/AuthContext';
+import feeService from '../services/feeService';
 import AppText from './AppText';
 import { FeesSkeleton } from './SkeletonLoader';
 
@@ -57,6 +61,70 @@ const isSupplyLikeExam = (exam: any, examType?: string) => {
     examType || exam?.openTypes?.[0] || exam?.allowedTypes?.[0] || exam?.type || '',
   ).toUpperCase();
   return t === 'SUPPLY' || t === 'IMPROVEMENT' || t === 'SPECIAL_SUPPLY';
+};
+
+const SINGLE_NOTIFICATION_TYPES = new Set([
+  'REGULAR',
+  'SUPPLY',
+  'IMPROVEMENT',
+  'SPECIAL_SUPPLY',
+]);
+
+const getAllowedExamTypes = (exam: any): string[] => {
+  const rawType = String(exam?.type || '').trim().toUpperCase();
+  const openTypes = Array.isArray(exam?.openTypes)
+    ? Array.from(
+        new Set(
+          exam.openTypes
+            .map((t: any) => String(t || '').trim().toUpperCase())
+            .filter(Boolean),
+        ),
+      )
+    : [];
+  const allowedTypes = Array.isArray(exam?.allowedTypes)
+    ? Array.from(
+        new Set(
+          exam.allowedTypes
+            .map((t: any) => String(t || '').trim().toUpperCase())
+            .filter(Boolean),
+        ),
+      )
+    : [];
+
+  // If the notification itself is explicitly for a single type (e.g. REGULAR or SUPPLY),
+  // strictly show only that type instead of showing both Regular & Supply.
+  if (rawType && SINGLE_NOTIFICATION_TYPES.has(rawType)) {
+    return [rawType];
+  }
+
+  if (openTypes.length > 0) return openTypes as string[];
+  if (allowedTypes.length > 0) return allowedTypes as string[];
+  return rawType ? [rawType] : ['REGULAR'];
+};
+
+const hasValidExamDate = (val: any): boolean => {
+  if (!val) return false;
+  const s = String(val).trim().toUpperCase();
+  if (!s || s === 'TBD' || s === 'TBA' || s === 'NULL' || s === 'UNDEFINED' || s === '—') {
+    return false;
+  }
+  const d = new Date(val);
+  return !Number.isNaN(d.getTime());
+};
+
+const hasReleasedTimetable = (exam: any): boolean => {
+  if (!exam) return false;
+  const explicitFalse =
+    exam.timetablePublished === false ||
+    exam.timetableReleased === false ||
+    exam.isTimetablePublished === false ||
+    exam.isTimetableReleased === false ||
+    String(exam.timetableStatus || '').toLowerCase() === 'draft' ||
+    String(exam.timetableStatus || '').toLowerCase() === 'unpublished';
+  if (explicitFalse) return false;
+
+  const subjects = Array.isArray(exam.subjects) ? exam.subjects : [];
+  return subjects.some((sub: any) => hasValidExamDate(sub?.examDate));
 };
 
 const gradeToPoints = (gradeRaw: any, totalMarksRaw: any): number | null => {
@@ -106,6 +174,8 @@ export default function StudentExamsAndFeesView({
   nested = false,
   showTitle = false,
 }: StudentExamsAndFeesViewProps) {
+  const router = useRouter();
+  const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<ExamTabKey>('exams');
   const [data, setData] = useState<any>(null);
   const [marksData, setMarksData] = useState<any[]>([]);
@@ -121,6 +191,8 @@ export default function StudentExamsAndFeesView({
   const [supplyPreviews, setSupplyPreviews] = useState<Record<number, any>>({});
   const [previewLoadingId, setPreviewLoadingId] = useState<number | null>(null);
   const [applyingId, setApplyingId] = useState<number | null>(null);
+  const [payingId, setPayingId] = useState<number | null>(null);
+  const [editingAppliedExamId, setEditingAppliedExamId] = useState<number | null>(null);
 
   const loadData = useCallback(
     async (silent = false) => {
@@ -178,11 +250,20 @@ export default function StudentExamsAndFeesView({
 
   const exams: any[] = data?.exams || [];
   const feeRecords: any[] = data?.feeRecords || [];
+  const eligibilityOverride: any = data?.eligibilityOverride || null;
+
+  const timetableExams = useMemo(
+    () => exams.filter((e) => hasReleasedTimetable(e)),
+    [exams],
+  );
 
   const activeTimetableExam = useMemo(() => {
-    if (exams.length === 0) return null;
-    return exams.find((e) => e.id === selectedTimetableExamId) || exams[0];
-  }, [exams, selectedTimetableExamId]);
+    if (timetableExams.length === 0) return null;
+    return (
+      timetableExams.find((e) => e.id === selectedTimetableExamId) ||
+      timetableExams[0]
+    );
+  }, [timetableExams, selectedTimetableExamId]);
 
   const countdownExam = useMemo(() => {
     const now = new Date();
@@ -271,15 +352,15 @@ export default function StudentExamsAndFeesView({
   }, [currentSemMarks, marksData]);
 
   const openExamModal = (exam: any) => {
+    const allowed = getAllowedExamTypes(exam);
+    const appType = String(exam.application?.examType || '').trim().toUpperCase();
     const defaultType =
-      exam.application?.examType ||
-      exam.openTypes?.[0] ||
-      exam.allowedTypes?.[0] ||
-      exam.type;
+      appType && allowed.includes(appType) ? appType : allowed[0] || exam.type;
     setSelectedTypes((prev) => ({
       ...prev,
-      [exam.id]: prev[exam.id] || defaultType,
+      [exam.id]: defaultType,
     }));
+    setEditingAppliedExamId(null);
     if (
       !supplySelections[exam.id] &&
       Array.isArray(exam.application?.selectedSubjectIds) &&
@@ -327,11 +408,8 @@ export default function StudentExamsAndFeesView({
   };
 
   const handleToggleSupplySubject = async (exam: any, subjectId: number) => {
-    const activeType =
-      selectedTypes[exam.id] ||
-      exam.openTypes?.[0] ||
-      exam.allowedTypes?.[0] ||
-      exam.type;
+    const allowed = getAllowedExamTypes(exam);
+    const activeType = selectedTypes[exam.id] || allowed[0] || exam.type;
     const current = supplySelections[exam.id] || [];
     const next = current.includes(subjectId)
       ? current.filter((id) => id !== subjectId)
@@ -355,11 +433,8 @@ export default function StudentExamsAndFeesView({
   };
 
   const handleApply = async (exam: any) => {
-    const activeType =
-      selectedTypes[exam.id] ||
-      exam.openTypes?.[0] ||
-      exam.allowedTypes?.[0] ||
-      exam.type;
+    const allowed = getAllowedExamTypes(exam);
+    const activeType = selectedTypes[exam.id] || allowed[0] || exam.type;
     const isSupply = isSupplyLikeExam(exam, activeType);
     const selectedIds = supplySelections[exam.id] || [];
 
@@ -379,9 +454,12 @@ export default function StudentExamsAndFeesView({
         declarationAccepted: true,
         consentAccepted: true,
       });
-      Alert.alert('Success', 'Exam application submitted successfully.');
       await loadData(true);
-      setSelectedExamId(null);
+      setEditingAppliedExamId(null);
+      Alert.alert(
+        'Application Submitted',
+        'Your exam application has been submitted. Please proceed to payment to complete registration.',
+      );
     } catch (err: any) {
       Alert.alert(
         'Application Failed',
@@ -394,14 +472,83 @@ export default function StudentExamsAndFeesView({
     }
   };
 
+  const handlePayForExam = async (exam: any) => {
+    const { totalPayable } = getExamFeeDisplay(exam);
+    const amountNum = Number(totalPayable ?? 0);
+    if (!Number.isFinite(amountNum) || amountNum <= 0) {
+      Alert.alert(
+        'Payment Unavailable',
+        'Unable to determine the payable exam fee right now. Please refresh and try again.',
+      );
+      return;
+    }
+
+    const studentAdmissionNo =
+      admissionNo ||
+      (user as any)?.admission_number ||
+      (user as any)?.pin_no ||
+      (user as any)?.admissionNumber ||
+      String((user as any)?.id || '');
+
+    setPayingId(exam.id);
+    try {
+      const activeType =
+        selectedTypes[exam.id] || getAllowedExamTypes(exam)[0] || exam.type;
+      const order = await feeService.createPaymentOrder({
+        amountInRupees: amountNum,
+        amount: amountNum,
+        studentId: String(studentAdmissionNo),
+        studentYear: exam.yearOfStudy,
+        semester: exam.semester,
+        remarks: `Exam Fee Payment - ${exam.name} (${activeType})`,
+        description: `${exam.name} (${activeType}) Exam Fee`,
+        collegeCode: (user as any)?.college_code || (user as any)?.college,
+        courseCode: (user as any)?.course_code || exam.course,
+        customerName: (user as any)?.student_name || (user as any)?.name,
+        customerEmail: (user as any)?.student_email || (user as any)?.email,
+        customerPhone: (user as any)?.student_mobile || (user as any)?.mobile,
+        returnUrl: 'https://campobuddy.pydahsoft.com/payment/return',
+      });
+
+      if (order?.success && order?.checkoutUrl) {
+        setSelectedExamId(null);
+        router.push({
+          pathname: '/payment/webview' as any,
+          params: {
+            checkoutUrl: order.checkoutUrl,
+            paymentId: order.paymentId,
+            amount: String(amountNum),
+            title: `${exam.name} (${activeType})`,
+            studentYear: String(exam.yearOfStudy || ''),
+            studentId: String(studentAdmissionNo),
+          },
+        });
+      } else {
+        Alert.alert(
+          'Payment Initialization Failed',
+          order?.error ||
+            order?.message ||
+            'Failed to initialize exam fee payment.',
+        );
+      }
+    } catch (err: any) {
+      Alert.alert(
+        'Payment Error',
+        err?.response?.data?.error ||
+          err?.response?.data?.message ||
+          err?.message ||
+          'Failed to start exam fee payment.',
+      );
+    } finally {
+      setPayingId(null);
+    }
+  };
+
   const getExamFeeDisplay = (exam: any) => {
     const fee = exam.feeSummary || {};
     const supplyPreview = supplyPreviews[exam.id];
-    const activeType =
-      selectedTypes[exam.id] ||
-      exam.openTypes?.[0] ||
-      exam.allowedTypes?.[0] ||
-      exam.type;
+    const allowed = getAllowedExamTypes(exam);
+    const activeType = selectedTypes[exam.id] || allowed[0] || exam.type;
     const isSupply = isSupplyLikeExam(exam, activeType);
     const hasSelected = (supplySelections[exam.id] || []).length > 0;
 
@@ -488,6 +635,61 @@ export default function StudentExamsAndFeesView({
       {/* TAB 1: MERGED UPCOMING + APPLY + HALL TICKETS */}
       {activeTab === 'exams' ? (
         <View style={{ gap: 14 }}>
+          {/* EMS Eligibility Status Banner */}
+          {eligibilityOverride?.found ? (
+            <View
+              style={[
+                styles.bannerCard,
+                {
+                  backgroundColor: eligibilityOverride.isEligible
+                    ? '#E6FBF6'
+                    : '#FEF2F2',
+                  borderWidth: 1,
+                  borderColor: eligibilityOverride.isEligible
+                    ? '#99F6E4'
+                    : '#FECACA',
+                },
+              ]}
+            >
+              {eligibilityOverride.isEligible ? (
+                <CheckCircle2 size={18} color="#0F766E" />
+              ) : (
+                <AlertCircle size={18} color="#B91C1C" />
+              )}
+              <View style={{ flex: 1 }}>
+                <AppText
+                  style={[
+                    styles.bannerTitle,
+                    {
+                      color: eligibilityOverride.isEligible
+                        ? '#0F766E'
+                        : '#991B1B',
+                    },
+                  ]}
+                >
+                  Exam eligibility: {eligibilityOverride.eligibilityStatus || (eligibilityOverride.isEligible ? 'Eligible' : 'Not Eligible')}
+                </AppText>
+                <AppText
+                  style={[
+                    styles.bannerSub,
+                    {
+                      color: eligibilityOverride.isEligible
+                        ? '#115E59'
+                        : '#B91C1C',
+                    },
+                  ]}
+                >
+                  {eligibilityOverride.isEligible
+                    ? eligibilityOverride.permitEndingDate
+                      ? `Permitted until ${formatDate(eligibilityOverride.permitEndingDate)}`
+                      : 'You are eligible to apply and pay for open examinations.'
+                    : eligibilityOverride.blockedReason ||
+                      'Apply and payment options are locked until cleared by EMS.'}
+                </AppText>
+              </View>
+            </View>
+          ) : null}
+
           {/* Pastel Status Banners */}
           {openRegistrationExam ? (
             <TouchableOpacity
@@ -518,13 +720,16 @@ export default function StudentExamsAndFeesView({
             >
               <View style={{ flex: 1 }}>
                 <AppText style={[styles.bannerTitle, { color: '#3730A3' }]}>
-                  {activeTimetableExam.name} timetable
+                  {activeTimetableExam.name} timetable released
                 </AppText>
                 <AppText style={[styles.bannerSub, { color: '#4F46E5' }]}>
-                  {activeTimetableExam.examinationStartDate
+                  {hasValidExamDate(activeTimetableExam.examinationStartDate)
                     ? `Starts ${formatDate(activeTimetableExam.examinationStartDate)} · `
                     : ''}
-                  {activeTimetableExam.subjects?.length || 0} subjects scheduled
+                  {(activeTimetableExam.subjects || []).filter((s: any) =>
+                    hasValidExamDate(s?.examDate),
+                  ).length}{' '}
+                  subjects scheduled
                 </AppText>
               </View>
               <ChevronRight size={18} color="#3730A3" />
@@ -617,7 +822,7 @@ export default function StudentExamsAndFeesView({
                         </AppText>
                         <View style={styles.typePill}>
                           <AppText style={styles.typePillText}>
-                            {exam.type}
+                            {getAllowedExamTypes(exam).join(' / ')}
                           </AppText>
                         </View>
                         {exam.alreadyApplied ? (
@@ -628,7 +833,7 @@ export default function StudentExamsAndFeesView({
                         ) : exam.hasPendingApplication ? (
                           <View style={styles.pendingPill}>
                             <AppText style={styles.pendingPillText}>
-                              Applied
+                              Applied · Pay
                             </AppText>
                           </View>
                         ) : null}
@@ -657,7 +862,7 @@ export default function StudentExamsAndFeesView({
             </View>
           )}
 
-          {/* Exam Timetable Section */}
+          {/* Exam Timetable Section (only shown after timetable is released) */}
           {activeTimetableExam ? (
             <View style={{ gap: 10, marginTop: 2 }}>
               <View style={styles.sectionHeader}>
@@ -665,40 +870,42 @@ export default function StudentExamsAndFeesView({
                 <AppText style={styles.sectionHeaderTitle}>Exam timetable</AppText>
               </View>
 
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.pillBar}
-              >
-                {exams.map((ex) => {
-                  const active = ex.id === activeTimetableExam.id;
-                  return (
-                    <TouchableOpacity
-                      key={ex.id}
-                      style={[
-                        styles.pillBtn,
-                        active ? styles.pillBtnActive : undefined,
-                      ]}
-                      onPress={() => setSelectedTimetableExamId(ex.id)}
-                    >
-                      <AppText
+              {timetableExams.length > 1 ? (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.pillBar}
+                >
+                  {timetableExams.map((ex) => {
+                    const active = ex.id === activeTimetableExam.id;
+                    return (
+                      <TouchableOpacity
+                        key={ex.id}
                         style={[
-                          styles.pillText,
-                          active ? styles.pillTextActive : undefined,
+                          styles.pillBtn,
+                          active ? styles.pillBtnActive : undefined,
                         ]}
+                        onPress={() => setSelectedTimetableExamId(ex.id)}
                       >
-                        {ex.name}
-                      </AppText>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
+                        <AppText
+                          style={[
+                            styles.pillText,
+                            active ? styles.pillTextActive : undefined,
+                          ]}
+                        >
+                          {ex.name}
+                        </AppText>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+              ) : null}
 
               <View style={styles.listCard}>
-                {(activeTimetableExam.subjects || []).map(
-                  (sub: any, idx: number) => {
-                    const isLast =
-                      idx === (activeTimetableExam.subjects || []).length - 1;
+                {(activeTimetableExam.subjects || [])
+                  .filter((sub: any) => hasValidExamDate(sub?.examDate))
+                  .map((sub: any, idx: number, arr: any[]) => {
+                    const isLast = idx === arr.length - 1;
                     return (
                       <View
                         key={sub.subjectId}
@@ -721,13 +928,9 @@ export default function StudentExamsAndFeesView({
                             {sub.session ? ` · ${sub.session}` : ''}
                           </AppText>
                         </View>
-                        <AppText style={styles.subjectFee}>
-                          {formatMoney(sub.fee)}
-                        </AppText>
                       </View>
                     );
-                  },
-                )}
+                  })}
               </View>
             </View>
           ) : null}
@@ -961,10 +1164,10 @@ export default function StudentExamsAndFeesView({
         <View style={styles.modalBackdrop}>
           <View style={styles.modalSheet}>
             {selectedExam ? (() => {
+              const allowedTypes = getAllowedExamTypes(selectedExam);
               const activeType =
                 selectedTypes[selectedExam.id] ||
-                selectedExam.openTypes?.[0] ||
-                selectedExam.allowedTypes?.[0] ||
+                allowedTypes[0] ||
                 selectedExam.type;
               const {
                 baseFee,
@@ -975,19 +1178,36 @@ export default function StudentExamsAndFeesView({
                 hasSelected,
               } = getExamFeeDisplay(selectedExam);
               const selectedIds = supplySelections[selectedExam.id] || [];
+              const isPaid = Boolean(selectedExam.alreadyApplied);
+              const isAppliedPendingPayment =
+                Boolean(selectedExam.hasPendingApplication) && !isPaid;
+              const isEditingSelection =
+                editingAppliedExamId === selectedExam.id;
               const showLiveCalc =
                 !isSupply ||
                 hasSelected ||
-                selectedExam.alreadyApplied ||
-                selectedExam.hasPendingApplication;
+                isPaid ||
+                isAppliedPendingPayment;
+              const canSelectSubjects =
+                isSupply &&
+                !isPaid &&
+                (!isAppliedPendingPayment || isEditingSelection);
+              const currentStep = isPaid ? 3 : isAppliedPendingPayment ? 2 : 1;
 
               return (
                 <>
                   <View style={styles.modalHeader}>
                     <View style={{ flex: 1 }}>
-                      <AppText style={styles.modalTitle}>
-                        {selectedExam.name}
-                      </AppText>
+                      <View style={styles.examTitleRow}>
+                        <AppText style={styles.modalTitle}>
+                          {selectedExam.name}
+                        </AppText>
+                        <View style={styles.typePill}>
+                          <AppText style={styles.typePillText}>
+                            {activeType}
+                          </AppText>
+                        </View>
+                      </View>
                       <AppText style={styles.modalSub}>
                         {selectedExam.course} · {selectedExam.branch} · Y
                         {selectedExam.yearOfStudy}/S{selectedExam.semester}
@@ -1005,10 +1225,72 @@ export default function StudentExamsAndFeesView({
                     showsVerticalScrollIndicator={false}
                     contentContainerStyle={styles.modalBody}
                   >
-                    {!selectedExam.alreadyApplied &&
-                    (selectedExam.openTypes || []).length > 1 ? (
+                    {/* EMS 2-step flow indicator: 1. Apply -> 2. Payment -> 3. Paid */}
+                    <View style={styles.stepStrip}>
+                      <View style={styles.stepItem}>
+                        <View
+                          style={[
+                            styles.stepDot,
+                            currentStep >= 1 ? styles.stepDotDone : undefined,
+                          ]}
+                        >
+                          {currentStep > 1 ? (
+                            <Check size={11} color="#FFFFFF" />
+                          ) : (
+                            <AppText style={styles.stepDotText}>1</AppText>
+                          )}
+                        </View>
+                        <AppText style={styles.stepLabel}>
+                          {isSupply ? 'Select & Apply' : 'Apply'}
+                        </AppText>
+                      </View>
+                      <View
+                        style={[
+                          styles.stepLine,
+                          currentStep >= 2 ? styles.stepLineActive : undefined,
+                        ]}
+                      />
+                      <View style={styles.stepItem}>
+                        <View
+                          style={[
+                            styles.stepDot,
+                            currentStep >= 2 ? styles.stepDotDone : undefined,
+                          ]}
+                        >
+                          {currentStep > 2 ? (
+                            <Check size={11} color="#FFFFFF" />
+                          ) : (
+                            <AppText style={styles.stepDotText}>2</AppText>
+                          )}
+                        </View>
+                        <AppText style={styles.stepLabel}>Pay Fee</AppText>
+                      </View>
+                      <View
+                        style={[
+                          styles.stepLine,
+                          currentStep >= 3 ? styles.stepLineActive : undefined,
+                        ]}
+                      />
+                      <View style={styles.stepItem}>
+                        <View
+                          style={[
+                            styles.stepDot,
+                            currentStep >= 3 ? styles.stepDotDone : undefined,
+                          ]}
+                        >
+                          <Check
+                            size={11}
+                            color={currentStep >= 3 ? '#FFFFFF' : '#94A3B8'}
+                          />
+                        </View>
+                        <AppText style={styles.stepLabel}>Confirmed</AppText>
+                      </View>
+                    </View>
+
+                    {/* Show notification type selector ONLY when this notification allows multiple types */}
+                    {!isPaid && !isAppliedPendingPayment && allowedTypes.length > 1 ? (
                       <View style={styles.typeSwitchRow}>
-                        {selectedExam.openTypes.map((t: string) => (
+                        {allowedTypes.map((t: string) => (
                           <TouchableOpacity
                             key={t}
                             style={[
@@ -1027,6 +1309,38 @@ export default function StudentExamsAndFeesView({
                             </AppText>
                           </TouchableOpacity>
                         ))}
+                      </View>
+                    ) : null}
+
+                    {/* Status Banner when Applied & Pending Payment */}
+                    {isAppliedPendingPayment && !isEditingSelection ? (
+                      <View style={styles.appliedBanner}>
+                        <CheckCircle2 size={18} color="#B45309" />
+                        <View style={{ flex: 1 }}>
+                          <AppText style={styles.appliedBannerTitle}>
+                            Application submitted — Payment pending
+                          </AppText>
+                          <AppText style={styles.appliedBannerSub}>
+                            {isSupply
+                              ? `${selectedIds.length} subject(s) selected for ${activeType}.`
+                              : `${activeType} exam application recorded.`}{' '}
+                            Complete payment below to confirm registration.
+                          </AppText>
+                        </View>
+                      </View>
+                    ) : null}
+
+                    {isPaid ? (
+                      <View style={styles.paidBanner}>
+                        <CheckCircle2 size={18} color="#0F766E" />
+                        <View style={{ flex: 1 }}>
+                          <AppText style={styles.paidBannerTitle}>
+                            Registration Confirmed &amp; Paid
+                          </AppText>
+                          <AppText style={styles.paidBannerSub}>
+                            Your {activeType} exam application and payment are complete.
+                          </AppText>
+                        </View>
                       </View>
                     ) : null}
 
@@ -1093,7 +1407,7 @@ export default function StudentExamsAndFeesView({
                     <View style={styles.subjectsWrap}>
                       <AppText style={styles.subjectsTitle}>
                         Subjects ({selectedExam.subjects?.length || 0})
-                        {isSupply && !selectedExam.alreadyApplied
+                        {canSelectSubjects
                           ? ' · Tap to select required subjects'
                           : ''}
                       </AppText>
@@ -1103,8 +1417,7 @@ export default function StudentExamsAndFeesView({
                           activeType === 'SUPPLY' &&
                           sub.supplyStatus &&
                           sub.supplyStatus.eligible === false;
-                        const canSelect =
-                          isSupply && !selectedExam.alreadyApplied && !ineligibleSupply;
+                        const canSelect = canSelectSubjects && !ineligibleSupply;
                         const RowWrapper: any = canSelect ? TouchableOpacity : View;
                         return (
                           <RowWrapper
@@ -1140,19 +1453,25 @@ export default function StudentExamsAndFeesView({
                                 {sub.code} — {sub.name}
                               </AppText>
                               <AppText style={styles.subjectDate}>
-                                {formatDate(sub.examDate)}
-                                {sub.session ? ` (${sub.session})` : ''}
+                                {hasValidExamDate(sub.examDate)
+                                  ? `${formatDate(sub.examDate)}${sub.session ? ` (${sub.session})` : ''}`
+                                  : 'Timetable not released yet'}
                               </AppText>
                             </View>
-                            <AppText style={styles.subjectFee}>
-                              {formatMoney(sub.fee)}
-                            </AppText>
+                            {ineligibleSupply ? (
+                              <AppText style={styles.ineligibleTag}>
+                                Not eligible
+                              </AppText>
+                            ) : isSupply && checked && !canSelectSubjects ? (
+                              <AppText style={styles.selectedTag}>Selected</AppText>
+                            ) : null}
                           </RowWrapper>
                         );
                       })}
                     </View>
 
-                    {!selectedExam.alreadyApplied && selectedExam.canApply ? (
+                    {/* Primary Action Buttons following EMS flow: Apply first -> then Pay */}
+                    {!isPaid && (!isAppliedPendingPayment || isEditingSelection) && selectedExam.canApply ? (
                       <TouchableOpacity
                         style={[
                           styles.applyBtn,
@@ -1172,12 +1491,102 @@ export default function StudentExamsAndFeesView({
                           <ActivityIndicator size="small" color="#FFFFFF" />
                         ) : (
                           <AppText style={styles.applyBtnText}>
-                            {selectedExam.hasPendingApplication
+                            {isEditingSelection
                               ? 'Update Exam Application'
                               : 'Apply for Exam'}
                           </AppText>
                         )}
                       </TouchableOpacity>
+                    ) : !isPaid && !isAppliedPendingPayment && !selectedExam.canApply ? (
+                      <View style={styles.cannotApplyBanner}>
+                        <AlertCircle size={17} color="#9A3412" />
+                        <View style={{ flex: 1 }}>
+                          <AppText style={styles.cannotApplyTitle}>
+                            Cannot apply right now
+                          </AppText>
+                          <AppText style={styles.cannotApplySub}>
+                            {(() => {
+                              const explicitReason =
+                                selectedExam.applyBlockedReason ||
+                                selectedExam.cannotApplyReason ||
+                                selectedExam.eligibilityMessage ||
+                                selectedExam.reason;
+                              if (explicitReason) return String(explicitReason);
+
+                              const now = Date.now();
+                              const start = selectedExam.applicationStartDate
+                                ? new Date(selectedExam.applicationStartDate).getTime()
+                                : NaN;
+                              const end = selectedExam.applicationEndDate
+                                ? new Date(selectedExam.applicationEndDate).getTime()
+                                : NaN;
+                              if (!Number.isNaN(start) && now < start) {
+                                return `Applications open on ${formatDate(selectedExam.applicationStartDate)}.`;
+                              }
+                              if (!Number.isNaN(end) && now > end) {
+                                return `The application window closed on ${formatDate(selectedExam.applicationEndDate)}.`;
+                              }
+                              return 'Applications are currently not open or eligible for this exam. Please check with the examination cell.';
+                            })()}
+                          </AppText>
+                        </View>
+                      </View>
+                    ) : null}
+
+                    {isAppliedPendingPayment && !isEditingSelection ? (
+                      selectedExam.canPay === false || (eligibilityOverride?.found && !eligibilityOverride.isEligible) ? (
+                        <View style={styles.cannotApplyBanner}>
+                          <AlertCircle size={17} color="#9A3412" />
+                          <View style={{ flex: 1 }}>
+                            <AppText style={styles.cannotApplyTitle}>
+                              Payment locked — Not eligible
+                            </AppText>
+                            <AppText style={styles.cannotApplySub}>
+                              {selectedExam.applyBlockedReason ||
+                                eligibilityOverride?.blockedReason ||
+                                'Your EMS eligibility status does not permit exam payment right now.'}
+                            </AppText>
+                          </View>
+                        </View>
+                      ) : (
+                        <View style={{ gap: 8 }}>
+                          <TouchableOpacity
+                            style={[
+                              styles.payBtn,
+                              payingId === selectedExam.id ? { opacity: 0.6 } : undefined,
+                            ]}
+                            disabled={payingId === selectedExam.id}
+                            onPress={() => void handlePayForExam(selectedExam)}
+                            activeOpacity={0.85}
+                          >
+                            {payingId === selectedExam.id ? (
+                              <ActivityIndicator size="small" color="#FFFFFF" />
+                            ) : (
+                              <>
+                                <CreditCard size={16} color="#2DD4BF" />
+                                <AppText style={styles.payBtnText}>
+                                  Proceed to Pay
+                                  {totalPayable != null
+                                    ? ` (${formatMoney(totalPayable)})`
+                                    : ''}
+                                </AppText>
+                              </>
+                            )}
+                          </TouchableOpacity>
+
+                          {isSupply && selectedExam.canApply ? (
+                            <TouchableOpacity
+                              style={styles.secondaryEditBtn}
+                              onPress={() => setEditingAppliedExamId(selectedExam.id)}
+                              activeOpacity={0.8}
+                            >
+                              <AppText style={styles.secondaryEditBtnText}>
+                                Update selected subjects
+                              </AppText>
+                            </TouchableOpacity>
+                          ) : null}
+                        </View>
+                      )
                     ) : null}
                   </ScrollView>
                 </>
@@ -1750,6 +2159,163 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     color: '#FFFFFF',
+  },
+  stepStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F8FAFC',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  stepItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  stepDot: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepDotDone: {
+    backgroundColor: '#0D9488',
+  },
+  stepDotText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  stepLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#334155',
+  },
+  stepLine: {
+    flex: 1,
+    height: 2,
+    backgroundColor: '#E2E8F0',
+    marginHorizontal: 6,
+    borderRadius: 1,
+  },
+  stepLineActive: {
+    backgroundColor: '#0D9488',
+  },
+  appliedBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    borderRadius: 12,
+    padding: 12,
+  },
+  appliedBannerTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#92400E',
+  },
+  appliedBannerSub: {
+    fontSize: 12,
+    color: '#B45309',
+    marginTop: 2,
+    lineHeight: 17,
+  },
+  paidBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    backgroundColor: '#F0FDFA',
+    borderWidth: 1,
+    borderColor: '#99F6E4',
+    borderRadius: 12,
+    padding: 12,
+  },
+  paidBannerTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0F766E',
+  },
+  paidBannerSub: {
+    fontSize: 12,
+    color: '#115E59',
+    marginTop: 2,
+    lineHeight: 17,
+  },
+  ineligibleTag: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#B91C1C',
+    backgroundColor: '#FEF2F2',
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  selectedTag: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#0F766E',
+    backgroundColor: '#E6FBF6',
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  payBtn: {
+    backgroundColor: '#0B1E36',
+    borderRadius: 12,
+    paddingVertical: 13,
+    flexDirection: 'row',
+    gap: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 4,
+  },
+  payBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  secondaryEditBtn: {
+    borderRadius: 12,
+    paddingVertical: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#FFFFFF',
+  },
+  secondaryEditBtnText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#334155',
+  },
+  cannotApplyBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    backgroundColor: '#FFF7ED',
+    borderWidth: 1,
+    borderColor: '#FDBA74',
+    borderRadius: 12,
+    padding: 12,
+    marginTop: 4,
+  },
+  cannotApplyTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#9A3412',
+  },
+  cannotApplySub: {
+    fontSize: 12,
+    color: '#C2410C',
+    marginTop: 2,
+    lineHeight: 17,
   },
   errorCard: {
     backgroundColor: '#FEF2F2',

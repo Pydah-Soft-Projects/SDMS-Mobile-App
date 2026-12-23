@@ -37,7 +37,9 @@ export default function StudentModuleScreen() {
   }, []);
 
   const isAllowedStudentModule =
-    STUDENT_MODULE_ALLOWLIST.has(moduleItem.id) || moduleId === 'feedback';
+    STUDENT_MODULE_ALLOWLIST.has(moduleItem.id) ||
+    moduleId === 'feedback' ||
+    moduleId === 'semester-registration';
   const isDisabledByLayout =
     userType === 'student' &&
     (!isAllowedStudentModule ||

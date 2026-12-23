@@ -1,8 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import { View, StyleSheet, ScrollView, TouchableOpacity, Text, Platform } from 'react-native';
+import {
+  View,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  Text,
+  Platform,
+  Image,
+} from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ArrowLeft, KeyRound, CheckCircle2 } from 'lucide-react-native';
+import { StatusBar } from 'expo-status-bar';
+import { ChevronLeft, CheckCircle2, User, Hash, Phone } from 'lucide-react-native';
 import CustomButton from '../../src/components/CustomButton';
 import authService, {
   ForgotPasswordRateLimitState,
@@ -15,6 +24,9 @@ import ForgotPasswordAttemptsBanner, {
   isForgotPasswordRateLimited,
 } from '../../src/components/ForgotPasswordAttemptsBanner';
 import SweetAlert from '../../src/components/SweetAlert';
+import { FontFamily } from '../../src/theme/typography';
+
+const STEPS = ['PIN number', 'Verify details', 'SMS sent'];
 
 const formatResetResponseMessage = (
   baseMessage: string,
@@ -85,6 +97,7 @@ export default function ForgotPasswordDetailsScreen() {
   }, [rateLimit.retryUntil]);
 
   const sendDisabled = sending || isForgotPasswordRateLimited(rateLimit, now);
+  const activeStep = sentMessage ? 2 : 1;
 
   const handleSendOtp = async () => {
     if (!pinNumber) {
@@ -137,84 +150,162 @@ export default function ForgotPasswordDetailsScreen() {
   };
 
   return (
-    <ScrollView
-      contentContainerStyle={[
-        styles.container,
-        { paddingTop: Math.max(insets.top + 12, 48), paddingBottom: Math.max(insets.bottom + 24, 40) },
-      ]}
-      keyboardShouldPersistTaps="handled"
-    >
-      <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-        <ArrowLeft size={24} color="#1E3A8A" />
-      </TouchableOpacity>
-
-      <View style={styles.header}>
-        <View style={styles.iconCircle}>
-          <KeyRound size={32} color="#1E3A8A" />
-        </View>
-        <Text style={styles.title}>Reset Password</Text>
-        <Text style={styles.subtitle}>
-          Confirm your details below, then click Send OTP to receive your new password via SMS.
-        </Text>
-      </View>
-
-      {!sentMessage && <ForgotPasswordAttemptsBanner rateLimit={rateLimit} />}
-
-      <View style={styles.detailsCard}>
-        <View style={styles.detailRow}>
-          <Text style={styles.detailLabel}>Name</Text>
-          <Text style={styles.detailValue} numberOfLines={2}>
-            {studentName}
-          </Text>
-        </View>
-
-        <View style={styles.divider} />
-
-        <View style={styles.detailRow}>
-          <Text style={styles.detailLabel}>PIN Number</Text>
-          <Text style={[styles.detailValue, styles.monoValue]}>{pinNumber || 'Not available'}</Text>
-        </View>
-
-        <View style={styles.divider} />
-
-        <View style={styles.detailRow}>
-          <Text style={styles.detailLabel}>Phone Number</Text>
-          <Text style={[styles.phoneValue, styles.monoValue]}>{maskedPhone}</Text>
-        </View>
-      </View>
-
-      {sentMessage ? (
-        <View style={styles.successBox}>
-          <View style={styles.successHeader}>
-            <CheckCircle2 size={20} color="#15803D" />
-            <Text style={styles.successTitle}>OTP Sent</Text>
-          </View>
-          <Text style={styles.successText}>{sentMessage}</Text>
-          <CustomButton
-            title="Return to Login"
-            onPress={() => router.replace('/(auth)/login')}
-            style={{ marginTop: 18 }}
-          />
-        </View>
-      ) : (
-        <View style={styles.buttonRow}>
-          <CustomButton
-            title="Back"
-            variant="outline"
+    <View style={styles.screen}>
+      <StatusBar style="light" />
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        bounces={false}
+      >
+        {/* Dark Navy Hero Header */}
+        <View
+          style={[
+            styles.heroHeader,
+            { paddingTop: Math.max(insets.top, 16) + 8 },
+          ]}
+        >
+          <TouchableOpacity
             onPress={() => router.back()}
-            disabled={sending}
-            style={styles.backActionBtn}
-          />
-          <CustomButton
-            title="Send OTP"
-            onPress={handleSendOtp}
-            isLoading={sending}
-            disabled={sendDisabled}
-            style={styles.sendActionBtn}
-          />
+            style={styles.backBtn}
+            activeOpacity={0.8}
+            accessibilityLabel="Go back"
+          >
+            <ChevronLeft size={20} color="#FFFFFF" />
+          </TouchableOpacity>
+
+          <View style={styles.heroCenter}>
+            <Image
+              source={require('../../assets/campo-logo-white.png')}
+              style={styles.logo}
+              resizeMode="contain"
+            />
+            <Text style={styles.heroTitle}>Reset your password</Text>
+            <Text style={styles.heroSubtitle}>
+              {sentMessage
+                ? 'Check your registered mobile for the SMS.'
+                : 'Confirm your details below, then tap Send OTP.'}
+            </Text>
+          </View>
         </View>
-      )}
-    </ScrollView>
+
+        {/* Rounded White Bottom Sheet */}
+        <View
+          style={[
+            styles.sheetCard,
+            { paddingBottom: Math.max(insets.bottom, 16) + 16 },
+          ]}
+        >
+          {/* 3-Step Horizontal Progress Bar */}
+          <View style={styles.progressRow}>
+            {STEPS.map((label, idx) => {
+              const isActiveOrDone = idx <= activeStep;
+              return (
+                <View key={label} style={styles.progressCol}>
+                  <View
+                    style={[
+                      styles.progressBar,
+                      isActiveOrDone
+                        ? styles.progressBarActive
+                        : styles.progressBarIdle,
+                    ]}
+                  />
+                  <Text
+                    style={[
+                      styles.progressLabel,
+                      isActiveOrDone && styles.progressLabelActive,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {label}
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
+
+          <Text style={styles.stepTitle}>
+            {sentMessage ? 'Password sent' : 'Confirm your account'}
+          </Text>
+
+          {!sentMessage && <ForgotPasswordAttemptsBanner rateLimit={rateLimit} />}
+
+          <View style={styles.detailsCard}>
+            <View style={styles.detailRow}>
+              <View style={styles.detailLabelGroup}>
+                <View style={styles.rowIconBox}>
+                  <User size={14} color="#0D9488" />
+                </View>
+                <Text style={styles.detailLabel}>Name</Text>
+              </View>
+              <Text style={styles.detailValue} numberOfLines={2}>
+                {studentName}
+              </Text>
+            </View>
+
+            <View style={styles.divider} />
+
+            <View style={styles.detailRow}>
+              <View style={styles.detailLabelGroup}>
+                <View style={styles.rowIconBox}>
+                  <Hash size={14} color="#0D9488" />
+                </View>
+                <Text style={styles.detailLabel}>PIN Number</Text>
+              </View>
+              <Text style={[styles.detailValue, styles.monoValue]}>
+                {pinNumber || 'Not available'}
+              </Text>
+            </View>
+
+            <View style={styles.divider} />
+
+            <View style={styles.detailRow}>
+              <View style={styles.detailLabelGroup}>
+                <View style={styles.rowIconBox}>
+                  <Phone size={14} color="#0D9488" />
+                </View>
+                <Text style={styles.detailLabel}>Phone Number</Text>
+              </View>
+              <Text style={[styles.phoneValue, styles.monoValue]}>{maskedPhone}</Text>
+            </View>
+          </View>
+
+          {sentMessage ? (
+            <View style={styles.successBox}>
+              <View style={styles.successHeader}>
+                <CheckCircle2 size={20} color="#0F766E" />
+                <Text style={styles.successTitle}>OTP Sent</Text>
+              </View>
+              <Text style={styles.successText}>{sentMessage}</Text>
+              <CustomButton
+                title="Return to Login"
+                onPress={() => router.replace('/(auth)/login')}
+                style={styles.returnBtn}
+                textStyle={styles.primaryBtnText}
+              />
+            </View>
+          ) : (
+            <View style={styles.buttonRow}>
+              <CustomButton
+                title="Back"
+                variant="outline"
+                onPress={() => router.back()}
+                disabled={sending}
+                style={styles.backActionBtn}
+              />
+              <CustomButton
+                title="Send OTP"
+                onPress={handleSendOtp}
+                isLoading={sending}
+                disabled={sendDisabled}
+                style={styles.sendActionBtn}
+                textStyle={styles.primaryBtnText}
+              />
+            </View>
+          )}
+        </View>
+      </ScrollView>
+    </View>
   );
 }
 
@@ -225,72 +316,138 @@ const monoFont = Platform.select({
 });
 
 const styles = StyleSheet.create({
-  container: {
+  screen: {
+    flex: 1,
+    backgroundColor: '#0B1E36',
+  },
+  scrollContent: {
     flexGrow: 1,
-    paddingHorizontal: 24,
-    backgroundColor: '#FFFFFF',
+  },
+  heroHeader: {
+    backgroundColor: '#0B1E36',
+    paddingHorizontal: 22,
+    paddingBottom: 28,
   },
   backBtn: {
-    padding: 8,
-    marginBottom: 20,
-    alignSelf: 'flex-start',
-  },
-  header: {
-    alignItems: 'center',
-    marginBottom: 24,
-  },
-  iconCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: '#EEF2FF',
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 16,
+    marginBottom: 14,
   },
-  title: {
-    fontSize: 22,
-    fontWeight: '700',
-    color: '#0F172A',
+  heroCenter: {
+    alignItems: 'center',
   },
-  subtitle: {
-    fontSize: 14,
-    color: '#64748B',
+  logo: {
+    width: 196,
+    height: 58,
+    marginBottom: 14,
+  },
+  heroTitle: {
+    fontFamily: FontFamily.heading,
+    fontSize: 25,
+    color: '#FFFFFF',
+    textAlign: 'center',
+    letterSpacing: -0.3,
+  },
+  heroSubtitle: {
+    fontFamily: FontFamily.regular,
+    fontSize: 13.5,
+    color: '#CBD5E1',
     textAlign: 'center',
     marginTop: 8,
-    lineHeight: 20,
+    lineHeight: 19,
+    maxWidth: 300,
+  },
+  sheetCard: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 34,
+    borderTopRightRadius: 34,
+    paddingHorizontal: 24,
+    paddingTop: 22,
+  },
+  progressRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 26,
+  },
+  progressCol: {
+    flex: 1,
+    gap: 6,
+  },
+  progressBar: {
+    height: 3.5,
+    borderRadius: 99,
+  },
+  progressBarActive: {
+    backgroundColor: '#13B9A7',
+  },
+  progressBarIdle: {
+    backgroundColor: '#E2E8F0',
+  },
+  progressLabel: {
+    fontFamily: FontFamily.regular,
+    fontSize: 11.5,
+    color: '#64748B',
+  },
+  progressLabelActive: {
+    fontFamily: FontFamily.bold,
+    color: '#0B1E36',
+  },
+  stepTitle: {
+    fontFamily: FontFamily.heading,
+    fontSize: 20,
+    color: '#0B1E36',
+    marginBottom: 18,
+    letterSpacing: -0.2,
   },
   detailsCard: {
     backgroundColor: '#F8FAFC',
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    borderRadius: 16,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
+    borderRadius: 20,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
   },
   detailRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 12,
+    paddingVertical: 13,
     gap: 12,
   },
+  detailLabelGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+  },
+  rowIconBox: {
+    width: 28,
+    height: 28,
+    borderRadius: 9,
+    backgroundColor: '#E6FBF6',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   detailLabel: {
-    fontSize: 14,
+    fontFamily: FontFamily.regular,
+    fontSize: 13,
     color: '#64748B',
-    fontWeight: '500',
   },
   detailValue: {
     flex: 1,
     textAlign: 'right',
-    fontSize: 15,
-    color: '#0F172A',
-    fontWeight: '700',
+    fontFamily: FontFamily.bold,
+    fontSize: 14,
+    color: '#0B1E36',
   },
   phoneValue: {
-    fontSize: 15,
-    color: '#0F172A',
-    fontWeight: '700',
+    fontFamily: FontFamily.bold,
+    fontSize: 14,
+    color: '#0B1E36',
     letterSpacing: 0.6,
   },
   monoValue: {
@@ -307,17 +464,34 @@ const styles = StyleSheet.create({
   },
   backActionBtn: {
     flex: 1,
+    borderRadius: 28,
+    height: 52,
+    borderColor: '#0B1E36',
   },
   sendActionBtn: {
     flex: 2,
+    borderRadius: 28,
+    height: 52,
+    backgroundColor: '#0B1E36',
+  },
+  returnBtn: {
+    marginTop: 16,
+    borderRadius: 28,
+    height: 52,
+    backgroundColor: '#0B1E36',
+  },
+  primaryBtnText: {
+    fontFamily: FontFamily.bold,
+    fontSize: 15,
+    color: '#FFFFFF',
   },
   successBox: {
-    backgroundColor: '#F0FDF4',
+    backgroundColor: '#F0FDFA',
     borderWidth: 1,
-    borderColor: '#86EFAC',
-    borderRadius: 12,
-    padding: 20,
-    marginTop: 20,
+    borderColor: '#99F6E4',
+    borderRadius: 20,
+    padding: 18,
+    marginTop: 18,
   },
   successHeader: {
     flexDirection: 'row',
@@ -326,13 +500,14 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   successTitle: {
+    fontFamily: FontFamily.bold,
     fontSize: 16,
-    fontWeight: '700',
-    color: '#15803D',
+    color: '#0F766E',
   },
   successText: {
-    fontSize: 14,
-    color: '#166534',
-    lineHeight: 22,
+    fontFamily: FontFamily.regular,
+    fontSize: 13.5,
+    color: '#115E59',
+    lineHeight: 20,
   },
 });

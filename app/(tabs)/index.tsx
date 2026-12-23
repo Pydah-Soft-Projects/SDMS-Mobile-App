@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useCallback, useEffect, useState, useMemo } from 'react';
 import {
   View,
   StyleSheet,
@@ -14,7 +14,7 @@ import {
   TextInput,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -68,6 +68,7 @@ import StaffDashboard from '../../src/components/StaffDashboard';
 import ParentDashboardView from '../../src/components/ParentDashboardView';
 import { DashboardSkeleton } from '../../src/components/SkeletonLoader';
 import DefaultEventPoster from '../../src/components/DefaultEventPoster';
+import { computeYearFeeDue } from '../../src/components/StudentFeesView';
 import studentService from '../../src/services/studentService';
 import notificationService from '../../src/services/notificationService';
 import {
@@ -233,7 +234,7 @@ function StudentDashboardView() {
         if (
           liveRegStatus &&
           String(liveRegStatus).trim().toLowerCase() !==
-            String((user as any)?.registration_status || '').trim().toLowerCase()
+          String((user as any)?.registration_status || '').trim().toLowerCase()
         ) {
           updateUser({ registration_status: liveRegStatus });
         }
@@ -293,7 +294,7 @@ function StudentDashboardView() {
           const seen = await AsyncStorage.getItem(dismissKey);
           if (!seen) {
             setShowBirthdayPopup(true);
-            AsyncStorage.setItem(dismissKey, '1').catch(() => {});
+            AsyncStorage.setItem(dismissKey, '1').catch(() => { });
           }
         }
       }
@@ -314,6 +315,23 @@ function StudentDashboardView() {
     if (!user) return;
     loadAllStudentData();
   }, [user]);
+
+  useFocusEffect(
+    useCallback(() => {
+      const admissionNo = (user as any)?.admission_number || (user as any)?.pin_no;
+      if (!admissionNo) return;
+      let cancelled = false;
+      studentService
+        .getFeeDetails(admissionNo)
+        .then((res) => {
+          if (!cancelled && res) setFeeDetails(res);
+        })
+        .catch(() => {});
+      return () => {
+        cancelled = true;
+      };
+    }, [user])
+  );
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -381,7 +399,61 @@ function StudentDashboardView() {
     return { status, dateText };
   }, [attendance]);
 
-  const feeDueAmount = Number((feeDetails as any)?.dueAmount ?? (feeDetails as any)?.summary?.dueAmount ?? 0);
+  const currentAcademicYear = useMemo(() => {
+    const details = (feeDetails as any)?.studentDetails;
+    const feesList: any[] = Array.isArray((feeDetails as any)?.fees)
+      ? (feeDetails as any).fees
+      : [];
+    const txList: any[] = Array.isArray((feeDetails as any)?.transactions)
+      ? (feeDetails as any).transactions
+      : [];
+    const rawDuration = Number(
+      details?.totalYears ||
+      details?.courseDuration ||
+      (user as any)?.total_years ||
+      (user as any)?.course_duration ||
+      0
+    );
+    const maxObservedYear = Math.max(
+      0,
+      Number(details?.currentYear || 0),
+      Number((user as any)?.current_year || (user as any)?.currentYear || 0),
+      ...feesList.map((f: any) => Number(f?.studentYear) || 0),
+      ...txList.map((t: any) => Number(t?.studentYear) || 0)
+    );
+    const totalCourseYears = Math.max(1, rawDuration || maxObservedYear || 4);
+    const curr =
+      Number(details?.currentYear) ||
+      Number((user as any)?.current_year) ||
+      Number((user as any)?.currentYear) ||
+      1;
+    return Math.min(Math.max(1, curr), totalCourseYears);
+  }, [feeDetails, user]);
+
+  // Dashboard uses the exact same raw API arrays and per-invoice calculation as the Fee Page hero card
+  const feeDueAmount = useMemo(() => {
+    const feesList: any[] = Array.isArray((feeDetails as any)?.fees)
+      ? (feeDetails as any).fees
+      : [];
+    const txList: any[] = Array.isArray((feeDetails as any)?.rawTransactions)
+      ? (feeDetails as any).rawTransactions
+      : Array.isArray((feeDetails as any)?.transactions)
+      ? (feeDetails as any).transactions
+      : [];
+
+    if (feesList.length > 0) {
+      return computeYearFeeDue(
+        feesList,
+        txList,
+        currentAcademicYear,
+        currentAcademicYear
+      );
+    }
+
+    return Number(
+      (feeDetails as any)?.dueAmount ?? (feeDetails as any)?.summary?.dueAmount ?? 0
+    );
+  }, [feeDetails, currentAcademicYear]);
 
   const noticeItems = useMemo(() => {
     return (announcements || [])
@@ -394,11 +466,10 @@ function StudentDashboardView() {
       .map((a) => ({
         id: a.id,
         title: a.title,
-        subtitle: `${a.category || 'Notice'} • ${
-          a.createdAt
-            ? new Date(a.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-            : 'Recent'
-        }`,
+        subtitle: `${a.category || 'Notice'} • ${a.createdAt
+          ? new Date(a.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+          : 'Recent'
+          }`,
         raw: a,
       }));
   }, [announcements]);
@@ -457,13 +528,13 @@ function StudentDashboardView() {
         ? data.students
         : data.student_name
           ? [{
-              id: data.id,
-              student_name: data.student_name,
-              branch: data.branch,
-              year_sem: data.year_sem,
-              roll_no: data.roll_no,
-              student_photo: data.student_photo,
-            }]
+            id: data.id,
+            student_name: data.student_name,
+            branch: data.branch,
+            year_sem: data.year_sem,
+            roll_no: data.roll_no,
+            student_photo: data.student_photo,
+          }]
           : [];
       const namedStudents = students.filter((student) => student.student_name?.trim());
       if (namedStudents.length) items.push({ announcement, data, students: namedStudents });
@@ -965,113 +1036,113 @@ function StudentDashboardView() {
 
             {/* 4. ATTENDANCE & FEES DUE 2-COLUMN ROW */}
             {(isEnabled('attendance') || isEnabled('fees')) && (
-            <View style={styles.twoColRow}>
-              {/* Attendance Card */}
-              {isEnabled('attendance') && (
-              <TouchableOpacity
-                style={styles.attendanceCard}
-                onPress={() => navigateGuarded('/(tabs)/attendance')}
-                activeOpacity={0.88}
-              >
-                <Text style={styles.metricLabel}>Attendance</Text>
-                <View style={styles.attendanceRingRow}>
-                  <View style={styles.ringOuter}>
-                    <View style={styles.ringInner} />
-                  </View>
-                  <Text style={styles.metricBigValue}>
-                    {attendanceStats.pct === null ? '—' : `${attendanceStats.pct}%`}
-                  </Text>
-                </View>
-                <Text style={styles.attendanceSubTeal} numberOfLines={1}>
-                  {attendanceStats.total > 0
-                    ? `${attendanceStats.present} of ${attendanceStats.total} classes`
-                    : todayAttendance.status}
-                </Text>
-              </TouchableOpacity>
-              )}
+              <View style={styles.twoColRow}>
+                {/* Attendance Card */}
+                {isEnabled('attendance') && (
+                  <TouchableOpacity
+                    style={styles.attendanceCard}
+                    onPress={() => navigateGuarded('/(tabs)/attendance')}
+                    activeOpacity={0.88}
+                  >
+                    <Text style={styles.metricLabel}>Attendance</Text>
+                    <View style={styles.attendanceRingRow}>
+                      <View style={styles.ringOuter}>
+                        <View style={styles.ringInner} />
+                      </View>
+                      <Text style={styles.metricBigValue}>
+                        {attendanceStats.pct === null ? '—' : `${attendanceStats.pct}%`}
+                      </Text>
+                    </View>
+                    <Text style={styles.attendanceSubTeal} numberOfLines={1}>
+                      {attendanceStats.total > 0
+                        ? `${attendanceStats.present} of ${attendanceStats.total} classes`
+                        : todayAttendance.status}
+                    </Text>
+                  </TouchableOpacity>
+                )}
 
-              {/* Fees Due Card */}
-              {isEnabled('fees') && (
-              <View style={styles.feesDueCard}>
-                <Text style={styles.feesDueLabel}>Fees due</Text>
-                <Text style={styles.metricBigValue} numberOfLines={1} adjustsFontSizeToFit>
-                  ₹{feeDueAmount.toLocaleString('en-IN')}
-                </Text>
-                <Text style={styles.feesDueSub} numberOfLines={1}>
-                  {feeDueAmount > 0 ? 'Pending balance' : 'All dues cleared'}
-                </Text>
-                <TouchableOpacity
-                  style={styles.payNowBtn}
-                  onPress={() => navigateGuarded('/(tabs)/fees')}
-                  activeOpacity={0.88}
-                >
-                  <Text style={styles.payNowBtnText}>
-                    {feeDueAmount > 0 ? 'Pay now' : 'View fees'}
-                  </Text>
-                </TouchableOpacity>
+                {/* Fees Due Card */}
+                {isEnabled('fees') && (
+                  <View style={styles.feesDueCard}>
+                    <Text style={styles.feesDueLabel}>Fees due</Text>
+                    <Text style={styles.metricBigValue} numberOfLines={1} adjustsFontSizeToFit>
+                      ₹{feeDueAmount.toLocaleString('en-IN')}
+                    </Text>
+                    <Text style={styles.feesDueSub} numberOfLines={1}>
+                      {feeDueAmount > 0 ? 'Pending balance' : 'All dues cleared'}
+                    </Text>
+                    <TouchableOpacity
+                      style={styles.payNowBtn}
+                      onPress={() => navigateGuarded('/(tabs)/fees')}
+                      activeOpacity={0.88}
+                    >
+                      <Text style={styles.payNowBtnText}>
+                        {feeDueAmount > 0 ? 'Pay now' : 'View fees'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
               </View>
-              )}
-            </View>
             )}
 
             {/* 5. NOTICE BOARD CARD */}
             {isEnabled('announcements') && (
-            <View style={styles.sectionCard}>
-              <View style={styles.sectionCardHeader}>
-                <View style={styles.sectionTitleGroup}>
-                  <View style={styles.tealAccentBar} />
-                  <Text style={styles.sectionTitleDark}>Notice board</Text>
+              <View style={styles.sectionCard}>
+                <View style={styles.sectionCardHeader}>
+                  <View style={styles.sectionTitleGroup}>
+                    <View style={styles.tealAccentBar} />
+                    <Text style={styles.sectionTitleDark}>Notice board</Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => navigateGuarded('/(tabs)/announcements')}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={styles.sectionCountTeal}>See all ›</Text>
+                  </TouchableOpacity>
                 </View>
-                <TouchableOpacity
-                  onPress={() => navigateGuarded('/(tabs)/announcements')}
-                  activeOpacity={0.75}
-                >
-                  <Text style={styles.sectionCountTeal}>See all ›</Text>
-                </TouchableOpacity>
-              </View>
 
-              {noticeItems.length > 0 ? (
-                <View style={styles.noticeList}>
-                  {noticeItems.map((n, idx) => (
-                    <TouchableOpacity
-                      key={n.id}
-                      style={[
-                        styles.noticeRow,
-                        idx < noticeItems.length - 1 && styles.rowDivider,
-                      ]}
-                      onPress={() =>
-                        navigateGuarded({
-                          pathname: '/(tabs)/announcements',
-                          params: {
-                            tab: 'announcements',
-                            id: String(n.id),
-                            type: 'announcement',
-                            _t: String(Date.now()),
-                          },
-                        })
-                      }
-                      activeOpacity={0.8}
-                    >
-                      <View style={styles.pdfBadge}>
-                        <Text style={styles.pdfBadgeText}>NEW</Text>
-                        <View style={styles.pdfBadgeDot} />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.noticeTitle} numberOfLines={1}>
-                          {n.title}
-                        </Text>
-                        <Text style={styles.noticeSub} numberOfLines={1}>
-                          {n.subtitle}
-                        </Text>
-                      </View>
-                      <ChevronRight size={17} color="#64748B" />
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              ) : (
-                <Text style={styles.emptyCardNote}>No recent notices posted.</Text>
-              )}
-            </View>
+                {noticeItems.length > 0 ? (
+                  <View style={styles.noticeList}>
+                    {noticeItems.map((n, idx) => (
+                      <TouchableOpacity
+                        key={n.id}
+                        style={[
+                          styles.noticeRow,
+                          idx < noticeItems.length - 1 && styles.rowDivider,
+                        ]}
+                        onPress={() =>
+                          navigateGuarded({
+                            pathname: '/(tabs)/announcements',
+                            params: {
+                              tab: 'announcements',
+                              id: String(n.id),
+                              type: 'announcement',
+                              _t: String(Date.now()),
+                            },
+                          })
+                        }
+                        activeOpacity={0.8}
+                      >
+                        <View style={styles.pdfBadge}>
+                          <Text style={styles.pdfBadgeText}>NEW</Text>
+                          <View style={styles.pdfBadgeDot} />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.noticeTitle} numberOfLines={1}>
+                            {n.title}
+                          </Text>
+                          <Text style={styles.noticeSub} numberOfLines={1}>
+                            {n.subtitle}
+                          </Text>
+                        </View>
+                        <ChevronRight size={17} color="#64748B" />
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                ) : (
+                  <Text style={styles.emptyCardNote}>No recent notices posted.</Text>
+                )}
+              </View>
             )}
 
             {/* 6. EXAM DESK CARD (only shown when real exam or marks data exists & enabled) */}
@@ -1079,111 +1150,111 @@ function StudentDashboardView() {
               (Boolean(academicSummary?.upcomingExam) ||
                 internalMarks.length > 0 ||
                 announcements.some((a) => isExamRelated(a))) && (
-              <View style={styles.sectionCard}>
-                <View style={styles.sectionCardHeader}>
-                  <View style={styles.sectionTitleGroup}>
-                    <View style={styles.tealAccentBar} />
-                    <Text style={styles.sectionTitleDark}>Exam Desk</Text>
+                <View style={styles.sectionCard}>
+                  <View style={styles.sectionCardHeader}>
+                    <View style={styles.sectionTitleGroup}>
+                      <View style={styles.tealAccentBar} />
+                      <Text style={styles.sectionTitleDark}>Exam Desk</Text>
+                    </View>
+                    <TouchableOpacity
+                      onPress={() => navigateGuarded('/(tabs)/exams')}
+                      activeOpacity={0.75}
+                    >
+                      <Text style={styles.sectionCountTeal}>See all ›</Text>
+                    </TouchableOpacity>
                   </View>
-                  <TouchableOpacity
-                    onPress={() => navigateGuarded('/(tabs)/exams')}
-                    activeOpacity={0.75}
-                  >
-                    <Text style={styles.sectionCountTeal}>See all ›</Text>
-                  </TouchableOpacity>
-                </View>
 
-                {academicSummary?.upcomingExam ? (
-                  <View style={styles.examBanner}>
-                    <Text style={styles.examBannerNum}>{semester || '—'}</Text>
-                    <Text style={styles.examBannerText}>
-                      {academicSummary.upcomingExam}
-                    </Text>
-                  </View>
-                ) : null}
+                  {academicSummary?.upcomingExam ? (
+                    <View style={styles.examBanner}>
+                      <Text style={styles.examBannerNum}>{semester || '—'}</Text>
+                      <Text style={styles.examBannerText}>
+                        {academicSummary.upcomingExam}
+                      </Text>
+                    </View>
+                  ) : null}
 
-                <View style={styles.examRows}>
-                  {internalMarks.slice(0, 3).map((mark: any, idx: number) => {
-                    const obtained = Number(mark.marks_obtained ?? mark.marks ?? 0);
-                    const max = Number(mark.max_marks ?? mark.total_marks ?? 100);
-                    return (
-                      <View
-                        key={mark.id || idx}
-                        style={[
-                          styles.examRow,
-                          idx < Math.min(internalMarks.length, 3) - 1 && styles.rowDivider,
-                        ]}
-                      >
-                        <View style={{ flex: 1, paddingRight: 10 }}>
-                          <View style={styles.examTagRow}>
-                            <View style={[styles.examTagPill, { backgroundColor: '#CCFBF1' }]}>
-                              <Text style={[styles.examTagText, { color: '#0F766E' }]}>
-                                {(mark.exam_type || mark.exam_name || 'CIE').toUpperCase()}
-                              </Text>
+                  <View style={styles.examRows}>
+                    {internalMarks.slice(0, 3).map((mark: any, idx: number) => {
+                      const obtained = Number(mark.marks_obtained ?? mark.marks ?? 0);
+                      const max = Number(mark.max_marks ?? mark.total_marks ?? 100);
+                      return (
+                        <View
+                          key={mark.id || idx}
+                          style={[
+                            styles.examRow,
+                            idx < Math.min(internalMarks.length, 3) - 1 && styles.rowDivider,
+                          ]}
+                        >
+                          <View style={{ flex: 1, paddingRight: 10 }}>
+                            <View style={styles.examTagRow}>
+                              <View style={[styles.examTagPill, { backgroundColor: '#CCFBF1' }]}>
+                                <Text style={[styles.examTagText, { color: '#0F766E' }]}>
+                                  {(mark.exam_type || mark.exam_name || 'CIE').toUpperCase()}
+                                </Text>
+                              </View>
+                              {mark.semester ? (
+                                <Text style={styles.examMetaText}>Sem {mark.semester}</Text>
+                              ) : null}
                             </View>
-                            {mark.semester ? (
-                              <Text style={styles.examMetaText}>Sem {mark.semester}</Text>
+                            <Text style={styles.examRowTitle} numberOfLines={1}>
+                              {mark.subject_name || mark.subject || 'Subject'}
+                            </Text>
+                            <Text style={styles.examRowSub}>
+                              Score: {obtained} / {max}
+                            </Text>
+                          </View>
+                          <TouchableOpacity
+                            style={styles.mintActionPill}
+                            onPress={() => navigateGuarded('/(tabs)/exams')}
+                            activeOpacity={0.85}
+                          >
+                            <Text style={styles.mintActionPillText}>View</Text>
+                          </TouchableOpacity>
+                        </View>
+                      );
+                    })}
+
+                    {announcements
+                      .filter((a) => isExamRelated(a))
+                      .slice(0, 2)
+                      .map((ex: any, idx: number, arr: any[]) => (
+                        <View
+                          key={ex.id || idx}
+                          style={[
+                            styles.examRow,
+                            idx < arr.length - 1 && styles.rowDivider,
+                          ]}
+                        >
+                          <View style={{ flex: 1, paddingRight: 10 }}>
+                            <View style={styles.examTagRow}>
+                              <View style={[styles.examTagPill, { backgroundColor: '#FFEDD5' }]}>
+                                <Text style={[styles.examTagText, { color: '#C2410C' }]}>EXAM</Text>
+                              </View>
+                            </View>
+                            <Text style={styles.examRowTitle} numberOfLines={1}>
+                              {ex.title}
+                            </Text>
+                            {ex.createdAt ? (
+                              <Text style={styles.examRowSub}>
+                                {new Date(ex.createdAt).toLocaleDateString('en-IN', {
+                                  day: 'numeric',
+                                  month: 'short',
+                                })}
+                              </Text>
                             ) : null}
                           </View>
-                          <Text style={styles.examRowTitle} numberOfLines={1}>
-                            {mark.subject_name || mark.subject || 'Subject'}
-                          </Text>
-                          <Text style={styles.examRowSub}>
-                            Score: {obtained} / {max}
-                          </Text>
+                          <TouchableOpacity
+                            style={styles.navyActionPill}
+                            onPress={() => navigateGuarded('/(tabs)/exams')}
+                            activeOpacity={0.85}
+                          >
+                            <Text style={styles.navyActionPillText}>View</Text>
+                          </TouchableOpacity>
                         </View>
-                        <TouchableOpacity
-                          style={styles.mintActionPill}
-                          onPress={() => navigateGuarded('/(tabs)/exams')}
-                          activeOpacity={0.85}
-                        >
-                          <Text style={styles.mintActionPillText}>View</Text>
-                        </TouchableOpacity>
-                      </View>
-                    );
-                  })}
-
-                  {announcements
-                    .filter((a) => isExamRelated(a))
-                    .slice(0, 2)
-                    .map((ex: any, idx: number, arr: any[]) => (
-                      <View
-                        key={ex.id || idx}
-                        style={[
-                          styles.examRow,
-                          idx < arr.length - 1 && styles.rowDivider,
-                        ]}
-                      >
-                        <View style={{ flex: 1, paddingRight: 10 }}>
-                          <View style={styles.examTagRow}>
-                            <View style={[styles.examTagPill, { backgroundColor: '#FFEDD5' }]}>
-                              <Text style={[styles.examTagText, { color: '#C2410C' }]}>EXAM</Text>
-                            </View>
-                          </View>
-                          <Text style={styles.examRowTitle} numberOfLines={1}>
-                            {ex.title}
-                          </Text>
-                          {ex.createdAt ? (
-                            <Text style={styles.examRowSub}>
-                              {new Date(ex.createdAt).toLocaleDateString('en-IN', {
-                                day: 'numeric',
-                                month: 'short',
-                              })}
-                            </Text>
-                          ) : null}
-                        </View>
-                        <TouchableOpacity
-                          style={styles.navyActionPill}
-                          onPress={() => navigateGuarded('/(tabs)/exams')}
-                          activeOpacity={0.85}
-                        >
-                          <Text style={styles.navyActionPillText}>View</Text>
-                        </TouchableOpacity>
-                      </View>
-                    ))}
+                      ))}
+                  </View>
                 </View>
-              </View>
-            )}
+              )}
 
             {/* 7. CAMPUS HIGHLIGHTS CAROUSEL (only shown when events exist & enabled) */}
             {isEnabled('events') && eventItems.length > 0 && (
@@ -1645,12 +1716,10 @@ function StudentDashboardView() {
               {receivedWishes.length === 1
                 ? `${receivedWishes[0]?.senderName || 'A classmate'} wished you a very happy birthday!`
                 : receivedWishes.length > 1
-                ? `${receivedWishes[0]?.senderName || 'A classmate'} and ${
-                    receivedWishes.length - 1
-                  } other classmate${
-                    receivedWishes.length > 2 ? 's' : ''
+                  ? `${receivedWishes[0]?.senderName || 'A classmate'} and ${receivedWishes.length - 1
+                  } other classmate${receivedWishes.length > 2 ? 's' : ''
                   } wished you a very happy birthday!`
-                : ''}
+                  : ''}
             </Text>
             <TouchableOpacity
               style={styles.bdayPopupCloseBtn}

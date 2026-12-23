@@ -129,14 +129,20 @@ export default function LoginScreen() {
     const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
 
     const showSub = Keyboard.addListener(showEvent, () => {
-      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      if (Platform.OS === 'ios') {
+        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      }
       setIsKeyboardVisible(true);
     });
 
     const hideSub = Keyboard.addListener(hideEvent, () => {
-      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      if (Platform.OS === 'ios') {
+        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      }
       setIsKeyboardVisible(false);
-      scrollRef.current?.scrollTo({ y: 0, animated: false });
+      requestAnimationFrame(() => {
+        scrollRef.current?.scrollTo({ y: 0, animated: false });
+      });
     });
 
     return () => {
@@ -432,17 +438,17 @@ export default function LoginScreen() {
       )}
 
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={0}
         style={styles.keyboardView}
       >
         <ScrollView
           ref={scrollRef}
           contentContainerStyle={[
             styles.scrollContent,
-            !isKeyboardVisible && { height: screenHeight },
+            { flexGrow: 1 },
           ]}
-          scrollEnabled={isKeyboardVisible}
+          scrollEnabled={true}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           bounces={false}
@@ -461,7 +467,7 @@ export default function LoginScreen() {
             >
               <View style={styles.heroBrandingInner}>
                 <Image
-                  source={require('../../assets/campo-logo.png')}
+                  source={require('../../assets/campo-logo-white.png')}
                   style={styles.logo}
                   resizeMode="contain"
                 />
@@ -475,9 +481,9 @@ export default function LoginScreen() {
             style={[
               styles.sheetCard,
               {
-                height: isKeyboardVisible ? undefined : screenHeight - idleHeroHeight,
-                borderTopLeftRadius: isKeyboardVisible ? 0 : 32,
-                borderTopRightRadius: isKeyboardVisible ? 0 : 32,
+                flex: 1,
+                borderTopLeftRadius: isKeyboardVisible ? 0 : 38,
+                borderTopRightRadius: isKeyboardVisible ? 0 : 38,
                 paddingTop: isKeyboardVisible
                   ? Math.max(insets.top, 16) + 12
                   : isCompactScreen
@@ -485,7 +491,7 @@ export default function LoginScreen() {
                   : 20,
                 paddingBottom: isKeyboardVisible
                   ? 16
-                  : Math.max(insets.bottom, 12) + 4,
+                  : Math.max(insets.bottom, 12) + 8,
               },
             ]}
           >
@@ -860,7 +866,7 @@ export default function LoginScreen() {
           <View style={styles.pickerCard}>
             <View style={styles.pickerHeader}>
               <View style={styles.pickerTitleRow}>
-                <Fingerprint size={20} color="#1E3A8A" />
+                <Fingerprint size={20} color="#0B1E36" />
                 <Text style={styles.pickerTitle}>Choose Account</Text>
               </View>
               <TouchableOpacity
@@ -887,7 +893,7 @@ export default function LoginScreen() {
                   }}
                 >
                   <View style={styles.pickerAvatar}>
-                    <User size={18} color="#1E3A8A" />
+                    <User size={18} color="#0B1E36" />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.pickerAccountName} numberOfLines={1}>
@@ -938,9 +944,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   logo: {
-    width: 190,
-    height: 54,
-    tintColor: '#FFFFFF',
+    width: 260,
+    height: 77,
   },
   brandTagline: {
     marginTop: 14,
@@ -953,8 +958,8 @@ const styles = StyleSheet.create({
   sheetCard: {
     flex: 1,
     backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
+    borderTopLeftRadius: 38,
+    borderTopRightRadius: 38,
     paddingHorizontal: 24,
     paddingTop: 28,
   },
@@ -974,9 +979,10 @@ const styles = StyleSheet.create({
   roleTabsContainer: {
     flexDirection: 'row',
     backgroundColor: '#F1F5F9',
-    borderRadius: 12,
-    padding: 3,
+    borderRadius: 28,
+    padding: 4,
     marginBottom: 14,
+    overflow: 'hidden',
   },
   roleTabsCompact: {
     marginBottom: 10,
@@ -1013,7 +1019,7 @@ const styles = StyleSheet.create({
     borderColor: '#FCA5A5',
     paddingVertical: 10,
     paddingHorizontal: 12,
-    borderRadius: 12,
+    borderRadius: 18,
     marginBottom: 16,
   },
   errorIcon: {
@@ -1034,7 +1040,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F1F5F9',
     borderColor: '#E2E8F0',
     borderWidth: 1,
-    borderRadius: 12,
+    borderRadius: 18,
     paddingHorizontal: 16,
     minHeight: 54,
   },
@@ -1058,7 +1064,7 @@ const styles = StyleSheet.create({
   },
   submitBtn: {
     backgroundColor: '#0B1E36',
-    borderRadius: 14,
+    borderRadius: 28,
     height: 56,
   },
   submitBtnText: {
@@ -1094,7 +1100,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F1F5F9',
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    borderRadius: 14,
+    borderRadius: 24,
     paddingVertical: 14,
     paddingHorizontal: 18,
   },
@@ -1122,7 +1128,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 380,
     backgroundColor: '#FFFFFF',
-    borderRadius: 20,
+    borderRadius: 26,
     padding: 20,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 8 },
@@ -1200,7 +1206,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#EFF6FF',
     borderWidth: 1,
     borderColor: '#DBEAFE',
-    borderRadius: 14,
+    borderRadius: 18,
     paddingHorizontal: 14,
     paddingVertical: 10,
     marginBottom: 14,
@@ -1208,12 +1214,12 @@ const styles = StyleSheet.create({
   otpSentBadgeText: {
     fontSize: 12.5,
     fontWeight: '700',
-    color: '#1E3A8A',
+    color: '#0B1E36',
   },
   changeMobileText: {
     fontSize: 12.5,
     fontWeight: '700',
-    color: '#1E3A8A',
+    color: '#0B1E36',
     textDecorationLine: 'underline',
   },
   changeNumberSelectBtn: {
@@ -1248,7 +1254,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    borderRadius: 16,
+    borderRadius: 22,
     padding: 14,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
@@ -1277,7 +1283,7 @@ const styles = StyleSheet.create({
   },
   studentCardBranch: {
     fontSize: 11,
-    color: '#1E3A8A',
+    color: '#0B1E36',
     fontWeight: '700',
     marginTop: 1,
   },

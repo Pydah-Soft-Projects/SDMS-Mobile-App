@@ -173,6 +173,45 @@ const calculateInvoicePaid = (
   return paid;
 };
 
+/**
+ * Computes the exact per-year due balance shown on the Fee Page hero card
+ * (`sum(Math.max(0, inv.amount - calculateInvoicePaid(inv)))` for non-cancelled
+ * invoices of `targetYear`). Shared with the mobile dashboard so both match exactly.
+ */
+export const computeYearFeeDue = (
+  fees: any[] = [],
+  transactions: any[] = [],
+  targetYear: number,
+  fallbackYear?: number
+): number => {
+  const safeFees = Array.isArray(fees) ? fees : [];
+  const normalizedTx = (Array.isArray(transactions) ? transactions : []).map(
+    (tx: any) => ({
+      ...tx,
+      status: tx?.rawStatus !== undefined ? tx.rawStatus : tx?.status,
+    })
+  );
+
+  const resolvedFallback = fallbackYear ?? targetYear;
+  return safeFees
+    .filter(
+      (f: any) =>
+        Number(f?.studentYear) === Number(targetYear) &&
+        f?.status !== 'cancelled'
+    )
+    .reduce((sum: number, inv: any) => {
+      const paid = calculateInvoicePaid(
+        inv,
+        normalizedTx,
+        safeFees,
+        resolvedFallback
+      );
+      const totalFee = Number(inv?.amount) || 0;
+      const balance = Math.max(0, totalFee - paid);
+      return sum + balance;
+    }, 0);
+};
+
 const isCredit = (tx: any) => {
   const mode = tx.paymentMode?.toLowerCase() || '';
   const remark = tx.remarks?.toLowerCase() || '';
@@ -218,6 +257,7 @@ export default function StudentFeesView({
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [paymentTarget, setPaymentTarget] = useState<any>(null);
   const [payAmountInput, setPayAmountInput] = useState('');
+  const [headPayAmounts, setHeadPayAmounts] = useState<Record<string, string>>({});
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [selectedFeeHead, setSelectedFeeHead] = useState<any>(null);
 
@@ -317,22 +357,14 @@ export default function StudentFeesView({
     return Math.min(Math.max(1, curr), totalCourseYears);
   }, [studentDetails, user, totalCourseYears]);
 
-  // Determine available academic years dynamically from 1..totalCourseYears (plus any data years)
+  // Show academic years only up to the student's current year (e.g. 2nd year -> Years 1 & 2 only)
   const availableYears = useMemo(() => {
     const set = new Set<number>();
-    for (let y = 1; y <= totalCourseYears; y += 1) {
+    for (let y = 1; y <= activeStudentYear; y += 1) {
       set.add(y);
     }
-    (fees || []).forEach((f: any) => {
-      const yr = Number(f.studentYear);
-      if (yr > 0) set.add(yr);
-    });
-    (transactions || []).forEach((t: any) => {
-      const yr = Number(t.studentYear);
-      if (yr > 0) set.add(yr);
-    });
     return Array.from(set).sort((a, b) => a - b);
-  }, [totalCourseYears, fees, transactions]);
+  }, [activeStudentYear]);
 
   const activeBreakdownYear = useMemo(() => {
     if (selectedBreakdownYear !== null && availableYears.includes(selectedBreakdownYear)) {
@@ -548,18 +580,42 @@ export default function StudentFeesView({
       remarks: row.remarks || row.headTitle,
       serviceRequestId: parsedServiceId,
     });
+    setHeadPayAmounts({});
     setPayAmountInput(String(row.balance));
     setPaymentModalOpen(true);
   };
 
-  // Open Payment Modal for whole Year
+  // Open Payment Modal for whole Year with editable per-head breakdown
   const openYearPaymentModal = (yr: number, yrTotals: any, yrInvoices: any[]) => {
     const pendingInvoices = yrInvoices.filter((i: any) => i.balance > 0);
     const firstPending = pendingInvoices[0];
 
+    const headBreakdown = pendingInvoices.map((inv: any, idx: number) => ({
+      key: String(inv.id || inv._id || `${inv.feeHead?._id || inv.feeHead || inv.headTitle}-${idx}`),
+      feeHeadId: inv.feeHead?._id || inv.feeHead,
+      title: inv.headTitle || 'Fee Head',
+      semester: inv.semester || 1,
+      totalFee: Number(inv.totalFee) || 0,
+      paid: Number(inv.paid) || 0,
+      balance: Number(inv.balance) || 0,
+    }));
+
+    const initialAmounts: Record<string, string> = {};
+    let totalDue = 0;
+    headBreakdown.forEach((h) => {
+      initialAmounts[h.key] = String(h.balance);
+      totalDue += h.balance;
+    });
+
+    const headNames = pendingInvoices.map((i: any) => i.headTitle).filter(Boolean);
+    const feeDescriptionHeads =
+      headNames.length > 3
+        ? 'multiple feeheads'
+        : headNames.join(', ') || 'Academic Fees';
+
+    setHeadPayAmounts(initialAmounts);
     setPaymentTarget({
-      title: `Year ${yr} Dues (${pendingInvoices.map((i: any) => i.headTitle).join(', ') || 'Academic Fees'
-        })`,
+      title: `Year ${yr} Dues (${feeDescriptionHeads})`,
       feeHeadId: firstPending?.feeHead?._id || firstPending?.feeHead,
       studentYear: yr,
       semester: firstPending?.semester || 1,
@@ -570,13 +626,64 @@ export default function StudentFeesView({
       t2DueNum: 0,
       remarks: `Year ${yr} Fee Payment`,
       serviceRequestId: null,
+      headBreakdown,
     });
-    setPayAmountInput(String(yrTotals.balance));
+    setPayAmountInput(String(totalDue || yrTotals.balance));
     setPaymentModalOpen(true);
+  };
+
+  const handleChangeHeadAmount = (headKey: string, rawText: string) => {
+    const cleaned = rawText.replace(/[^0-9.]/g, '');
+    const parts = cleaned.split('.');
+    const sanitized = parts.length > 2 ? `${parts[0]}.${parts.slice(1).join('')}` : cleaned;
+
+    setHeadPayAmounts((prev) => {
+      const next = { ...prev, [headKey]: sanitized };
+      const sum = Object.values(next).reduce((acc, v) => {
+        const parsed = parseFloat(v);
+        return acc + (Number.isFinite(parsed) && parsed > 0 ? parsed : 0);
+      }, 0);
+      const rounded = Math.round(sum * 100) / 100;
+      setPayAmountInput(rounded > 0 ? String(rounded) : '0');
+      return next;
+    });
+  };
+
+  const handleResetHeadsToFull = () => {
+    const breakdown: any[] = paymentTarget?.headBreakdown || [];
+    const next: Record<string, string> = {};
+    let total = 0;
+    breakdown.forEach((h) => {
+      next[h.key] = String(h.balance);
+      total += h.balance;
+    });
+    setHeadPayAmounts(next);
+    setPayAmountInput(String(Math.round(total * 100) / 100));
   };
 
   // Payment checkout trigger
   const handleConfirmPayment = async () => {
+    const breakdown: any[] = Array.isArray(paymentTarget?.headBreakdown)
+      ? paymentTarget.headBreakdown
+      : [];
+    const hasHeadBreakdown = breakdown.length > 0;
+
+    if (hasHeadBreakdown) {
+      const exceededHead = breakdown.find((h) => {
+        const val = parseFloat(headPayAmounts[h.key] || '0');
+        return Number.isFinite(val) && val > h.balance;
+      });
+      if (exceededHead) {
+        SweetAlert.warning(
+          pt('Amount Exceeded'),
+          `${exceededHead.title} amount cannot exceed its balance due of ₹${formatNumber(
+            exceededHead.balance
+          )}.`
+        );
+        return;
+      }
+    }
+
     const num = Number(payAmountInput);
     if (!num || isNaN(num) || num <= 0) {
       SweetAlert.warning(pt('Invalid Amount'), pt('Please enter a valid payment amount.'));
@@ -595,6 +702,25 @@ export default function StudentFeesView({
       return;
     }
 
+    const activeHeadAllocations = hasHeadBreakdown
+      ? breakdown
+          .map((h) => ({
+            feeHeadId: h.feeHeadId,
+            headTitle: h.title,
+            semester: h.semester,
+            amount: Number(headPayAmounts[h.key] || 0),
+          }))
+          .filter((item) => item.amount > 0)
+      : [];
+
+    const resolvedRemarks = hasHeadBreakdown && activeHeadAllocations.length > 0
+      ? activeHeadAllocations.length > 3
+        ? `Year ${paymentTarget.studentYear} Fee Payment: multiple feeheads`
+        : `Year ${paymentTarget.studentYear} Fee Payment: ${activeHeadAllocations
+            .map((a) => `${a.headTitle} ₹${formatNumber(a.amount)}`)
+            .join(', ')}`
+      : paymentTarget.remarks;
+
     try {
       setIsProcessingPayment(true);
       const studentAdmissionNo =
@@ -608,12 +734,21 @@ export default function StudentFeesView({
         amountInRupees: num,
         amount: num,
         studentId: String(studentAdmissionNo),
-        feeHeadId: paymentTarget.feeHeadId,
+        feeHeadId:
+          activeHeadAllocations.length === 1
+            ? activeHeadAllocations[0].feeHeadId
+            : paymentTarget.feeHeadId,
         studentYear: paymentTarget.studentYear,
-        semester: paymentTarget.semester,
-        remarks: paymentTarget.remarks,
+        semester:
+          activeHeadAllocations.length === 1
+            ? activeHeadAllocations[0].semester
+            : paymentTarget.semester,
+        remarks: resolvedRemarks,
         description: `${paymentTarget.title} - Year ${paymentTarget.studentYear}`,
         serviceRequestId: paymentTarget.serviceRequestId,
+        ...(activeHeadAllocations.length > 0
+          ? { feeHeadBreakdown: activeHeadAllocations }
+          : {}),
         collegeCode: (user as any)?.college_code || studentDetails?.collegeCode || (user as any)?.college,
         courseCode: (user as any)?.course_code || studentDetails?.courseCode || (user as any)?.course,
         customerName: (user as any)?.student_name || (user as any)?.name || studentDetails?.name || studentDetails?.studentName,
@@ -648,7 +783,7 @@ export default function StudentFeesView({
         err.response?.data?.error ||
         err.response?.data?.message ||
         err.message ||
-        pt('Failed to initialize checkout gateway.')
+        pt('Failed to initialize payment gateway.')
       );
     } finally {
       setIsProcessingPayment(false);
@@ -658,8 +793,10 @@ export default function StudentFeesView({
   // Filter transactions
   const filteredTransactions = useMemo(() => {
     let list = (transactions || []).filter((tx: any) => {
+      const txYr = Number(tx.studentYear) || activeStudentYear;
+      if (txYr > activeStudentYear) return false;
       if (selectedYear !== 'All') {
-        if (!tx.studentYear) return Number(selectedYear) === 4;
+        if (!tx.studentYear) return Number(selectedYear) === activeStudentYear;
         return Number(tx.studentYear) === Number(selectedYear);
       }
       return true;
@@ -1405,7 +1542,7 @@ export default function StudentFeesView({
                 <View style={{ flex: 1 }}>
                   <AppText style={styles.modalTitle}>{pt('Pay Fees Online')}</AppText>
                   <AppText style={styles.modalSub}>
-                    {pt('Pydah Payment Gateway • Hosted Checkout')}
+                    {pt('Pydah Payment Gateway • Secure Pay')}
                   </AppText>
                 </View>
                 <TouchableOpacity
@@ -1462,64 +1599,148 @@ export default function StudentFeesView({
                   </View>
                 </View>
 
-                {/* Amount Input */}
-                <View style={styles.inputGroup}>
-                  <AppText style={styles.inputLabel}>{pt('Amount to Pay (INR ₹)')}</AppText>
-                  <View style={styles.inputWrapper}>
-                    <AppText style={styles.rupeePrefix}>₹</AppText>
-                    <TextInput
-                      style={styles.amountInput}
-                      keyboardType="numeric"
-                      value={payAmountInput}
-                      onChangeText={setPayAmountInput}
-                      placeholder={pt('Enter amount')}
-                      placeholderTextColor="#94A3B8"
-                      editable={!isProcessingPayment}
-                    />
-                  </View>
-
-                  {/* Quick Pills */}
-                  <View style={styles.quickPillsRow}>
-                    <TouchableOpacity
-                      style={styles.quickPill}
-                      onPress={() =>
-                        setPayAmountInput(String(paymentTarget.balance))
-                      }
-                    >
-                      <AppText style={styles.quickPillText}>
-                        {pt('Full')} (₹{formatNumber(paymentTarget.balance)})
+                {/* Editable Fee Head Breakdown for Overall Year Pay */}
+                {Array.isArray(paymentTarget.headBreakdown) &&
+                paymentTarget.headBreakdown.length > 0 ? (
+                  <View style={styles.inputGroup}>
+                    <View style={styles.headBreakdownHeader}>
+                      <AppText style={styles.inputLabel}>
+                        {pt('Fee Head Breakdown (Editable)')}
                       </AppText>
-                    </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.quickPill}
+                        onPress={handleResetHeadsToFull}
+                        disabled={isProcessingPayment}
+                      >
+                        <AppText style={styles.quickPillText}>
+                          {pt('Full')} (₹{formatNumber(paymentTarget.balance)})
+                        </AppText>
+                      </TouchableOpacity>
+                    </View>
 
-                    {paymentTarget.t1DueNum > 0 &&
-                      paymentTarget.t1DueNum < paymentTarget.balance && (
-                        <TouchableOpacity
-                          style={styles.quickPillSecondary}
-                          onPress={() =>
-                            setPayAmountInput(String(paymentTarget.t1DueNum))
-                          }
-                        >
-                          <AppText style={styles.quickPillSecondaryText}>
-                            {pt('Term 1')} (₹{formatNumber(paymentTarget.t1DueNum)})
-                          </AppText>
-                        </TouchableOpacity>
-                      )}
+                    <ScrollView
+                      style={styles.headBreakdownScroll}
+                      contentContainerStyle={{ gap: 8 }}
+                      showsVerticalScrollIndicator={true}
+                      nestedScrollEnabled={true}
+                    >
+                      {paymentTarget.headBreakdown.map((head: any) => {
+                        const rawVal = headPayAmounts[head.key] ?? '';
+                        const parsed = parseFloat(rawVal || '0');
+                        const isOver = Number.isFinite(parsed) && parsed > head.balance;
+                        return (
+                          <View
+                            key={head.key}
+                            style={[
+                              styles.headBreakdownRow,
+                              isOver && styles.headBreakdownRowError,
+                            ]}
+                          >
+                            <View style={{ flex: 1 }}>
+                              <AppText style={styles.headBreakdownTitle} numberOfLines={1}>
+                                {head.title}
+                              </AppText>
+                              <AppText
+                                style={[
+                                  styles.headBreakdownDue,
+                                  isOver && { color: '#DC2626' },
+                                ]}
+                              >
+                                {isOver
+                                  ? `Max due: ₹${formatNumber(head.balance)}`
+                                  : `Due: ₹${formatNumber(head.balance)}`}
+                              </AppText>
+                            </View>
+                            <View
+                              style={[
+                                styles.headAmountInputWrap,
+                                isOver && styles.headAmountInputWrapError,
+                              ]}
+                            >
+                              <AppText style={styles.headRupeePrefix}>₹</AppText>
+                              <TextInput
+                                style={styles.headAmountInput}
+                                keyboardType="numeric"
+                                value={rawVal}
+                                onChangeText={(txt) => handleChangeHeadAmount(head.key, txt)}
+                                placeholder="0"
+                                placeholderTextColor="#94A3B8"
+                                editable={!isProcessingPayment}
+                              />
+                            </View>
+                          </View>
+                        );
+                      })}
+                    </ScrollView>
 
-                    {paymentTarget.t2DueNum > 0 &&
-                      paymentTarget.t2DueNum < paymentTarget.balance && (
-                        <TouchableOpacity
-                          style={styles.quickPillSecondary}
-                          onPress={() =>
-                            setPayAmountInput(String(paymentTarget.t2DueNum))
-                          }
-                        >
-                          <AppText style={styles.quickPillSecondaryText}>
-                            {pt('Term 2')} (₹{formatNumber(paymentTarget.t2DueNum)})
-                          </AppText>
-                        </TouchableOpacity>
-                      )}
+                    <View style={styles.headBreakdownTotalRow}>
+                      <AppText style={styles.headBreakdownTotalLabel}>
+                        {pt('Total to Pay')}
+                      </AppText>
+                      <AppText style={styles.headBreakdownTotalValue}>
+                        ₹{formatNumber(payAmountInput || 0)}
+                      </AppText>
+                    </View>
                   </View>
-                </View>
+                ) : (
+                  <View style={styles.inputGroup}>
+                    <AppText style={styles.inputLabel}>{pt('Amount to Pay (INR ₹)')}</AppText>
+                    <View style={styles.inputWrapper}>
+                      <AppText style={styles.rupeePrefix}>₹</AppText>
+                      <TextInput
+                        style={styles.amountInput}
+                        keyboardType="numeric"
+                        value={payAmountInput}
+                        onChangeText={setPayAmountInput}
+                        placeholder={pt('Enter amount')}
+                        placeholderTextColor="#94A3B8"
+                        editable={!isProcessingPayment}
+                      />
+                    </View>
+
+                    {/* Quick Pills */}
+                    <View style={styles.quickPillsRow}>
+                      <TouchableOpacity
+                        style={styles.quickPill}
+                        onPress={() =>
+                          setPayAmountInput(String(paymentTarget.balance))
+                        }
+                      >
+                        <AppText style={styles.quickPillText}>
+                          {pt('Full')} (₹{formatNumber(paymentTarget.balance)})
+                        </AppText>
+                      </TouchableOpacity>
+
+                      {paymentTarget.t1DueNum > 0 &&
+                        paymentTarget.t1DueNum < paymentTarget.balance && (
+                          <TouchableOpacity
+                            style={styles.quickPillSecondary}
+                            onPress={() =>
+                              setPayAmountInput(String(paymentTarget.t1DueNum))
+                            }
+                          >
+                            <AppText style={styles.quickPillSecondaryText}>
+                              {pt('Term 1')} (₹{formatNumber(paymentTarget.t1DueNum)})
+                            </AppText>
+                          </TouchableOpacity>
+                        )}
+
+                      {paymentTarget.t2DueNum > 0 &&
+                        paymentTarget.t2DueNum < paymentTarget.balance && (
+                          <TouchableOpacity
+                            style={styles.quickPillSecondary}
+                            onPress={() =>
+                              setPayAmountInput(String(paymentTarget.t2DueNum))
+                            }
+                          >
+                            <AppText style={styles.quickPillSecondaryText}>
+                              {pt('Term 2')} (₹{formatNumber(paymentTarget.t2DueNum)})
+                            </AppText>
+                          </TouchableOpacity>
+                        )}
+                    </View>
+                  </View>
+                )}
               </View>
 
               {/* Modal Footer */}
@@ -1553,7 +1774,7 @@ export default function StudentFeesView({
                     <>
                       <CreditCard size={15} color="#FFFFFF" />
                       <AppText style={styles.confirmPayBtnText}>
-                        {pt('Checkout')} (₹{formatNumber(payAmountInput || 0)})
+                        {pt('Pay')} (₹{formatNumber(payAmountInput || 0)})
                       </AppText>
                     </>
                   )}
@@ -1571,6 +1792,90 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#F1F5F9',
+  },
+  headBreakdownHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  headBreakdownScroll: {
+    maxHeight: 220,
+  },
+  headBreakdownRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  headBreakdownRowError: {
+    borderColor: '#FCA5A5',
+    backgroundColor: '#FEF2F2',
+  },
+  headBreakdownTitle: {
+    fontSize: 13,
+    fontFamily: FontFamily.bold,
+    color: '#0F172A',
+  },
+  headBreakdownDue: {
+    fontSize: 11,
+    color: '#64748B',
+    marginTop: 1,
+  },
+  headAmountInputWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 10,
+    paddingHorizontal: 9,
+    height: 38,
+    minWidth: 108,
+  },
+  headAmountInputWrapError: {
+    borderColor: '#DC2626',
+  },
+  headRupeePrefix: {
+    fontSize: 13,
+    fontFamily: FontFamily.bold,
+    color: '#0F172A',
+    marginRight: 3,
+  },
+  headAmountInput: {
+    flex: 1,
+    fontSize: 13,
+    fontFamily: FontFamily.bold,
+    color: '#0F172A',
+    paddingVertical: 0,
+    textAlign: 'right',
+    minWidth: 66,
+  },
+  headBreakdownTotalRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#0B1E36',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginTop: 2,
+  },
+  headBreakdownTotalLabel: {
+    fontSize: 13,
+    fontFamily: FontFamily.bold,
+    color: '#CBD5E1',
+  },
+  headBreakdownTotalValue: {
+    fontSize: 16,
+    fontFamily: FontFamily.bold,
+    color: '#2DD4BF',
   },
   scrollContent: {
     paddingHorizontal: 16,

@@ -34,7 +34,10 @@ import {
   ChevronRight,
   Maximize2,
   Vote,
+  Newspaper,
+  Download,
 } from 'lucide-react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useAuth } from '../../src/context/AuthContext';
 import { FontFamily } from '../../src/theme/typography';
 import { AnnouncementsSkeleton } from '../../src/components/SkeletonLoader';
@@ -227,6 +230,68 @@ export default function AnnouncementsScreen() {
 
   // Full Screen Image Viewer Modal state
   const [fullScreenImageUrl, setFullScreenImageUrl] = useState<string | null>(null);
+  const [selectedIssueKey, setSelectedIssueKey] = useState<string | null>(null);
+
+  // Group real SDMS announcements into monthly Newsletter issues (newest first)
+  const newsletterIssues = useMemo(() => {
+    const groups = new Map<
+      string,
+      {
+        key: string;
+        label: string;
+        shortLabel: string;
+        sortTime: number;
+        items: Announcement[];
+        coverUrl?: string | null;
+        firstAttachmentUrl?: string | null;
+      }
+    >();
+
+    announcements.forEach((item) => {
+      const d = item.createdAt ? new Date(item.createdAt) : new Date();
+      const valid = !Number.isNaN(d.getTime()) ? d : new Date();
+      const year = valid.getFullYear();
+      const month = valid.getMonth();
+      const key = `${year}-${String(month + 1).padStart(2, '0')}`;
+      const label = valid.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+      const shortLabel = valid.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+
+      if (!groups.has(key)) {
+        groups.set(key, {
+          key,
+          label,
+          shortLabel,
+          sortTime: new Date(year, month, 1).getTime(),
+          items: [],
+          coverUrl: null,
+          firstAttachmentUrl: null,
+        });
+      }
+      const g = groups.get(key)!;
+      g.items.push(item);
+      if (!g.coverUrl && item.imageUrl) {
+        g.coverUrl = item.imageUrl;
+      }
+      if (!g.firstAttachmentUrl && item.attachmentUrl) {
+        g.firstAttachmentUrl = item.attachmentUrl;
+      }
+    });
+
+    return Array.from(groups.values()).sort((a, b) => b.sortTime - a.sortTime);
+  }, [announcements]);
+
+  const activeIssue = useMemo(() => {
+    if (newsletterIssues.length === 0) return null;
+    return (
+      newsletterIssues.find((g) => g.key === selectedIssueKey) ||
+      newsletterIssues[0]
+    );
+  }, [newsletterIssues, selectedIssueKey]);
+
+  const pastIssues = useMemo(() => {
+    if (!activeIssue) return [];
+    return newsletterIssues.filter((g) => g.key !== activeIssue.key);
+  }, [newsletterIssues, activeIssue]);
 
   const sortEventsNewestFirst = (list: any[]) => {
     return (list || []).slice().sort((a, b) => {
@@ -530,9 +595,9 @@ export default function AnnouncementsScreen() {
         <Text style={styles.notifScreenTitle}>
           {activeTab === 'events'
             ? 'Campus highlights'
-            : isStaff
-            ? 'Campus Circulars'
-            : 'Notifications'}
+            : activeTab === 'polls'
+            ? 'Polls'
+            : 'Campus Chronicle'}
         </Text>
       </View>
 
@@ -585,15 +650,6 @@ export default function AnnouncementsScreen() {
               ? `${events.length} events`
               : `${polls.length} polls`}
           </Text>
-          <TouchableOpacity
-            onPress={() => {
-              notificationService.markAllAsSeen();
-              SweetAlert.success(pt('Done'), pt('All notifications marked as read.'));
-            }}
-            activeOpacity={0.75}
-          >
-            <Text style={styles.markAllReadText}>Mark all as read</Text>
-          </TouchableOpacity>
         </View>
       </View>
 
@@ -652,94 +708,198 @@ export default function AnnouncementsScreen() {
             </View>
           )}
 
-          {/* TAB 1: ANNOUNCEMENTS */}
+          {/* TAB 1: ANNOUNCEMENTS (CAMPUS CHRONICLE / NEWSLETTER UI) */}
           <View style={{ display: activeTab === 'announcements' ? 'flex' : 'none' }}>
-            {announcements.length > 0 ? (
-              announcements.map((item, idx) => {
-                  const pStyle = getPriorityStyle(item.priority);
-                  const formattedDate = new Date(item.createdAt).toLocaleDateString('en-IN', {
-                    day: 'numeric',
-                    month: 'short',
-                    year: 'numeric',
-                  });
-
-                  return (
-                    <TouchableOpacity
-                      key={item.id}
-                      style={styles.card}
-                      activeOpacity={0.9}
-                      onPress={() => setSelectedDetail({ type: 'announcement', data: item })}
-                    >
-                      <View style={styles.cardHeader}>
-                        <View style={[styles.priorityBadge, { backgroundColor: pStyle.bg }]}>
-                          <AlertCircle size={12} color={pStyle.text} />
-                          <Text style={[styles.priorityText, { color: pStyle.text }]}>
-                            {String(item.priority || 'NORMAL').toUpperCase()}
-                          </Text>
-                        </View>
-                        <View style={styles.dateRow}>
-                          <Calendar size={12} color="#94A3B8" />
-                          <Text style={styles.dateText}>{formattedDate}</Text>
-                        </View>
-                      </View>
-
-                      <Text style={styles.title} numberOfLines={2}>
-                        {item.title}
+            {activeIssue ? (
+              <>
+                {/* Featured Monthly Issue Hero Card */}
+                <TouchableOpacity
+                  style={styles.nlHeroCard}
+                  activeOpacity={0.92}
+                  onPress={() =>
+                    setSelectedDetail({
+                      type: 'announcement',
+                      data: activeIssue.items[0],
+                    })
+                  }
+                >
+                  <SafeAnnouncementImage
+                    uri={activeIssue.coverUrl}
+                    style={StyleSheet.absoluteFillObject}
+                    index={0}
+                    immediate
+                  />
+                  <LinearGradient
+                    colors={[
+                      'rgba(11, 30, 54, 0.25)',
+                      'rgba(11, 30, 54, 0.72)',
+                      'rgba(11, 30, 54, 0.94)',
+                    ]}
+                    locations={[0, 0.52, 1]}
+                    style={StyleSheet.absoluteFillObject}
+                  />
+                  <View style={styles.nlHeroContent}>
+                    <View style={styles.nlHeroEyebrowRow}>
+                      <Newspaper size={13} color="#5EEAD4" />
+                      <Text style={styles.nlHeroEyebrow}>
+                        {pt('CAMPUS CHRONICLE')}
                       </Text>
+                    </View>
+                    <Text style={styles.nlHeroTitle}>
+                      {activeIssue.label}
+                    </Text>
+                    <Text style={styles.nlHeroMeta} numberOfLines={2}>
+                      {activeIssue.items.length}{' '}
+                      {activeIssue.items.length === 1 ? 'story' : 'stories'} · Official SDMS circulars &amp; updates
+                    </Text>
+                  </View>
+                </TouchableOpacity>
 
-                      <View style={styles.cardImageWrapper}>
-                        <SafeAnnouncementImage uri={item.imageUrl} style={styles.cardImage} index={idx} />
-                        <View style={styles.imageTapHint}>
-                          <Maximize2 size={11} color="#FFFFFF" />
-                          <Text style={styles.imageTapHintText}>{pt('Tap for full view')}</Text>
-                        </View>
-                      </View>
-
-                      {item.content ? (
-                        <View style={styles.bodyContainer}>
-                          <Text style={styles.body} numberOfLines={3} ellipsizeMode="tail">
-                            {item.content}
-                          </Text>
-                          <View style={styles.readMoreRow}>
-                            <Text style={styles.readMoreText}>{pt('Read more')}</Text>
-                            <ChevronRight size={14} color="#1E3A8A" />
-                          </View>
-                        </View>
-                      ) : null}
-
-                      {item.attachmentUrl ? (
-                        <TouchableOpacity
-                          style={styles.attachmentButton}
-                          onPress={(e) => {
-                            e.stopPropagation?.();
-                            openAttachment(item.attachmentUrl!);
-                          }}
-                          activeOpacity={0.8}
-                        >
-                          <ExternalLink size={15} color="#FFFFFF" />
-                          <Text style={styles.attachmentButtonText}>{pt('Open Attachment')}</Text>
-                        </TouchableOpacity>
-                      ) : null}
-
-                      {item.category && (
-                        <View style={styles.footerRow}>
-                          <View style={styles.categoryPill}>
-                            <Text style={styles.categoryText}>#{item.category}</Text>
-                          </View>
-                        </View>
-                      )}
+                {/* Primary Hero Action Buttons (Real actions only) */}
+                <View style={styles.nlHeroActionsRow}>
+                  {activeIssue.firstAttachmentUrl ? (
+                    <TouchableOpacity
+                      style={styles.nlPdfBtn}
+                      onPress={() => openAttachment(activeIssue.firstAttachmentUrl!)}
+                      activeOpacity={0.85}
+                    >
+                      <Download size={14} color="#0B1E36" />
+                      <Text style={styles.nlPdfBtnText}>{pt('Open PDF')}</Text>
                     </TouchableOpacity>
-                  );
-                })
-              ) : (
-                <View style={styles.emptyContainer}>
-                  <Bell size={36} color="#CBD5E1" />
-                  <Text style={styles.emptyTitle}>{pt('No Circulars Available')}</Text>
-                  <Text style={styles.emptyText}>
-                    {pt('There are no active announcements posted in SDMS at this time.')}
+                  ) : null}
+                  <TouchableOpacity
+                    style={styles.nlLeadBtn}
+                    onPress={() =>
+                      setSelectedDetail({
+                        type: 'announcement',
+                        data: activeIssue.items[0],
+                      })
+                    }
+                    activeOpacity={0.85}
+                  >
+                    <Text style={styles.nlLeadBtnText}>
+                      {activeIssue.firstAttachmentUrl
+                        ? pt('Read lead story')
+                        : pt('Read latest')}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                {/* Current Month Section */}
+                <View style={styles.nlSectionHeader}>
+                  <View style={styles.nlAccentBar} />
+                  <Text style={styles.nlSectionTitle}>
+                    {pt('This month')}
+                  </Text>
+                  <Text style={styles.nlSectionCount}>
+                    {activeIssue.items.length}
                   </Text>
                 </View>
-              )}
+
+                <View style={styles.nlStoriesList}>
+                  {activeIssue.items.map((item, idx) => {
+                    const formattedDate = new Date(item.createdAt).toLocaleDateString('en-IN', {
+                      day: 'numeric',
+                      month: 'short',
+                      year: 'numeric',
+                    });
+
+                    return (
+                      <TouchableOpacity
+                        key={item.id}
+                        style={styles.nlStoryCard}
+                        activeOpacity={0.88}
+                        onPress={() =>
+                          setSelectedDetail({ type: 'announcement', data: item })
+                        }
+                      >
+                        <View style={styles.nlStoryThumbWrap}>
+                          <SafeAnnouncementImage
+                            uri={item.imageUrl}
+                            style={styles.nlStoryThumb}
+                            index={idx}
+                          />
+                        </View>
+                        <View style={styles.nlStoryBody}>
+                          <Text style={styles.nlStoryTitle} numberOfLines={2}>
+                            {item.title}
+                          </Text>
+                          <View style={styles.nlStoryTagRow}>
+                            <Text style={styles.nlStorySub} numberOfLines={1}>
+                              {formattedDate}
+                              {(item as any).author ? ` · ${(item as any).author}` : ''}
+                            </Text>
+                            {item.attachmentUrl ? (
+                              <ExternalLink size={12} color="#0D9488" />
+                            ) : null}
+                          </View>
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                {/* Previous months horizontal cover carousel */}
+                {pastIssues.length > 0 ? (
+                  <View style={styles.nlPastSection}>
+                    <View style={styles.nlSectionHeader}>
+                      <View style={styles.nlAccentBar} />
+                      <Text style={styles.nlSectionTitle}>
+                        {pt('Previous months')}
+                      </Text>
+                      <Text style={styles.nlSectionCount}>
+                        {pastIssues.length}
+                      </Text>
+                    </View>
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={styles.nlPastRow}
+                    >
+                      {pastIssues.map((issue, idx) => (
+                        <TouchableOpacity
+                          key={issue.key}
+                          style={styles.nlPastCard}
+                          activeOpacity={0.86}
+                          onPress={() => {
+                            setSelectedIssueKey(issue.key);
+                            scrollRef.current?.scrollTo({ y: 0, animated: true });
+                          }}
+                        >
+                          <View style={styles.nlPastCoverWrap}>
+                            <SafeAnnouncementImage
+                              uri={issue.coverUrl}
+                              style={styles.nlPastCover}
+                              index={idx + 2}
+                            />
+                            <LinearGradient
+                              colors={['transparent', 'rgba(11, 30, 54, 0.72)']}
+                              style={StyleSheet.absoluteFillObject}
+                            />
+                            <View style={styles.nlPastCountBadge}>
+                              <Text style={styles.nlPastCountText}>
+                                {issue.items.length}
+                              </Text>
+                            </View>
+                          </View>
+                          <Text style={styles.nlPastLabel} numberOfLines={1}>
+                            {issue.label}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+                  </View>
+                ) : null}
+              </>
+            ) : (
+              <View style={styles.emptyContainer}>
+                <Bell size={36} color="#CBD5E1" />
+                <Text style={styles.emptyTitle}>{pt('No Circulars Available')}</Text>
+                <Text style={styles.emptyText}>
+                  {pt('There are no active announcements posted in SDMS at this time.')}
+                </Text>
+              </View>
+            )}
 
             {/* Pagination footer for Circulars */}
             {hasMoreMap.announcements ? (
@@ -1591,11 +1751,6 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.medium,
     color: '#64748B',
   },
-  markAllReadText: {
-    fontSize: 13,
-    fontFamily: FontFamily.semiBold,
-    color: '#0D9488',
-  },
   tabBar: {
     flexDirection: 'row',
     backgroundColor: '#F1F5F9',
@@ -2429,6 +2584,206 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontWeight: '600',
     color: '#64748B',
+  },
+  // Newsletter / Campus Chronicle UI styles
+  nlHeroCard: {
+    height: 228,
+    borderRadius: 24,
+    overflow: 'hidden',
+    backgroundColor: '#0B1E36',
+    justifyContent: 'flex-end',
+    marginBottom: 12,
+    shadowColor: '#0B1E36',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.14,
+    shadowRadius: 12,
+    elevation: 4,
+  },
+  nlHeroContent: {
+    padding: 18,
+    gap: 6,
+  },
+  nlHeroEyebrowRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  nlHeroEyebrow: {
+    fontFamily: FontFamily.bold,
+    fontSize: 11,
+    letterSpacing: 1,
+    color: '#5EEAD4',
+  },
+  nlHeroTitle: {
+    fontFamily: FontFamily.heading,
+    fontSize: 27,
+    lineHeight: 32,
+    color: '#FFFFFF',
+  },
+  nlHeroMeta: {
+    fontFamily: FontFamily.regular,
+    fontSize: 12.5,
+    color: 'rgba(226, 232, 240, 0.92)',
+    lineHeight: 17,
+  },
+  nlHeroActionsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 18,
+  },
+  nlPdfBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  nlPdfBtnText: {
+    fontFamily: FontFamily.bold,
+    fontSize: 13.5,
+    color: '#0B1E36',
+  },
+  nlLeadBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: '#5EEAD4',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  nlLeadBtnText: {
+    fontFamily: FontFamily.bold,
+    fontSize: 13.5,
+    color: '#042F2E',
+  },
+  nlSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 12,
+  },
+  nlAccentBar: {
+    width: 4,
+    height: 18,
+    borderRadius: 2,
+    backgroundColor: '#13B9A7',
+  },
+  nlSectionTitle: {
+    fontFamily: FontFamily.bold,
+    fontSize: 16.5,
+    color: '#0B1E36',
+    flex: 1,
+  },
+  nlSectionCount: {
+    fontFamily: FontFamily.bold,
+    fontSize: 12.5,
+    color: '#0D9488',
+  },
+  nlStoriesList: {
+    gap: 12,
+    marginBottom: 20,
+  },
+  nlStoryCard: {
+    flexDirection: 'row',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    overflow: 'hidden',
+    alignItems: 'center',
+    shadowColor: '#0B1E36',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
+    borderWidth: 1,
+    borderColor: '#EEF2F7',
+  },
+  nlStoryThumbWrap: {
+    width: 102,
+    height: 104,
+    backgroundColor: '#0B1E36',
+    overflow: 'hidden',
+  },
+  nlStoryThumb: {
+    width: '100%',
+    height: '100%',
+  },
+  nlStoryBody: {
+    flex: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    justifyContent: 'center',
+    gap: 4,
+  },
+  nlStoryTagRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  nlStoryTag: {
+    fontFamily: FontFamily.bold,
+    fontSize: 10,
+    letterSpacing: 0.7,
+    color: '#0D9488',
+  },
+  nlStoryTitle: {
+    fontFamily: FontFamily.bold,
+    fontSize: 14.5,
+    lineHeight: 19,
+    color: '#0B1E36',
+  },
+  nlStorySub: {
+    fontFamily: FontFamily.regular,
+    fontSize: 12,
+    color: '#64748B',
+  },
+  nlPastSection: {
+    marginBottom: 14,
+  },
+  nlPastRow: {
+    gap: 12,
+    paddingRight: 8,
+  },
+  nlPastCard: {
+    width: 118,
+    gap: 6,
+  },
+  nlPastCoverWrap: {
+    width: 118,
+    height: 144,
+    borderRadius: 18,
+    overflow: 'hidden',
+    backgroundColor: '#0B1E36',
+  },
+  nlPastCover: {
+    width: '100%',
+    height: '100%',
+  },
+  nlPastCountBadge: {
+    position: 'absolute',
+    right: 8,
+    bottom: 8,
+    backgroundColor: 'rgba(11, 30, 54, 0.85)',
+    borderWidth: 1,
+    borderColor: 'rgba(94, 234, 212, 0.45)',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  nlPastCountText: {
+    fontFamily: FontFamily.bold,
+    fontSize: 10.5,
+    color: '#5EEAD4',
+  },
+  nlPastLabel: {
+    fontFamily: FontFamily.bold,
+    fontSize: 12,
+    color: '#0B1E36',
   },
   endOfListRow: {
     flexDirection: 'row',

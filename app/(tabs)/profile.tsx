@@ -720,13 +720,6 @@ export default function ProfileScreen() {
 
                 <View style={styles.idCardTopRow}>
                   <View style={styles.idCollegeRow}>
-                    <View style={styles.idCollegeBadge}>
-                      <Image
-                        source={require('../../assets/campo-icon.png')}
-                        style={styles.idCollegeLogo}
-                        resizeMode="contain"
-                      />
-                    </View>
                     <Text style={styles.idCollegeName} numberOfLines={2}>
                       {collegeName}
                     </Text>

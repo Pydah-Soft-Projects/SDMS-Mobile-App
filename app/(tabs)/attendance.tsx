@@ -196,11 +196,8 @@ export default function AttendanceScreen() {
         const pubs = fbRes.value.data.data || [];
         const pendingSet = new Set<string>();
         for (const pub of pubs) {
-          if (pub.status && pub.status !== 'active') continue;
-          const rawStart = pub.startDate || pub.start_date;
-          const rawEnd = pub.endDate || pub.end_date;
-          const startMs = rawStart ? new Date(rawStart).getTime() : 0;
-          const endMs = rawEnd ? new Date(rawEnd).getTime() : Infinity;
+          const startMs = pub.start_date ? new Date(pub.start_date).getTime() : 0;
+          const endMs = pub.end_date ? new Date(pub.end_date).getTime() : Infinity;
           if (pub.is_active === 0 || pub.is_active === false) continue;
           if (startMs && nowMs < startMs) continue;
           if (endMs && nowMs > endMs) continue;
@@ -982,12 +979,14 @@ export default function AttendanceScreen() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#0B1E36" />}
           showsVerticalScrollIndicator={false}
         >
-          {feedbackModuleEnabled && pendingFeedbackSubjects.size > 0 && (
+          {feedbackModuleEnabled && (
             <View style={styles.feedbackBanner}>
               <View style={{ flex: 1, paddingRight: 10 }}>
                 <Text style={styles.feedbackBannerTitle}>Faculty Feedback</Text>
                 <Text style={styles.feedbackBannerSub}>
-                  {`${pendingFeedbackSubjects.size} ${pendingFeedbackSubjects.size === 1 ? 'subject' : 'subjects'} pending`}
+                  {pendingFeedbackSubjects.size > 0
+                    ? `${pendingFeedbackSubjects.size} ${pendingFeedbackSubjects.size === 1 ? 'subject' : 'subjects'} pending`
+                    : 'View feedback surveys and previous rounds'}
                 </Text>
               </View>
               <TouchableOpacity
@@ -995,7 +994,9 @@ export default function AttendanceScreen() {
                 onPress={() => router.push('/student-module/feedback' as any)}
                 activeOpacity={0.85}
               >
-                <Text style={styles.feedbackGiveBtnText}>Give now</Text>
+                <Text style={styles.feedbackGiveBtnText}>
+                  {pendingFeedbackSubjects.size > 0 ? 'Give now' : 'View'}
+                </Text>
               </TouchableOpacity>
             </View>
           )}

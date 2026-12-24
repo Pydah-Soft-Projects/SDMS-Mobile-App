@@ -10,6 +10,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getStaticFileUrl } from '../config/api';
 import AppText from './AppText';
+import QrCodeSvg from './QrCodeSvg';
+import { getStudentIdQrValue } from '../utils/studentQr';
 import { FontFamily } from '../theme/typography';
 
 interface DigitalStudentIdCardModalProps {
@@ -151,7 +153,10 @@ export default function DigitalStudentIdCardModal({
     return String(studentName).slice(0, 2).toUpperCase() || 'ST';
   }, [studentName]);
 
-  const qrMatrix = useMemo(() => buildQrMatrix(String(pinNo)), [pinNo]);
+  const qrValue = useMemo(
+    () => getStudentIdQrValue({ ...studObj, pin_no: pinNo }),
+    [studObj, pinNo]
+  );
 
   return (
     <Modal
@@ -235,19 +240,7 @@ export default function DigitalStudentIdCardModal({
             {/* Inner White QR Card */}
             <View style={styles.qrCard}>
               <View style={styles.qrBox}>
-                {qrMatrix.map((row, rIdx) => (
-                  <View key={rIdx} style={styles.qrRow}>
-                    {row.map((cell, cIdx) => (
-                      <View
-                        key={cIdx}
-                        style={[
-                          styles.qrCell,
-                          { backgroundColor: cell ? '#0B1E36' : '#FFFFFF' },
-                        ]}
-                      />
-                    ))}
-                  </View>
-                ))}
+                <QrCodeSvg value={qrValue} size={184} quietZone={2} />
               </View>
 
               <AppText style={styles.qrCaption}>

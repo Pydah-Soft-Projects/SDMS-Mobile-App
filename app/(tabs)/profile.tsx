@@ -41,6 +41,8 @@ import studentService from '../../src/services/studentService';
 import passwordManagerService from '../../src/services/passwordManagerService';
 import biometricAuthService from '../../src/services/biometricAuthService';
 import DigitalStudentIdCardModal from '../../src/components/DigitalStudentIdCardModal';
+import QrCodeSvg from '../../src/components/QrCodeSvg';
+import { getStudentIdQrValue } from '../../src/utils/studentQr';
 import { useParentTranslation } from '../../src/utils/parentTranslations';
 import { FontFamily } from '../../src/theme/typography';
 
@@ -384,7 +386,10 @@ export default function ProfileScreen() {
     regStatusRaw.toLowerCase()
   );
 
-  const compactQr = useMemo(() => buildCompactQrMatrix(String(pinNo)), [pinNo]);
+  const studentQrValue = useMemo(
+    () => getStudentIdQrValue({ ...displayData, pin_no: pinNo }),
+    [displayData, pinNo]
+  );
 
   const isEnabled = (key: string) => {
     if (!layoutSettings || Object.keys(layoutSettings).length === 0) return true;
@@ -651,7 +656,16 @@ export default function ProfileScreen() {
     ].filter((r) => r.show);
   }, [hasTransportPass, hasHostelAccount, layoutSettings]);
 
-  const appVersion = Constants.expoConfig?.version || '1.0.0';
+  const appVersion =
+    (() => {
+      try {
+        return require('../../package.json')?.version;
+      } catch {
+        return undefined;
+      }
+    })() ||
+    Constants.expoConfig?.version ||
+    '1.0.0';
 
   return (
     <View style={styles.container}>
@@ -746,20 +760,7 @@ export default function ProfileScreen() {
 
                 <View style={styles.idQrCard}>
                   <View style={styles.compactQrBox}>
-                    {compactQr.map((row, rIdx) => (
-                      <View key={rIdx} style={{ flexDirection: 'row' }}>
-                        {row.map((cell, cIdx) => (
-                          <View
-                            key={cIdx}
-                            style={{
-                              width: 4.5,
-                              height: 4.5,
-                              backgroundColor: cell ? '#0B1E36' : '#FFFFFF',
-                            }}
-                          />
-                        ))}
-                      </View>
-                    ))}
+                    <QrCodeSvg value={studentQrValue} size={76} quietZone={1} />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.idQrTitle}>Scan at gate, library & canteen</Text>

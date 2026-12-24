@@ -823,13 +823,17 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
             history: historyRes.data?.data || [],
           });
         } else if (module.id === 'library') {
-          const [booksRes, catRes, shelfRes] = await Promise.all([
+          const [booksRes, catRes, shelfRes, historyRes] = await Promise.all([
             api.get('/library/books', { params: { page: 1, limit: 12, sort: 'title_asc' } }).catch((err) => {
               logger.warn('MODULE_DETAIL', `Failed to fetch library books: ${err.message}`);
               return { data: { success: false, data: { books: [] } } };
             }),
             api.get('/library/categories').catch(() => ({ data: { success: false, data: [] } })),
             api.get('/library/shelves').catch(() => ({ data: { success: false, data: [] } })),
+            api.get('/library/my-history').catch((err) => {
+              logger.warn('MODULE_DETAIL', `Failed to fetch student library history: ${err.message}`);
+              return { data: { success: false, data: { history: [] } } };
+            }),
           ]);
 
           const rawData = booksRes.data?.data;
@@ -847,6 +851,11 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
 
           setData({
             books: booksList,
+            history: Array.isArray(historyRes.data?.data?.history)
+              ? historyRes.data.data.history
+              : [],
+            historyIsConnected:
+              historyRes.data?.isConnected !== false && historyRes.data?.success !== false,
             pagination: rawData?.pagination || {
               total: booksList.length,
               page: 1,

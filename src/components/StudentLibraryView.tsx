@@ -9,7 +9,9 @@ import {
   Modal,
   Image,
   ActivityIndicator,
+  Alert,
 } from 'react-native';
+import { FontFamily } from '../theme/typography';
 import {
   BookOpen,
   Search,
@@ -64,6 +66,11 @@ export interface BookItem {
   dueDate?: string | null;
   returnedAt?: string | null;
   fine?: number;
+  isDigital?: boolean;
+  format?: string;
+  resourceType?: string;
+  url?: string;
+  downloadUrl?: string;
 }
 
 interface LibraryCategoryItem {
@@ -165,6 +172,16 @@ const formatLibraryDate = (value?: string | null): string => {
   });
 };
 
+const getDaysUntilDue = (value?: string | null): number | null => {
+  if (!value) return null;
+  const dueDate = new Date(value);
+  if (Number.isNaN(dueDate.getTime())) return null;
+  const today = new Date();
+  const dueDay = Date.UTC(dueDate.getFullYear(), dueDate.getMonth(), dueDate.getDate());
+  const todayDay = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  return Math.round((dueDay - todayDay) / 86400000);
+};
+
 const normalizeBooksList = (source: any): BookItem[] => {
   if (!source) return [];
   if (Array.isArray(source)) return source;
@@ -175,6 +192,7 @@ const normalizeBooksList = (source: any): BookItem[] => {
 };
 
 export default function StudentLibraryView({ data }: StudentLibraryViewProps) {
+  const [activeTab, setActiveTab] = useState<'my-books' | 'search' | 'digital'>('my-books');
   const [books, setBooks] = useState<BookItem[]>(() => normalizeBooksList(data));
   const [stats, setStats] = useState<any>(() => data?.stats || {});
   const [pagination, setPagination] = useState<any>(() => data?.pagination || {
@@ -210,29 +228,75 @@ export default function StudentLibraryView({ data }: StudentLibraryViewProps) {
     if (Array.isArray(data?.data?.history)) return data.data.history;
     return [];
   }, [data]);
+  const historyIsConnected = data?.historyIsConnected !== false;
+  const borrowingLimit = Number(data?.borrowLimit ?? data?.stats?.borrowLimit);
 
-  const filteredBooks: BookItem[] = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-    return booksHistory.filter((book) => {
-      if (
-        selectedCategory !== 'all' &&
-        !(book.category || '').toLowerCase().includes(selectedCategory.toLowerCase())
-      ) {
-        return false;
-      }
-      if (!query) return true;
-      return [
-        book.title,
-        book.author,
-        book.category,
-        book.shelf,
-        book.barcode,
-        book.accession,
-        book.isbn,
-        book.status,
-      ].some((value) => String(value || '').toLowerCase().includes(query));
+  const activeBooks = useMemo(
+    () =>
+      booksHistory.filter((book) => {
+        const status = String(book.status || '').toLowerCase();
+        return (
+          !book.returnedAt &&
+          !status.includes('return') &&
+          !status.includes('hold') &&
+          !status.includes('reserv')
+        );
+      }),
+    [booksHistory]
+  );
+  const booksWithYouLabel =
+    Number.isFinite(borrowingLimit) && borrowingLimit > 0
+      ? `${activeBooks.length}/${borrowingLimit}`
+      : String(activeBooks.length);
+
+  const holdBooks = useMemo(() => {
+    const providedHolds = Array.isArray(data?.holds)
+      ? data.holds
+      : Array.isArray(data?.data?.holds)
+        ? data.data.holds
+        : [];
+    const historyHolds = booksHistory.filter((book) => {
+      const status = String(book.status || '').toLowerCase();
+      return status.includes('hold') || status.includes('reserv');
     });
-  }, [booksHistory, searchQuery, selectedCategory]);
+    return providedHolds.length > 0 ? providedHolds : historyHolds;
+  }, [booksHistory, data]);
+
+  const returnedBooks = useMemo(
+    () =>
+      booksHistory.filter((book) =>
+        String(book.status || '').toLowerCase().includes('return')
+      ),
+    [booksHistory]
+  );
+
+  const totalFine = useMemo(
+    () =>
+      booksHistory.reduce((sum, book) => {
+        const fine = Number(book.fine || 0);
+        return Number.isFinite(fine) && fine > 0 ? sum + fine : sum;
+      }, 0),
+    [booksHistory]
+  );
+
+  const digitalResources = useMemo(() => {
+    const suppliedResources = [
+      data?.digitalResources,
+      data?.data?.digitalResources,
+      data?.digital,
+      data?.data?.digital,
+    ].find((value) => Array.isArray(value) && value.length > 0);
+    if (suppliedResources) return suppliedResources;
+
+    return books.filter((book) => {
+      const kind = `${book.format || ''} ${book.resourceType || ''}`.toLowerCase();
+      return (
+        book.isDigital === true ||
+        Boolean(book.url || book.downloadUrl) ||
+        /digital|e-?book|electronic/.test(kind)
+      );
+    });
+  }, [books, data]);
 
   const searchSuggestions = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -452,568 +516,489 @@ export default function StudentLibraryView({ data }: StudentLibraryViewProps) {
         </View>
       ) : null}
 
-      {/* 1. HERO BANNER CARD (WITH ASSET WEBP BACKGROUND & INTEGRATED SEARCH BAR) */}
-      <View style={styles.heroCard}>
-        <Image
-          source={require('../../assets/Library-Books.webp')}
-          style={styles.heroBgImage}
-          resizeMode="cover"
-        />
+      <View style={styles.libraryTabs}>
+        {([
+          ['my-books', 'My books'],
+          ['search', 'Search'],
+          ['digital', 'Digital'],
+        ] as const).map(([tab, label]) => (
+          <TouchableOpacity
+            key={tab}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: activeTab === tab }}
+            style={[styles.libraryTab, activeTab === tab && styles.libraryTabActive]}
+            onPress={() => setActiveTab(tab)}
+            activeOpacity={0.8}
+          >
+            <Text style={[styles.libraryTabText, activeTab === tab && styles.libraryTabTextActive]}>
+              {label}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </View>
 
-        <View style={styles.heroCardContent}>
-          {/* Top Text Content (Search & Explore + Subtitle) */}
-          <View style={styles.heroTopRow}>
-            <View style={styles.heroTextContainer}>
-              {assignedLibrary?.name ? (
-                <View style={styles.libraryBadgePill}>
-                  <Text style={styles.libraryBadgeText} numberOfLines={1}>
-                    {assignedLibrary.name}
-                    {assignedLibrary.code ? ` (${assignedLibrary.code})` : ''}
-                  </Text>
-                </View>
-              ) : null}
-              <Text style={styles.heroTitle}>Search & Explore</Text>
-              <Text style={styles.heroSubtitle}>
-                Books, Journals, E-Resources{'\n'}and More
-              </Text>
-            </View>
-          </View>
-
-          {/* Integrated Search Input Pill */}
-          <View style={styles.searchBar}>
-            <Search size={18} color="#64748B" style={styles.searchIcon} />
+      {activeTab === 'search' ? (
+        <View style={styles.searchTabWrap}>
+          {/* Clean Search Input matching reference */}
+          <View style={styles.libSearchBar}>
+            <BookOpen size={18} color="#475569" style={styles.searchIcon} />
             <TextInput
-              style={styles.searchInput}
-              placeholder="Search by title, author, barcode..."
-              placeholderTextColor="#94A3B8"
+              style={styles.libSearchInput}
+              placeholder="Title, author, subject or ISBN"
+              placeholderTextColor="#64748B"
               value={searchQuery}
               onChangeText={(val) => {
+                hasInteractedRef.current = true;
                 setSearchQuery(val);
-                setShowSuggestions(val.trim().length > 0);
-              }}
-              onFocus={() => {
-                if (searchQuery.trim().length > 0) {
-                  setShowSuggestions(true);
-                }
               }}
               autoCapitalize="none"
               autoCorrect={false}
+              returnKeyType="search"
+              onSubmitEditing={() => {
+                hasInteractedRef.current = true;
+                fetchCatalogBooks(1, { search: searchQuery });
+              }}
             />
             {searchQuery.length > 0 ? (
               <TouchableOpacity
                 onPress={() => {
+                  hasInteractedRef.current = true;
                   setSearchQuery('');
-                  setShowSuggestions(false);
                 }}
                 hitSlop={8}
                 style={styles.clearBtn}
               >
                 <X size={16} color="#64748B" />
               </TouchableOpacity>
-            ) : (
-              <TouchableOpacity activeOpacity={0.7} style={styles.scanBtn}>
-                <ScanBarcode size={21} color="#0F172A" />
-              </TouchableOpacity>
-            )}
+            ) : null}
           </View>
 
-          {showSuggestions && searchQuery.trim().length > 0 && (
-            <View style={styles.suggestionsBox}>
-              {searchSuggestions.length > 0 ? (
-                searchSuggestions.map((book, sIdx) => {
-                  const isAvail = (book.available ?? 0) > 0;
-                  const trimmedQuery = searchQuery.trim();
-                  const qLower = trimmedQuery.toLowerCase();
-                  const matchedMeta =
-                    trimmedQuery.length > 0
-                      ? book.barcode && book.barcode.toLowerCase().includes(qLower)
-                        ? { label: 'Barcode', value: book.barcode }
-                        : book.accession && book.accession.toLowerCase().includes(qLower)
-                          ? { label: 'Accession', value: book.accession }
-                          : book.isbn && book.isbn.toLowerCase().includes(qLower)
-                            ? { label: 'ISBN', value: book.isbn }
-                            : null
-                      : null;
+          {/* Show suggestion card when idle using ONLY real library categories */}
+          {!hasActiveFilters && searchQuery.trim().length === 0 ? (
+            <View style={styles.tryCard}>
+              <View style={styles.myBooksSectionHeader}>
+                <View style={styles.myBooksAccent} />
+                <Text style={styles.tryCardTitle}>
+                  {categoriesList.length > 0 ? 'Try searching' : 'Search the library'}
+                </Text>
+              </View>
 
-                  return (
+              {categoriesList.length > 0 ? (
+                <View style={styles.tryChipsWrap}>
+                  {categoriesList.slice(0, 6).map((cat) => (
                     <TouchableOpacity
-                      key={book._id || book.id || `${book.title}_${sIdx}`}
-                      style={[
-                        styles.suggestionRow,
-                        sIdx === searchSuggestions.length - 1 && styles.suggestionRowLast,
-                      ]}
-                      activeOpacity={0.75}
+                      key={cat.name}
+                      style={styles.tryChip}
+                      activeOpacity={0.8}
                       onPress={() => {
-                        setSelectedBook(book);
-                        setShowSuggestions(false);
+                        hasInteractedRef.current = true;
+                        setSearchQuery(cat.name);
+                        fetchCatalogBooks(1, { search: cat.name });
                       }}
                     >
-                      <BookOpen size={15} color="#0047BA" style={{ marginRight: 10, marginTop: 2 }} />
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.suggestionTitle}>
-                          {renderHighlightedText(book.title || '', trimmedQuery, styles.searchHighlight)}
-                        </Text>
-                        <Text style={styles.suggestionSub}>
-                          {renderHighlightedText(
-                            book.author || 'Central Library',
-                            trimmedQuery,
-                            styles.searchHighlight
-                          )}
-                          {book.category ? ' • ' : ''}
-                          {book.category
-                            ? renderHighlightedText(book.category, trimmedQuery, styles.searchHighlight)
-                            : null}
-                        </Text>
-                        {matchedMeta ? (
-                          <Text style={styles.suggestionMatchMeta}>
-                            {matchedMeta.label}:{' '}
-                            {renderHighlightedText(
-                              matchedMeta.value,
-                              trimmedQuery,
-                              styles.searchHighlight
-                            )}
+                      <Text style={styles.tryChipText}>{cat.name}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              ) : null}
+
+              <Text style={styles.tryHelperText}>
+                See if a book is on the shelf and exactly where to find it. Tap any book
+                to check available copies and shelf details.
+              </Text>
+            </View>
+          ) : (
+            /* Live search results matching reference card layout */
+            <View style={styles.searchResultsWrap}>
+              <View style={styles.searchResultsMetaRow}>
+                <Text style={styles.searchResultsCountText}>
+                  {catalogLoading
+                    ? 'Searching catalog…'
+                    : `${totalMatchingBooks} ${totalMatchingBooks === 1 ? 'book' : 'books'} found`}
+                </Text>
+                <TouchableOpacity onPress={resetFilters} activeOpacity={0.75}>
+                  <Text style={styles.clearFilterLink}>Clear</Text>
+                </TouchableOpacity>
+              </View>
+
+              {catalogLoading && books.length === 0 ? (
+                <ActivityIndicator size="small" color="#0D9488" style={{ marginVertical: 28 }} />
+              ) : books.length > 0 ? (
+                <>
+                  {books.map((book, bIdx) => {
+                    const availableCount = Number(book.available ?? book.available_copies ?? 0);
+                    const totalCount = Number(book.total ?? availableCount);
+                    const isAvail = availableCount > 0;
+                    const idLabel = book.isbn
+                      ? `ISBN ${book.isbn}`
+                      : book.accession
+                        ? `Acc. ${book.accession}`
+                        : '';
+                    const dueBackLabel = !isAvail ? formatLibraryDate(book.dueDate) : '';
+
+                    return (
+                      <TouchableOpacity
+                        key={book._id || book.id || `${book.title}_${bIdx}`}
+                        style={styles.bookResultCard}
+                        activeOpacity={0.88}
+                        onPress={() => setSelectedBook(book)}
+                      >
+                        <View style={styles.bookResultTop}>
+                          <View style={{ flex: 1, paddingRight: 10 }}>
+                            <Text style={styles.bookResultTitle} numberOfLines={2}>
+                              {book.title}
+                            </Text>
+                            <Text style={styles.bookResultSub} numberOfLines={1}>
+                              {[book.author, book.category].filter(Boolean).join(' · ') || 'Library catalog'}
+                            </Text>
+                          </View>
+                          <View
+                            style={[
+                              styles.stockPill,
+                              isAvail ? styles.availPillOk : styles.availPillIssued,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.stockPillText,
+                                isAvail ? styles.availPillTextOk : styles.availPillTextIssued,
+                              ]}
+                            >
+                              {isAvail
+                                ? `${availableCount} of ${totalCount || availableCount} on shelf`
+                                : 'All issued'}
+                            </Text>
+                          </View>
+                        </View>
+
+                        {book.shelf ? (
+                          <View style={styles.shelfStrip}>
+                            <MapPin size={14} color="#475569" />
+                            <Text style={styles.shelfStripText} numberOfLines={1}>
+                              {book.shelf}
+                            </Text>
+                          </View>
+                        ) : null}
+
+                        {dueBackLabel ? (
+                          <Text style={styles.dueBackText}>
+                            Next copy due back {dueBackLabel}
                           </Text>
                         ) : null}
-                      </View>
-                      <View
+
+                        <View style={styles.bookResultFooter}>
+                          <Text style={styles.bookIdLabel} numberOfLines={1}>
+                            {idLabel}
+                          </Text>
+                          {isAvail ? (
+                            <Text style={styles.pickupText}>Pick it up at the shelf</Text>
+                          ) : (
+                            <TouchableOpacity
+                              style={styles.placeHoldBtn}
+                              activeOpacity={0.85}
+                              onPress={(e) => {
+                                e.stopPropagation?.();
+                                Alert.alert(
+                                  'Place Hold',
+                                  `All copies of "${book.title}" are currently issued. Online hold requests will be enabled once the library hold endpoint is connected — please visit the library desk to reserve a copy.`
+                                );
+                              }}
+                            >
+                              <Text style={styles.placeHoldBtnText}>Place hold</Text>
+                            </TouchableOpacity>
+                          )}
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })}
+
+                  {totalPages > 1 ? (
+                    <View style={styles.cleanPaginationRow}>
+                      <TouchableOpacity
+                        disabled={currentPage <= 1 || catalogLoading}
+                        onPress={() => handlePageChange(currentPage - 1)}
                         style={[
-                          styles.suggestionBadge,
-                          { backgroundColor: isAvail ? '#DCFCE7' : '#FEE2E2' },
+                          styles.pageNavBtn,
+                          (currentPage <= 1 || catalogLoading) && styles.pageNavBtnDisabled,
                         ]}
                       >
-                        <Text
-                          style={[
-                            styles.suggestionBadgeText,
-                            { color: isAvail ? '#15803D' : '#B91C1C' },
-                          ]}
-                        >
-                          {isAvail ? `${book.available} avail` : 'Issued'}
-                        </Text>
-                      </View>
-                    </TouchableOpacity>
-                  );
-                })
+                        <ChevronLeft size={14} color="#334155" />
+                        <Text style={styles.pageNavBtnText}>Prev</Text>
+                      </TouchableOpacity>
+                      <Text style={styles.pageIndicatorText}>
+                        Page {currentPage} of {totalPages}
+                      </Text>
+                      <TouchableOpacity
+                        disabled={currentPage >= totalPages || catalogLoading}
+                        onPress={() => handlePageChange(currentPage + 1)}
+                        style={[
+                          styles.pageNavBtn,
+                          (currentPage >= totalPages || catalogLoading) && styles.pageNavBtnDisabled,
+                        ]}
+                      >
+                        <Text style={styles.pageNavBtnText}>Next</Text>
+                        <ChevronRight size={14} color="#334155" />
+                      </TouchableOpacity>
+                    </View>
+                  ) : null}
+                </>
               ) : (
-                <View style={styles.suggestionEmptyRow}>
-                  <Text style={styles.suggestionEmptyText}>
-                    No matching books for &ldquo;{searchQuery.trim()}&rdquo;
-                  </Text>
+                <View style={styles.tryCard}>
+                  <View style={styles.myBooksEmpty}>
+                    <BookOpen size={26} color="#94A3B8" />
+                    <Text style={styles.emptyTitle}>No books found</Text>
+                    <Text style={styles.emptySub}>
+                      Try searching a different title, author, subject, or ISBN.
+                    </Text>
+                  </View>
                 </View>
               )}
             </View>
           )}
         </View>
-      </View>
-
-      {/* 2. THREE SUMMARY METRIC CARDS (Total Books, Available, Issued) */}
-      {SHOW_SUMMARY_METRICS && (
-        <View style={styles.metricsRow}>
-          {/* Card 1: Total Books */}
-          <View style={[styles.metricCard, styles.metricCardBlue]}>
-            <View style={styles.metricIconWrap}>
-              <BookOpen size={22} color="#0047BA" />
-            </View>
-            <Text style={styles.metricNumber}>{totalBooksCount.toLocaleString()}</Text>
-            <Text style={styles.metricLabel}>Total Books</Text>
-          </View>
-
-          {/* Card 2: Available */}
-          <View style={[styles.metricCard, styles.metricCardGreen]}>
-            <View style={styles.metricIconWrap}>
-              <Layers size={22} color="#16A34A" />
-            </View>
-            <Text style={styles.metricNumber}>{availableBooksCount.toLocaleString()}</Text>
-            <Text style={styles.metricLabel}>Available</Text>
-          </View>
-
-          {/* Card 3: Issued */}
-          <View style={[styles.metricCard, styles.metricCardOrange]}>
-            <View style={styles.metricIconWrap}>
-              <User size={22} color="#EA580C" />
-            </View>
-            <Text style={styles.metricNumber}>{issuedBooksCount.toLocaleString()}</Text>
-            <Text style={styles.metricLabel}>Issued</Text>
-          </View>
-        </View>
-      )}
-
-      {/* 3. CATEGORIES SECTION */}
-      {SHOW_CATEGORIES && (
-        <View style={styles.categoriesSection}>
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>Categories</Text>
-            <TouchableOpacity
-              onPress={() => setShowAllCategoriesModal(true)}
-              activeOpacity={0.7}
-              style={styles.viewAllBtn}
-            >
-              <Text style={styles.viewAllText}>View All →</Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* 4 Category Tiles Row */}
-          <View style={styles.categoryTilesRow}>
-            {PRIMARY_CATEGORIES.map((cat) => {
-              const isSelected = selectedCategory.toLowerCase() === cat.id.toLowerCase();
-              const IconComp = cat.icon;
-              return (
-                <TouchableOpacity
-                  key={cat.id}
-                  style={[
-                    styles.categoryTile,
-                    { backgroundColor: cat.bgColor },
-                    isSelected && styles.categoryTileSelected,
-                  ]}
-                  onPress={() => handleCategoryPress(cat.id)}
-                  activeOpacity={0.8}
-                >
-                  <View style={styles.categoryTileIconBox}>
-                    <IconComp size={24} color={cat.iconColor} />
-                  </View>
-                  <Text
-                    style={[
-                      styles.categoryTileLabel,
-                      isSelected && styles.categoryTileLabelSelected,
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {cat.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        </View>
-      )}
-
-      <View style={styles.filterControlsCard}>
-        <View style={styles.availabilityRow}>
-          {AVAILABILITY_OPTIONS.map((option) => {
-            const active = availabilityFilter === option.value;
-            return (
-              <TouchableOpacity
-                key={option.value}
-                onPress={() => {
-                  hasInteractedRef.current = true;
-                  setAvailabilityFilter(option.value);
-                }}
-                activeOpacity={0.8}
-                style={[styles.availPill, active && styles.availPillActive]}
-              >
-                {option.value === 'available' ? (
-                  <View style={[styles.statusDot, { backgroundColor: '#16A34A' }]} />
-                ) : option.value === 'issued' ? (
-                  <View style={[styles.statusDot, { backgroundColor: '#DC2626' }]} />
-                ) : null}
-                <Text
-                  style={[
-                    styles.availPillText,
-                    active
-                      ? option.value === 'available'
-                        ? { color: '#15803D' }
-                        : option.value === 'issued'
-                          ? { color: '#DC2626' }
-                          : { color: '#0F172A' }
-                      : undefined,
-                  ]}
-                >
-                  {option.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-
-        <View style={styles.dropdownRow}>
-          {shelvesList.length > 0 ? (
-            <TouchableOpacity
-              style={styles.filterDropdownBtn}
-              onPress={() => setShowShelvesModal(true)}
-              activeOpacity={0.75}
-            >
-              <MapPin size={13} color="#64748B" />
-              <Text style={styles.filterDropdownText} numberOfLines={1}>
-                {selectedShelf === 'all' ? 'All Shelves' : selectedShelf}
-              </Text>
-              <ChevronDown size={13} color="#64748B" />
-            </TouchableOpacity>
-          ) : null}
-          <TouchableOpacity
-            style={styles.filterDropdownBtn}
-            onPress={() => setShowSortModal(true)}
-            activeOpacity={0.75}
-          >
-            <ArrowUpDown size={13} color="#64748B" />
-            <Text style={styles.filterDropdownText} numberOfLines={1}>
-              {activeSortLabel}
-            </Text>
-            <ChevronDown size={13} color="#64748B" />
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      {hasActiveFilters ? (
-        <View style={styles.resetRow}>
-          <Text style={styles.resultsCountText}>
-            Showing {books.length} of {totalMatchingBooks} catalog books
-          </Text>
-          <TouchableOpacity onPress={resetFilters} hitSlop={6}>
-            <Text style={styles.resetFilterText}>Clear Filters</Text>
-          </TouchableOpacity>
-        </View>
       ) : null}
 
-      <View style={styles.recentBooksSection}>
-        <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionTitle}>Library Catalog</Text>
-          {catalogLoading ? <ActivityIndicator size="small" color="#0047BA" /> : null}
-        </View>
-
-        {books.length > 0 ? (
-          <View style={styles.booksList}>
-            {books.map((book, index) => {
-              const available = book.available ?? book.available_copies ?? 0;
-              const inStock = available > 0;
-              return (
-                <TouchableOpacity
-                  key={book._id || book.id || book.accession || index}
-                  style={styles.bookCard}
-                  onPress={() => setSelectedBook(book)}
-                  activeOpacity={0.85}
-                >
-                  <View
-                    style={[
-                      styles.bookIconBox,
-                      index % 2 === 0 ? styles.bookIconBoxBlue : styles.bookIconBoxPurple,
-                    ]}
-                  >
-                    {index % 2 === 0 ? (
-                      <BookMarked size={21} color="#0052CC" />
-                    ) : (
-                      <BookOpen size={21} color="#7C3AED" />
-                    )}
-                  </View>
-                  <View style={styles.bookInfoCol}>
-                    <Text style={styles.bookTitle} numberOfLines={2}>
-                      {renderHighlightedText(book.title || '', searchQuery, styles.searchHighlight)}
-                    </Text>
-                    <Text style={styles.bookAuthor} numberOfLines={1}>
-                      by{' '}
-                      <Text style={styles.authorName}>
-                        {renderHighlightedText(
-                          book.author || 'Author',
-                          searchQuery,
-                          styles.searchHighlight
-                        )}
-                      </Text>
-                    </Text>
-                  </View>
-                  <View
-                    style={[
-                      styles.copiesPill,
-                      inStock ? styles.copiesPillGreen : styles.copiesPillRed,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.copiesPillText,
-                        inStock ? styles.copiesPillTextGreen : styles.copiesPillTextRed,
-                      ]}
-                    >
-                      {inStock ? `${available} ${available === 1 ? 'Copy' : 'Copies'}` : 'Issued'}
-                    </Text>
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        ) : (
-          <View style={styles.emptyCard}>
-            <BookOpen size={36} color="#94A3B8" />
-            <Text style={styles.emptyTitle}>
-              {hasActiveFilters ? 'No Matching Books Found' : 'No Books Found'}
-            </Text>
-            <Text style={styles.emptySub}>
-              {hasActiveFilters
-                ? 'No catalog books match these filters. Try clearing some filters.'
-                : 'There are currently no books cataloged in the library database.'}
-            </Text>
-            {hasActiveFilters ? (
-              <TouchableOpacity style={styles.resetBtn} onPress={resetFilters} activeOpacity={0.8}>
-                <Text style={styles.resetBtnText}>Clear Search &amp; Filters</Text>
-              </TouchableOpacity>
-            ) : null}
-          </View>
-        )}
-
-        {totalPages > 1 ? (
-          <View style={styles.paginationCard}>
-            <Text style={styles.paginationText}>
-              Page <Text style={styles.paginationBold}>{currentPage}</Text> of{' '}
-              <Text style={styles.paginationBold}>{totalPages}</Text> ({totalMatchingBooks} books)
-            </Text>
-            <View style={styles.paginationBtnRow}>
-              <TouchableOpacity
-                onPress={() => handlePageChange(currentPage - 1)}
-                disabled={currentPage <= 1 || catalogLoading}
-                style={[
-                  styles.pageNavBtn,
-                  (currentPage <= 1 || catalogLoading) && styles.pageNavBtnDisabled,
-                ]}
-                activeOpacity={0.75}
-              >
-                <ChevronLeft size={14} color="#334155" />
-                <Text style={styles.pageNavBtnText}>Previous</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => handlePageChange(currentPage + 1)}
-                disabled={currentPage >= totalPages || catalogLoading}
-                style={[
-                  styles.pageNavBtn,
-                  (currentPage >= totalPages || catalogLoading) && styles.pageNavBtnDisabled,
-                ]}
-                activeOpacity={0.75}
-              >
-                <Text style={styles.pageNavBtnText}>Next</Text>
-                <ChevronRight size={14} color="#334155" />
-              </TouchableOpacity>
+      {activeTab === 'my-books' ? (
+        <View style={styles.myBooksContent}>
+          <View style={styles.myBooksMetrics}>
+            <View style={styles.myBooksMetricCard}>
+              <Text style={styles.myBooksMetricValue}>{booksWithYouLabel}</Text>
+              <Text style={styles.myBooksMetricLabel}>Books with you</Text>
+            </View>
+            <View style={styles.myBooksMetricCard}>
+              <Text style={styles.myBooksMetricValue}>{holdBooks.length}</Text>
+              <Text style={styles.myBooksMetricLabel}>On hold</Text>
+            </View>
+            <View style={styles.myBooksMetricCard}>
+              <Text style={[styles.myBooksMetricValue, styles.fineMetricValue]}>
+                ₹{totalFine.toLocaleString('en-IN')}
+              </Text>
+              <Text style={styles.myBooksMetricLabel}>Fine</Text>
             </View>
           </View>
-        ) : null}
-      </View>
 
-      {/* ACTIVE FILTER RESET ROW (when searching or category selected) */}
-      {(searchQuery.trim().length > 0 || selectedCategory !== 'all') && (
-        <View style={styles.resetRow}>
-          <Text style={styles.resultsCountText}>
-            Showing {filteredBooks.length} {filteredBooks.length === 1 ? 'history record' : 'history records'}
-            {selectedCategory !== 'all' ? ` in ${selectedCategory}` : ''}
-          </Text>
-          <TouchableOpacity onPress={resetFilters} hitSlop={6}>
-            <Text style={styles.resetFilterText}>Clear Filters</Text>
-          </TouchableOpacity>
-        </View>
-      )}
+          {totalFine > 0 ? (
+            <View style={styles.fineNotice}>
+              <View style={styles.fineNoticeText}>
+                <Text style={styles.fineNoticeTitle}>
+                  Library fine ₹{totalFine.toLocaleString('en-IN')}
+                </Text>
+                <Text style={styles.fineNoticeSubtitle}>
+                  {activeBooks.find((book) => {
+                    const status = String(book.status || '').toLowerCase();
+                    const daysUntilDue = getDaysUntilDue(book.dueDate);
+                    return status.includes('overdue') ||
+                      (daysUntilDue !== null && daysUntilDue < 0);
+                  })?.title || 'Please contact the library to settle your outstanding fine.'}
+                </Text>
+              </View>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityState={{ disabled: true }}
+                accessibilityHint="Online library fine payment is not available yet"
+                disabled
+                style={styles.finePayButton}
+              >
+                <Text style={styles.finePayButtonText}>Pay</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
 
-      {/* 4. BOOKS HISTORY SECTION (Student-specific taken books only) */}
-      <View style={styles.recentBooksSection}>
-        <Text style={styles.sectionTitle}>Books History</Text>
+          <View style={styles.myBooksCard}>
+            <View style={styles.myBooksSectionHeader}>
+              <View style={styles.myBooksAccent} />
+              <Text style={styles.myBooksSectionTitle}>Books with you</Text>
+            </View>
+            {activeBooks.length > 0 ? (
+              activeBooks.map((book, index) => {
+                const status = String(book.status || (book.returnedAt ? 'Returned' : 'Issued'));
+                const daysUntilDue = getDaysUntilDue(book.dueDate);
+                const isOverdue = status.toLowerCase().includes('overdue') ||
+                  (daysUntilDue !== null && daysUntilDue < 0);
+                const dueLabel = formatLibraryDate(book.dueDate);
+                const dueText = isOverdue
+                  ? `Overdue${dueLabel ? ` ${Math.max(1, Math.abs(daysUntilDue ?? 0))} days · Due ${dueLabel}` : ''}`
+                  : daysUntilDue !== null
+                    ? daysUntilDue <= 2
+                      ? daysUntilDue === 0
+                        ? 'Due today'
+                        : `Due in ${daysUntilDue} days`
+                      : `${daysUntilDue} days left`
+                    : status;
 
-        {filteredBooks.length > 0 ? (
-          <View style={styles.booksList}>
-            {filteredBooks.map((book, idx) => {
-              const rawStatus = String(book.status || (book.returnedAt ? 'Returned' : 'Issued')).trim();
-              const lowerStatus = rawStatus.toLowerCase();
-              const isReturned = lowerStatus.includes('return');
-              const isOverdue = lowerStatus.includes('overdue');
-              const isEven = idx % 2 === 0;
-              const takenLabel = formatLibraryDate(book.issuedAt);
-              const returnedLabel = formatLibraryDate(book.returnedAt);
-              const dueLabel = formatLibraryDate(book.dueDate);
-
-              return (
-                <TouchableOpacity
-                  key={book._id || book.id || book.accession || idx}
-                  style={styles.bookCard}
-                  onPress={() => setSelectedBook(book)}
-                  activeOpacity={0.85}
-                >
-                  {/* Left Book Graphic/Icon Box */}
+                return (
                   <View
+                    key={book._id || book.id || book.accession || index}
                     style={[
-                      styles.bookIconBox,
-                      isEven ? styles.bookIconBoxBlue : styles.bookIconBoxPurple,
+                      styles.myBookRow,
+                      index < activeBooks.length - 1 && styles.myBookRowDivider,
                     ]}
                   >
-                    {isEven ? (
-                      <BookMarked size={22} color="#0052CC" />
-                    ) : (
-                      <BookOpen size={22} color="#7C3AED" />
-                    )}
-                  </View>
-
-                  {/* Center Info Column */}
-                  <View style={styles.bookInfoCol}>
-                    <Text style={styles.bookTitle}>
-                      {renderHighlightedText(book.title || '', searchQuery, styles.searchHighlight)}
-                    </Text>
-                    <Text style={styles.bookAuthor} numberOfLines={1}>
-                      by{' '}
-                      <Text style={styles.authorName}>
-                        {renderHighlightedText(
-                          book.author || 'Author',
-                          searchQuery,
-                          styles.searchHighlight
-                        )}
-                      </Text>
-                    </Text>
-                    {(takenLabel || returnedLabel || dueLabel) ? (
-                      <Text style={styles.historyDateText} numberOfLines={1}>
-                        {takenLabel ? `Taken: ${takenLabel}` : ''}
-                        {takenLabel && (returnedLabel || dueLabel) ? ' • ' : ''}
-                        {isReturned && returnedLabel
-                          ? `Returned: ${returnedLabel}`
-                          : !isReturned && dueLabel
-                            ? `Due: ${dueLabel}`
-                            : ''}
-                      </Text>
-                    ) : null}
-                  </View>
-
-                  {/* Right Status Pill */}
-                  <View
-                    style={[
-                      styles.copiesPill,
-                      isReturned
-                        ? styles.copiesPillGreen
-                        : isOverdue
-                          ? styles.copiesPillRed
-                          : styles.copiesPillAmber,
-                    ]}
-                  >
-                    <Text
+                    <View
                       style={[
-                        styles.copiesPillText,
-                        isReturned
-                          ? styles.copiesPillTextGreen
-                          : isOverdue
-                            ? styles.copiesPillTextRed
-                            : styles.copiesPillTextAmber,
+                        styles.myBookCover,
+                        index % 3 === 0
+                          ? styles.myBookCoverNavy
+                          : index % 3 === 1
+                            ? styles.myBookCoverTeal
+                            : styles.myBookCoverPurple,
                       ]}
                     >
-                      {rawStatus}
+                      <BookOpen size={17} color="#FFFFFF" />
+                      <Text style={styles.myBookCoverCode} numberOfLines={1}>
+                        {(book.category || 'BOOK').slice(0, 3).toUpperCase()}
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      style={styles.myBookDetails}
+                      onPress={() => setSelectedBook(book)}
+                      activeOpacity={0.75}
+                    >
+                      <Text style={styles.myBookTitle} numberOfLines={2}>{book.title}</Text>
+                      <Text style={styles.myBookAuthor} numberOfLines={1}>
+                        {book.author || 'Author not listed'}
+                      </Text>
+                      <View style={styles.myBookDueRow}>
+                        <Text
+                          style={[
+                            styles.myBookDueBadge,
+                            isOverdue ? styles.myBookDueOverdue : styles.myBookDueSoon,
+                          ]}
+                        >
+                          {dueText}
+                        </Text>
+                        {dueLabel ? <Text style={styles.myBookDueDate}>Due {dueLabel}</Text> : null}
+                      </View>
+                      {Number(book.fine || 0) > 0 ? (
+                        <Text style={styles.myBookFine}>
+                          Fine ₹{Number(book.fine).toLocaleString('en-IN')}
+                        </Text>
+                      ) : null}
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      accessibilityState={{ disabled: true }}
+                      accessibilityHint="Book renewal is not available in the mobile app yet"
+                      disabled
+                      style={styles.renewButton}
+                    >
+                      <Text style={styles.renewButtonText}>Renew</Text>
+                    </TouchableOpacity>
+                  </View>
+                );
+              })
+            ) : (
+              <View style={styles.myBooksEmpty}>
+                <BookOpen size={24} color="#94A3B8" />
+                <Text style={styles.emptyTitle}>
+                  {historyIsConnected ? 'No books with you' : 'Loan details are unavailable'}
+                </Text>
+                <Text style={styles.emptySub}>
+                  {historyIsConnected
+                    ? 'Books issued to your library account will appear here.'
+                    : 'Your current library loans could not be retrieved.'}
+                </Text>
+              </View>
+            )}
+          </View>
+
+          <View style={styles.myBooksCard}>
+            <View style={styles.myBooksSectionHeader}>
+              <View style={styles.myBooksAccent} />
+              <Text style={styles.myBooksSectionTitle}>Your holds</Text>
+            </View>
+            {holdBooks.length > 0 ? (
+              holdBooks.map((book: BookItem, index: number) => (
+                <TouchableOpacity
+                  key={book._id || book.id || book.accession || index}
+                  style={[
+                    styles.holdRow,
+                    index < holdBooks.length - 1 && styles.myBookRowDivider,
+                  ]}
+                  onPress={() => setSelectedBook(book)}
+                  activeOpacity={0.75}
+                >
+                  <BookMarked size={17} color="#64748B" />
+                  <View style={styles.myBookDetails}>
+                    <Text style={styles.myBookTitle} numberOfLines={2}>{book.title}</Text>
+                    <Text style={styles.myBookAuthor}>{book.author || 'Author not listed'}</Text>
+                  </View>
+                  <Text style={styles.holdStatusText}>On hold</Text>
+                </TouchableOpacity>
+              ))
+            ) : (
+              <Text style={styles.holdsEmptyText}>You do not have any books on hold.</Text>
+            )}
+          </View>
+
+          {returnedBooks.length > 0 ? (
+            <View style={styles.myBooksCard}>
+              <View style={styles.myBooksSectionHeader}>
+                <View style={styles.myBooksAccent} />
+                <Text style={styles.myBooksSectionTitle}>Recently returned</Text>
+              </View>
+              {returnedBooks.map((book, index) => (
+                <TouchableOpacity
+                  key={book._id || book.id || book.accession || index}
+                  style={[
+                    styles.holdRow,
+                    index < returnedBooks.length - 1 && styles.myBookRowDivider,
+                  ]}
+                  onPress={() => setSelectedBook(book)}
+                  activeOpacity={0.75}
+                >
+                  <CheckCircle2 size={17} color="#0F766E" />
+                  <View style={styles.myBookDetails}>
+                    <Text style={styles.myBookTitle} numberOfLines={2}>{book.title}</Text>
+                    <Text style={styles.myBookAuthor}>
+                      Returned {formatLibraryDate(book.returnedAt) || 'date unavailable'}
                     </Text>
                   </View>
                 </TouchableOpacity>
-              );
-            })}
+              ))}
+            </View>
+          ) : null}
+        </View>
+      ) : activeTab === 'digital' ? (
+        <View style={styles.myBooksCard}>
+          <View style={styles.myBooksSectionHeader}>
+            <View style={styles.myBooksAccent} />
+            <Text style={styles.myBooksSectionTitle}>Digital library</Text>
           </View>
-        ) : booksHistory.length === 0 ? (
-          <View style={styles.emptyCard}>
-            <BookOpen size={36} color="#94A3B8" />
-            <Text style={styles.emptyTitle}>No books taken</Text>
-            <Text style={styles.emptySub}>
-              You have not taken any books from the library yet.
-            </Text>
-          </View>
-        ) : (
-          <View style={styles.emptyCard}>
-            <BookOpen size={36} color="#94A3B8" />
-            <Text style={styles.emptyTitle}>No Matching Books Found</Text>
-            <Text style={styles.emptySub}>
-              No taken books matched &ldquo;{searchQuery || selectedCategory}&rdquo;. Try another search keyword.
-            </Text>
-            <TouchableOpacity
-              style={styles.resetBtn}
-              onPress={resetFilters}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.resetBtnText}>Clear Search</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-
-      </View>
+          {digitalResources.length > 0 ? (
+            digitalResources.map((resource: BookItem, index: number) => (
+              <TouchableOpacity
+                key={resource._id || resource.id || resource.title || index}
+                style={[
+                  styles.holdRow,
+                  index < digitalResources.length - 1 && styles.myBookRowDivider,
+                ]}
+                onPress={() => setSelectedBook(resource)}
+                activeOpacity={0.75}
+              >
+                <BookOpen size={18} color="#0F766E" />
+                <View style={styles.myBookDetails}>
+                  <Text style={styles.myBookTitle} numberOfLines={2}>
+                    {resource.title}
+                  </Text>
+                  <Text style={styles.myBookAuthor}>
+                    {resource.author || resource.format || resource.resourceType || 'Digital resource'}
+                  </Text>
+                </View>
+                <ChevronRight size={16} color="#94A3B8" />
+              </TouchableOpacity>
+            ))
+          ) : (
+            <View style={styles.myBooksEmpty}>
+              <BookOpen size={24} color="#94A3B8" />
+              <Text style={styles.emptyTitle}>No digital resources available</Text>
+              <Text style={styles.emptySub}>
+                Digital resources provided by your library will appear here.
+              </Text>
+            </View>
+          )}
+        </View>
+      ) : null}
 
       {/* 5. VIEW ALL CATEGORIES MODAL */}
       <Modal
@@ -1527,6 +1512,535 @@ export default function StudentLibraryView({ data }: StudentLibraryViewProps) {
 const styles = StyleSheet.create({
   container: {
     gap: 14,
+  },
+  libraryTabs: {
+    flexDirection: 'row',
+    gap: 4,
+    padding: 4,
+    borderRadius: 16,
+    backgroundColor: '#E8EEF5',
+  },
+  libraryTab: {
+    flex: 1,
+    minHeight: 40,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+  },
+  libraryTabActive: {
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#0B1E36',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  libraryTabText: {
+    color: '#475569',
+    fontSize: 13,
+    fontFamily: FontFamily.bold,
+  },
+  libraryTabTextActive: {
+    color: '#0B1E36',
+  },
+  searchTabWrap: {
+    gap: 14,
+  },
+  libSearchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: 14,
+    minHeight: 48,
+    shadowColor: '#0B1E36',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 4,
+    elevation: 1,
+  },
+  libSearchInput: {
+    flex: 1,
+    fontSize: 14,
+    fontFamily: FontFamily.regular,
+    color: '#0F172A',
+    paddingVertical: 10,
+  },
+  tryCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 18,
+    gap: 14,
+    borderWidth: 1,
+    borderColor: '#EEF2F7',
+    shadowColor: '#0B1E36',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  tryCardTitle: {
+    fontSize: 17,
+    fontFamily: FontFamily.bold,
+    color: '#0B1E36',
+  },
+  tryChipsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 9,
+  },
+  tryChip: {
+    backgroundColor: '#F1F5F9',
+    borderRadius: 999,
+    paddingHorizontal: 15,
+    paddingVertical: 9,
+  },
+  tryChipText: {
+    fontSize: 13,
+    fontFamily: FontFamily.bold,
+    color: '#0B1E36',
+  },
+  tryHelperText: {
+    fontSize: 12.5,
+    fontFamily: FontFamily.regular,
+    color: '#475569',
+    lineHeight: 18,
+  },
+  resultsCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#EEF2F7',
+    shadowColor: '#0B1E36',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  resultsHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  clearFilterLink: {
+    fontSize: 12.5,
+    fontFamily: FontFamily.bold,
+    color: '#0D9488',
+  },
+  libBookRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  cleanBookMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 5,
+  },
+  stockPill: {
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+  },
+  availPillOk: {
+    backgroundColor: '#E6FBF6',
+  },
+  availPillOut: {
+    backgroundColor: '#FEF2F2',
+  },
+  stockPillText: {
+    fontSize: 10.5,
+    fontFamily: FontFamily.bold,
+  },
+  availPillTextOk: {
+    color: '#0F766E',
+  },
+  availPillTextOut: {
+    color: '#B91C1C',
+  },
+  shelfText: {
+    fontSize: 11.5,
+    fontFamily: FontFamily.regular,
+    color: '#64748B',
+    flexShrink: 1,
+  },
+  availPillIssued: {
+    backgroundColor: '#FFF7ED',
+  },
+  availPillTextIssued: {
+    color: '#C2410C',
+  },
+  searchResultsWrap: {
+    gap: 12,
+  },
+  searchResultsMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 2,
+  },
+  searchResultsCountText: {
+    fontSize: 13,
+    fontFamily: FontFamily.bold,
+    color: '#475569',
+  },
+  bookResultCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 16,
+    gap: 12,
+    borderWidth: 1,
+    borderColor: '#EEF2F7',
+    shadowColor: '#0B1E36',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  bookResultTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+  },
+  bookResultTitle: {
+    fontSize: 15.5,
+    fontFamily: FontFamily.bold,
+    color: '#0B1E36',
+    lineHeight: 20,
+  },
+  bookResultSub: {
+    fontSize: 12.5,
+    fontFamily: FontFamily.regular,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  shelfStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#F1F5F9',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  shelfStripText: {
+    fontSize: 13,
+    fontFamily: FontFamily.bold,
+    color: '#0B1E36',
+    flex: 1,
+  },
+  dueBackText: {
+    fontSize: 12,
+    fontFamily: FontFamily.regular,
+    color: '#64748B',
+    marginTop: -4,
+  },
+  bookResultFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    marginTop: 2,
+  },
+  bookIdLabel: {
+    fontSize: 12,
+    fontFamily: FontFamily.regular,
+    color: '#64748B',
+    flex: 1,
+  },
+  pickupText: {
+    fontSize: 12.5,
+    fontFamily: FontFamily.bold,
+    color: '#475569',
+  },
+  placeHoldBtn: {
+    backgroundColor: '#0B1E36',
+    borderRadius: 14,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  placeHoldBtnText: {
+    fontSize: 13,
+    fontFamily: FontFamily.bold,
+    color: '#FFFFFF',
+  },
+  cleanPaginationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 12,
+    marginTop: 4,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+  },
+  pageIndicatorText: {
+    fontSize: 12,
+    fontFamily: FontFamily.bold,
+    color: '#475569',
+  },
+  digitalWrap: {
+    gap: 14,
+  },
+  eResGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  eResCard: {
+    width: '48%',
+    flexGrow: 1,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 16,
+    gap: 8,
+    borderWidth: 1,
+    borderColor: '#EEF2F7',
+    shadowColor: '#0B1E36',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  eResBadge: {
+    width: 46,
+    height: 46,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+  },
+  eResBadgeText: {
+    fontSize: 15,
+    fontFamily: FontFamily.bold,
+    letterSpacing: 0.3,
+  },
+  eResTitle: {
+    fontSize: 15,
+    fontFamily: FontFamily.bold,
+    color: '#0B1E36',
+    lineHeight: 20,
+  },
+  eResSub: {
+    fontSize: 12,
+    fontFamily: FontFamily.regular,
+    color: '#475569',
+    lineHeight: 17,
+  },
+  myBooksContent: {
+    gap: 14,
+  },
+  myBooksMetrics: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  myBooksMetricCard: {
+    flex: 1,
+    minHeight: 68,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    paddingHorizontal: 4,
+    paddingVertical: 8,
+  },
+  myBooksMetricValue: {
+    color: '#10243D',
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  fineMetricValue: {
+    color: '#C81E1E',
+  },
+  myBooksMetricLabel: {
+    color: '#53677B',
+    fontSize: 9.5,
+    fontWeight: '600',
+    marginTop: 2,
+    textAlign: 'center',
+  },
+  fineNotice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#FEECEC',
+    borderRadius: 18,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+  },
+  fineNoticeText: {
+    flex: 1,
+  },
+  fineNoticeTitle: {
+    color: '#B91C1C',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  fineNoticeSubtitle: {
+    color: '#991B1B',
+    fontSize: 10.5,
+    lineHeight: 15,
+    marginTop: 2,
+  },
+  finePayButton: {
+    backgroundColor: '#B91C1C',
+    borderRadius: 12,
+    paddingHorizontal: 17,
+    paddingVertical: 10,
+    opacity: 0.6,
+  },
+  finePayButtonText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  myBooksCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#E8EDF2',
+  },
+  myBooksSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 8,
+  },
+  myBooksAccent: {
+    width: 4,
+    height: 18,
+    borderRadius: 2,
+    backgroundColor: '#14B8A6',
+  },
+  myBooksSectionTitle: {
+    color: '#10243D',
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  myBookRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 11,
+  },
+  myBookRowDivider: {
+    borderBottomWidth: 1,
+    borderBottomColor: '#E8EDF2',
+  },
+  myBookCover: {
+    width: 38,
+    height: 52,
+    borderRadius: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  myBookCoverNavy: {
+    backgroundColor: '#19264F',
+  },
+  myBookCoverTeal: {
+    backgroundColor: '#0F8178',
+  },
+  myBookCoverPurple: {
+    backgroundColor: '#7C3AED',
+  },
+  myBookCoverCode: {
+    color: '#FFFFFF',
+    fontSize: 7,
+    fontWeight: '800',
+  },
+  myBookDetails: {
+    flex: 1,
+    minWidth: 0,
+  },
+  myBookTitle: {
+    color: '#10243D',
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  myBookAuthor: {
+    color: '#718196',
+    fontSize: 10,
+    marginTop: 2,
+  },
+  myBookDueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 4,
+  },
+  myBookDueBadge: {
+    overflow: 'hidden',
+    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    color: '#92400E',
+    backgroundColor: '#FEF3C7',
+    fontSize: 9,
+    fontWeight: '700',
+  },
+  myBookDueSoon: {
+    color: '#0F766E',
+    backgroundColor: '#CCFBF1',
+  },
+  myBookDueOverdue: {
+    color: '#B91C1C',
+    backgroundColor: '#FEE2E2',
+  },
+  myBookDueDate: {
+    color: '#53677B',
+    fontSize: 9.5,
+  },
+  myBookFine: {
+    color: '#B91C1C',
+    fontSize: 9.5,
+    fontWeight: '700',
+    marginTop: 3,
+  },
+  renewButton: {
+    backgroundColor: '#19264F',
+    borderRadius: 11,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    opacity: 0.55,
+  },
+  renewButtonText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  myBooksEmpty: {
+    alignItems: 'center',
+    paddingVertical: 20,
+    gap: 5,
+  },
+  holdRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 11,
+  },
+  holdStatusText: {
+    color: '#946200',
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  holdsEmptyText: {
+    color: '#718196',
+    fontSize: 11,
+    paddingVertical: 8,
   },
   noticeCard: {
     flexDirection: 'row',

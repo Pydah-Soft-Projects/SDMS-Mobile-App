@@ -1036,13 +1036,15 @@ export default function StudentExamsAndFeesView({
                           </AppText>
                         </View>
                         <AppText style={styles.historyStatus}>
-                          {String(record.status || 'UNKNOWN').replace(/_/g, ' ')}
+                          {String(record.status || 'UNKNOWN').toUpperCase() === 'PAID'
+                            ? 'Payment Completed'
+                            : String(record.status || 'UNKNOWN').replace(/_/g, ' ')}
                         </AppText>
                       </View>
                       <View style={styles.historyRecordBottom}>
                         <AppText style={styles.historyMeta}>
                           {record.paidAt
-                            ? `Paid ${formatDate(record.paidAt)}`
+                            ? `Payment Completed ${formatDate(record.paidAt)}`
                             : 'Payment not completed'}
                         </AppText>
                         <AppText style={styles.historyAmount}>
@@ -1424,7 +1426,7 @@ export default function StudentExamsAndFeesView({
                         <CheckCircle2 size={18} color="#0F766E" />
                         <View style={{ flex: 1 }}>
                           <AppText style={styles.paidBannerTitle}>
-                            Registration Confirmed &amp; Paid
+                            Registration Confirmed &amp; Payment Completed
                           </AppText>
                           <AppText style={styles.paidBannerSub}>
                             Your {activeType} exam application and payment are complete.

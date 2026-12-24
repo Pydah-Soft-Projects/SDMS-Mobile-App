@@ -197,9 +197,17 @@ export const computeYearFeeDue = (
     .filter(
       (f: any) =>
         Number(f?.studentYear) === Number(targetYear) &&
-        f?.status !== 'cancelled'
+        f?.status !== 'cancelled' &&
+        f?.isActive !== false
     )
     .reduce((sum: number, inv: any) => {
+      if (Array.isArray(inv?.termBalances) && inv.termBalances.length > 0) {
+        const activeTermSum = inv.termBalances.reduce(
+          (tSum: number, tb: any) => tSum + (tb?.isActiveTerm ? (Number(tb?.balance) || 0) : 0),
+          0
+        );
+        return sum + activeTermSum;
+      }
       const paid = calculateInvoicePaid(
         inv,
         normalizedTx,
@@ -229,6 +237,22 @@ const isCredit = (tx: any) => {
 const formatNumber = (amount: any) => {
   const val = Number(amount) || 0;
   return new Intl.NumberFormat('en-IN').format(val);
+};
+
+const formatDdMonthYear = (dateStr?: string | null) => {
+  if (!dateStr) return null;
+  const parts = String(dateStr).split('-');
+  let d: Date;
+  if (parts.length === 3 && parts[0].length === 4) {
+    d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+  } else {
+    d = new Date(dateStr);
+  }
+  if (isNaN(d.getTime())) return dateStr;
+  const day = String(d.getDate()).padStart(2, '0');
+  const month = d.toLocaleString('en-US', { month: 'short' });
+  const year = d.getFullYear();
+  return `${day}-${month}-${year}`;
 };
 
 export default function StudentFeesView({
@@ -558,6 +582,11 @@ export default function StudentFeesView({
         balance,
         status,
       };
+    }).sort((a: any, b: any) => {
+      const rank = (r: any) => (r.activeDue > 0 ? 0 : r.balance > 0 ? 1 : 2);
+      const diff = rank(a) - rank(b);
+      if (diff !== 0) return diff;
+      return (b.activeDue || b.balance || 0) - (a.activeDue || a.balance || 0);
     });
   };
 
@@ -924,7 +953,7 @@ export default function StudentFeesView({
 
         <View style={styles.heroTopRow}>
           <AppText style={styles.heroFeeLabel}>
-            {pt('Active due')} {overallStats.asOnDate ? `(${overallStats.asOnDate})` : `(${pt('As on Date')})`} • Year {activeBreakdownYear}
+            {pt('Active due')} {overallStats.asOnDate ? `(${formatDdMonthYear(overallStats.asOnDate)})` : `(${pt('As on Date')})`} • Year {activeBreakdownYear}
           </AppText>
           <ScrollView
             horizontal
@@ -1022,6 +1051,14 @@ export default function StudentFeesView({
                       Semester {row.semester || 1}
                       {row.paid > 0 ? ` • Paid ₹${formatNumber(row.paid)}` : ''}
                     </AppText>
+                    {Boolean(row.remarks && row.remarks !== 'Fee Structure') && (
+                      <AppText
+                        style={[styles.breakdownHeadSub, { color: '#475569', marginTop: 2 }]}
+                        numberOfLines={2}
+                      >
+                        {row.remarks}
+                      </AppText>
+                    )}
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>
                     <AppText style={styles.breakdownAmount}>
@@ -1379,14 +1416,18 @@ export default function StudentFeesView({
               return [
                 {
                   label: 'Term 1 (T1)',
-                  date: formatShortDate(selectedFeeHead.term1DueDate || selectedFeeHead.dueDate || selectedFeeHead.createdAt),
+                  date: selectedFeeHead.term1DueDate || selectedFeeHead.dueDate
+                    ? formatShortDate(selectedFeeHead.term1DueDate || selectedFeeHead.dueDate)
+                    : 'Not set',
                   amount: term1Target,
                   paid: t1Paid,
                   due: t1Due,
                 },
                 {
                   label: 'Term 2 (T2)',
-                  date: formatShortDate(selectedFeeHead.term2DueDate || selectedFeeHead.dueDate || selectedFeeHead.updatedAt || selectedFeeHead.createdAt),
+                  date: selectedFeeHead.term2DueDate || selectedFeeHead.dueDate
+                    ? formatShortDate(selectedFeeHead.term2DueDate || selectedFeeHead.dueDate)
+                    : 'Not set',
                   amount: term2Target,
                   paid: t2Paid,
                   due: t2Due,
@@ -1396,7 +1437,7 @@ export default function StudentFeesView({
             : [
               {
                 label: 'Term 1 (Full)',
-                date: formatShortDate(selectedFeeHead.dueDate || selectedFeeHead.createdAt),
+                date: selectedFeeHead.dueDate ? formatShortDate(selectedFeeHead.dueDate) : 'Not set',
                 amount: totalFee,
                 paid,
                 due: Math.max(0, Number(selectedFeeHead.balance) || 0),
@@ -1452,6 +1493,33 @@ export default function StudentFeesView({
                 </View>
 
                 <ScrollView style={{ padding: 16 }} contentContainerStyle={{ gap: 14 }}>
+                  {Boolean(selectedFeeHead.remarks && selectedFeeHead.remarks !== 'Fee Structure') && (
+                    <View
+                      style={{
+                        backgroundColor: '#EFF6FF',
+                        borderWidth: 1,
+                        borderColor: '#DBEAFE',
+                        borderRadius: 10,
+                        padding: 12,
+                      }}
+                    >
+                      <AppText
+                        style={{
+                          fontSize: 10,
+                          fontFamily: FontFamily.bold,
+                          color: '#1E40AF',
+                          textTransform: 'uppercase',
+                          letterSpacing: 0.6,
+                          marginBottom: 4,
+                        }}
+                      >
+                        {pt('Details / Remarks')}
+                      </AppText>
+                      <AppText style={{ fontSize: 12, color: '#334155', lineHeight: 18 }}>
+                        {selectedFeeHead.remarks}
+                      </AppText>
+                    </View>
+                  )}
                   <View style={styles.yearHeadsCard}>
                     <View style={styles.feeTableHeaderRow}>
                       <AppText style={[styles.feeTableHeaderCell, { flex: 1 }]}>{pt('DETAILS')}</AppText>

@@ -430,8 +430,13 @@ function StudentDashboardView() {
     return Math.min(Math.max(1, curr), totalCourseYears);
   }, [feeDetails, user]);
 
-  // Dashboard uses the exact same raw API arrays and per-invoice calculation as the Fee Page hero card
+  // Dashboard uses the active due as on date (matching the Fee Page hero card)
   const feeDueAmount = useMemo(() => {
+    const apiActiveDue = (feeDetails as any)?.summary?.activeDue;
+    if (apiActiveDue !== undefined && apiActiveDue !== null) {
+      return Number(apiActiveDue) || 0;
+    }
+
     const feesList: any[] = Array.isArray((feeDetails as any)?.fees)
       ? (feeDetails as any).fees
       : [];
@@ -1064,12 +1069,12 @@ function StudentDashboardView() {
                 {/* Fees Due Card */}
                 {isEnabled('fees') && (
                   <View style={styles.feesDueCard}>
-                    <Text style={styles.feesDueLabel}>Fees due</Text>
+                    <Text style={styles.feesDueLabel}>Active due</Text>
                     <Text style={styles.metricBigValue} numberOfLines={1} adjustsFontSizeToFit>
                       ₹{feeDueAmount.toLocaleString('en-IN')}
                     </Text>
                     <Text style={styles.feesDueSub} numberOfLines={1}>
-                      {feeDueAmount > 0 ? 'Pending balance' : 'All dues cleared'}
+                      {feeDueAmount > 0 ? 'Active balance due' : 'No active dues'}
                     </Text>
                     <TouchableOpacity
                       style={styles.payNowBtn}

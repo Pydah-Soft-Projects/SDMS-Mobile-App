@@ -1344,10 +1344,26 @@ export default function StudentFeesView({
         const totalFee = Number(selectedFeeHead.totalFee) || 0;
         const paid = Number(selectedFeeHead.paid) || 0;
         const isInstallment = Boolean(selectedFeeHead.isInstallmentBased) && totalFee > 0;
-        const terms = Array.isArray(selectedFeeHead.terms) && selectedFeeHead.terms.length > 0
+        const hasTermBalances = Array.isArray(selectedFeeHead.termBalances) && selectedFeeHead.termBalances.length > 0;
+        const terms = hasTermBalances
+          ? selectedFeeHead.termBalances.map((tb: any, idx: number) => {
+            const termNum = Number(tb.termNumber) || idx + 1;
+            const amount = Number(tb.termTarget) || 0;
+            const termPaid = (Number(tb.paidShare) || 0) + (Number(tb.declarationShare) || 0) + (Number(tb.applicationShare) || 0);
+            const due = Math.max(0, Number(tb.balance) || 0);
+            const statusSuffix = due <= 0 ? 'Paid' : tb.isActiveTerm ? 'Active' : 'Upcoming';
+            return {
+              label: `Term ${termNum}`,
+              date: `${tb.dueDate ? formatShortDate(tb.dueDate) : 'Not set'}\n(${statusSuffix})`,
+              amount,
+              paid: termPaid,
+              due,
+            };
+          })
+          : Array.isArray(selectedFeeHead.terms) && selectedFeeHead.terms.length > 0
           ? selectedFeeHead.terms.map((t: any, idx: number) => ({
-            label: t.label || t.termName || `Term ${idx + 1}`,
-            date: formatShortDate(t.dueDate || t.date || selectedFeeHead.dueDate || selectedFeeHead.createdAt),
+            label: t.label || t.termName || `Term ${t.termNumber || idx + 1}`,
+            date: t.dueDate ? formatShortDate(t.dueDate) : 'Not set',
             amount: Number(t.amount) || 0,
             paid: Number(t.paid) || 0,
             due: Math.max(0, (Number(t.amount) || 0) - (Number(t.paid) || 0)),

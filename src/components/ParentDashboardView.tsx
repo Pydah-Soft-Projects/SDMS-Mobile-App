@@ -272,10 +272,19 @@ export const ParentDashboardView: React.FC = () => {
 
   const todayStatus = attendance?.todayStatus || 'Present';
 
-  // Fee metrics
+  // Fee metrics (prefer Active Due as on date, fallback to Total Due)
   const feeDuesAmount = useMemo(() => {
+    if (feeSummary?.summary?.activeDue !== undefined) {
+      return Number(feeSummary.summary.activeDue);
+    }
+    if ((dashboardData?.fees as any)?.activeDue !== undefined) {
+      return Number((dashboardData?.fees as any).activeDue);
+    }
     if (dashboardData?.fees?.totalDue !== undefined) {
       return Number(dashboardData.fees.totalDue);
+    }
+    if (feeSummary?.summary?.dueAmount !== undefined) {
+      return Number(feeSummary.summary.dueAmount);
     }
     if (feeSummary?.totals?.due !== undefined) {
       return Number(feeSummary.totals.due);
@@ -440,7 +449,7 @@ export const ParentDashboardView: React.FC = () => {
               activeOpacity={0.8}
             >
               <View style={styles.metricTopRow}>
-                <Text style={styles.metricLabel}>{pt('Fee Dues')}</Text>
+                <Text style={styles.metricLabel}>{pt('Active Fee Due')}</Text>
                 <CreditCard size={16} color={feeDuesAmount > 0 ? '#D97706' : '#16A34A'} />
               </View>
               <Text

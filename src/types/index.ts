@@ -166,10 +166,27 @@ export interface StudentAttendanceData {
 }
 
 // Fee Types from SDMS /api/fees/students/:admissionNumber/details
+export interface TermBalanceItem {
+  termNumber: number;
+  percentage: number;
+  termTarget: number;
+  declarationShare?: number;
+  paidShare?: number;
+  applicationShare?: number;
+  balance: number;
+  dueDate?: string | null;
+  isActiveTerm?: boolean;
+}
+
 export interface FeeSummary {
   totalFee: number;
   paidFee: number;
   dueFee: number;
+  activeDue?: number;
+  previousDue?: number;
+  termDues?: number[];
+  termDueDates?: (string | null)[];
+  asOnDate?: string;
   dueDate?: string;
   scholarship?: number;
   concession?: number;

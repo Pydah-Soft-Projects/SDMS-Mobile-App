@@ -13,14 +13,20 @@ export const feeService = {
   }> {
     const response = await api.get(`/fees/students/${studentId}/details`);
     const data = response.data;
+    const s = data.summary || data;
     return {
       summary: {
-        totalFee: Number(data.totalFee || data.total_amount || 0),
-        paidFee: Number(data.paidFee || data.paid_amount || 0),
-        dueFee: Number(data.dueFee || data.due_amount || (data.totalFee - data.paidFee) || 0),
+        totalFee: Number(s.totalFee ?? data.totalFee ?? data.total_amount ?? 0),
+        paidFee: Number(s.totalPaid ?? s.paidFee ?? data.paidFee ?? data.paid_amount ?? 0),
+        dueFee: Number(s.dueAmount ?? s.dueFee ?? data.dueFee ?? data.due_amount ?? ((s.totalFee || 0) - (s.totalPaid || 0))),
+        activeDue: s.activeDue !== undefined ? Number(s.activeDue) : undefined,
+        previousDue: s.previousDue !== undefined ? Number(s.previousDue) : undefined,
+        termDues: Array.isArray(s.termDues) ? s.termDues.map((n: any) => Number(n) || 0) : undefined,
+        termDueDates: Array.isArray(s.termDueDates) ? s.termDueDates : undefined,
+        asOnDate: s.asOnDate,
         dueDate: data.dueDate,
         scholarship: Number(data.scholarship || 0),
-        concession: Number(data.concession || 0),
+        concession: Number(s.totalConcession ?? data.concession ?? 0),
       },
       headers: data.headers || [],
       transactions: (data.transactions || []).map((t: any) => ({

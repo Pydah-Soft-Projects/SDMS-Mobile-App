@@ -162,21 +162,27 @@ export const StaffFeesView: React.FC = () => {
 
             <View style={styles.dueSummaryRow}>
               <View style={styles.dueCol}>
-                <Text style={styles.dueColLabel}>Total Assessment</Text>
+                <Text style={styles.dueColLabel}>Total</Text>
                 <Text style={styles.dueColVal}>
-                  ₹{Number(searchedStudentFee.totalAmount ?? searchedStudentFee.total_amount ?? 0).toLocaleString('en-IN')}
+                  ₹{Number(searchedStudentFee.summary?.totalFee ?? searchedStudentFee.totalAmount ?? searchedStudentFee.total_amount ?? 0).toLocaleString('en-IN')}
                 </Text>
               </View>
               <View style={styles.dueCol}>
                 <Text style={styles.dueColLabel}>Paid</Text>
                 <Text style={[styles.dueColVal, { color: '#059669' }]}>
-                  ₹{Number(searchedStudentFee.paidAmount ?? searchedStudentFee.paid_amount ?? 0).toLocaleString('en-IN')}
+                  ₹{Number(searchedStudentFee.summary?.totalPaid ?? searchedStudentFee.paidAmount ?? searchedStudentFee.paid_amount ?? 0).toLocaleString('en-IN')}
                 </Text>
               </View>
               <View style={styles.dueCol}>
-                <Text style={styles.dueColLabel}>Due</Text>
+                <Text style={styles.dueColLabel}>Active Due</Text>
+                <Text style={[styles.dueColVal, { color: '#D97706' }]}>
+                  ₹{Number(searchedStudentFee.summary?.activeDue ?? searchedStudentFee.activeDue ?? searchedStudentFee.summary?.dueAmount ?? 0).toLocaleString('en-IN')}
+                </Text>
+              </View>
+              <View style={styles.dueCol}>
+                <Text style={styles.dueColLabel}>Total Due</Text>
                 <Text style={[styles.dueColVal, { color: '#DC2626' }]}>
-                  ₹{Number(searchedStudentFee.dueAmount ?? searchedStudentFee.due_amount ?? 0).toLocaleString('en-IN')}
+                  ₹{Number(searchedStudentFee.summary?.dueAmount ?? searchedStudentFee.dueAmount ?? searchedStudentFee.due_amount ?? 0).toLocaleString('en-IN')}
                 </Text>
               </View>
             </View>

@@ -420,70 +420,108 @@ export default function StudentFeesView({
 
   // Overall totals across all active fees
   const overallStats = useMemo(() => {
+    const apiSummary = feeData?.summary;
+    if (apiSummary && apiSummary.activeDue !== undefined) {
+      return {
+        total: Number(apiSummary.totalFee) || 0,
+        paid: Number(apiSummary.totalPaid) || 0,
+        concession: Number(apiSummary.totalConcession) || 0,
+        balance: Number(apiSummary.dueAmount) || 0,
+        activeDue: Number(apiSummary.activeDue) || 0,
+        previousDue: Number(apiSummary.previousDue) || 0,
+        asOnDate: apiSummary.asOnDate || null,
+      };
+    }
+
     let total = 0;
     let paid = 0;
+    let concession = 0;
     let balance = 0;
     availableYears.forEach((yr) => {
       const stats = yearStatsMap[yr];
       if (stats) {
         total += stats.total;
         paid += stats.paid;
+        concession += stats.concession || 0;
         balance += stats.balance;
       }
     });
-    return { total, paid, balance };
-  }, [availableYears, yearStatsMap]);
+    return { total, paid, concession, balance, activeDue: balance, previousDue: 0, asOnDate: null };
+  }, [availableYears, yearStatsMap, feeData?.summary]);
 
   // Filter invoices for a given year
   const getInvoicesForYear = (yr: number) => {
     let list = (fees || []).filter((f: any) => Number(f.studentYear) === Number(yr));
 
     if (feeStatusFilter === 'Active Fees') {
-      list = list.filter((f: any) => f.status !== 'cancelled');
+      list = list.filter((f: any) => f.status !== 'cancelled' && f.isActive !== false);
     } else if (feeStatusFilter === 'Cancelled Fees') {
-      list = list.filter((f: any) => f.status === 'cancelled');
+      list = list.filter((f: any) => f.status === 'cancelled' || f.isActive === false);
     }
 
     return list.map((inv: any, index: number) => {
-      const paid = calculateInvoicePaid(inv, transactions, fees || [], activeStudentYear);
-      const concession = 0;
-      const totalFee = Number(inv.amount) || 0;
-      const balance = Math.max(0, totalFee - paid - concession);
+      const hasBackendTermBalances = Array.isArray(inv.termBalances) && inv.termBalances.length > 0;
+      const totalFee = Number(inv.totalAmount ?? inv.amount) || 0;
+      const paid = hasBackendTermBalances
+        ? (Number(inv.paidAmount) || 0)
+        : calculateInvoicePaid(inv, transactions, fees || [], activeStudentYear);
+      const concession = hasBackendTermBalances ? (Number(inv.concessionAmount) || 0) : 0;
+      const balance = hasBackendTermBalances
+        ? (inv.dueAmount !== undefined ? Number(inv.dueAmount) : Math.max(0, totalFee - paid - concession))
+        : Math.max(0, totalFee - paid - concession);
 
       let status = 'Unpaid';
       if (balance <= 0) {
         status = 'Paid';
-      } else if (paid > 0) {
+      } else if (paid > 0 || concession > 0) {
         status = 'Partial';
       }
 
-      const isInstallmentBased =
-        (inv.feeHead?.name || '').toLowerCase().includes('transport') ||
-        (inv.feeHead?.name || '').toLowerCase().includes('bus') ||
-        totalFee >= 10000;
+      let termBalances: any[] = [];
+      let rowActiveDue = 0;
 
-      let t1Due = '—';
-      let t2Due = '- - -';
-
-      if (isInstallmentBased && totalFee > 0) {
-        const term1Target = Math.round(totalFee / 2);
-        const term2Target = totalFee - term1Target;
-
-        const t1Bal = Math.max(0, term1Target - paid);
-        const paidForT2 = Math.max(0, paid - term1Target);
-        const t2Bal = Math.max(0, term2Target - paidForT2);
-
-        t1Due = t1Bal > 0 ? formatNumber(t1Bal) : '—';
-        t2Due = t2Bal > 0 ? formatNumber(t2Bal) : '—';
-      } else {
-        if (totalFee === 0) {
-          t1Due = '—';
-          t2Due = '- - -';
+      if (hasBackendTermBalances) {
+        termBalances = inv.termBalances;
+        if (Number(yr) < activeStudentYear) {
+          rowActiveDue = balance;
         } else {
-          t1Due = balance > 0 ? formatNumber(balance) : '—';
-          t2Due = '- - -';
+          rowActiveDue = termBalances.reduce(
+            (sum: number, tb: any) => sum + (tb.isActiveTerm ? (Number(tb.balance) || 0) : 0),
+            0
+          );
+        }
+      } else {
+        const isInstallmentBased =
+          (inv.feeHead?.name || '').toLowerCase().includes('transport') ||
+          (inv.feeHead?.name || '').toLowerCase().includes('bus') ||
+          totalFee >= 10000;
+
+        if (isInstallmentBased && totalFee > 0) {
+          const term1Target = Math.round(totalFee / 2);
+          const term2Target = totalFee - term1Target;
+          const t1Bal = Math.max(0, term1Target - paid);
+          const paidForT2 = Math.max(0, paid - term1Target);
+          const t2Bal = Math.max(0, term2Target - paidForT2);
+          termBalances = [
+            { termNumber: 1, percentage: 50, termTarget: term1Target, balance: t1Bal, isActiveTerm: true },
+            { termNumber: 2, percentage: 50, termTarget: term2Target, balance: t2Bal, isActiveTerm: false },
+          ];
+          rowActiveDue = t1Bal;
+        } else {
+          termBalances = [
+            { termNumber: 1, percentage: 100, termTarget: totalFee, balance, isActiveTerm: true },
+          ];
+          rowActiveDue = balance;
         }
       }
+
+      const tb1 = termBalances.find((tb: any) => Number(tb.termNumber) === 1);
+      const tb2 = termBalances.find((tb: any) => Number(tb.termNumber) === 2);
+      const t1BalNum = tb1 ? (Number(tb1.balance) || 0) : 0;
+      const t2BalNum = tb2 ? (Number(tb2.balance) || 0) : 0;
+
+      const t1Due = tb1 ? (t1BalNum > 0 ? formatNumber(t1BalNum) : '—') : '- - -';
+      const t2Due = tb2 ? (t2BalNum > 0 ? formatNumber(t2BalNum) : '—') : '- - -';
 
       let headTitle = inv.feeHead?.name || 'Academic Fee';
       if (isClubFeeInvoice(inv)) {
@@ -508,17 +546,13 @@ export default function StudentFeesView({
         headTitle,
         yearSemLabel: `Year ${inv.studentYear} • Sem ${inv.semester || 1}`,
         totalFee,
+        termBalances,
+        activeDue: rowActiveDue,
         t1Due,
         t2Due,
-        t1DueNum:
-          t1Due !== '—' && t1Due !== '- - -'
-            ? Number(String(t1Due).replace(/,/g, ''))
-            : 0,
-        t2DueNum:
-          t2Due !== '—' && t2Due !== '- - -'
-            ? Number(String(t2Due).replace(/,/g, ''))
-            : 0,
-        isInstallmentBased,
+        t1DueNum: t1BalNum,
+        t2DueNum: t2BalNum,
+        isInstallmentBased: termBalances.length > 1,
         paid,
         concession,
         balance,
@@ -533,26 +567,33 @@ export default function StudentFeesView({
     let paid = 0;
     let concession = 0;
     let balance = 0;
+    let activeDue = 0;
+    let maxTerms = 1;
 
     invoices.forEach((row) => {
       totalFee += row.totalFee || 0;
       paid += row.paid || 0;
       concession += row.concession || 0;
       balance += row.balance || 0;
+      activeDue += row.activeDue !== undefined ? row.activeDue : (row.balance || 0);
+      if (Array.isArray(row.termBalances)) {
+        row.termBalances.forEach((tb: any) => {
+          if (Number(tb.termNumber) > maxTerms) maxTerms = Number(tb.termNumber);
+        });
+      }
     });
 
-    const term1Target = Math.round(totalFee / 2);
-    const term2Target = totalFee - term1Target;
-    const t1Bal = Math.max(0, term1Target - paid);
-    const paidForT2 = Math.max(0, paid - term1Target);
-    const t2Bal = Math.max(0, term2Target - paidForT2);
+    const t1Bal = invoices.reduce((acc, r) => acc + (r.t1DueNum || 0), 0);
+    const t2Bal = invoices.reduce((acc, r) => acc + (r.t2DueNum || 0), 0);
 
     return {
       totalFee,
       paid,
       concession,
       balance,
-      currentDue: t1Bal > 0 ? t1Bal : balance,
+      activeDue,
+      maxTerms,
+      currentDue: activeDue,
       t1Due: t1Bal > 0 ? formatNumber(t1Bal) : '—',
       t2Due: t2Bal > 0 ? formatNumber(t2Bal) : '—',
     };
@@ -883,7 +924,7 @@ export default function StudentFeesView({
 
         <View style={styles.heroTopRow}>
           <AppText style={styles.heroFeeLabel}>
-            {pt('Total due')} • Year {activeBreakdownYear}
+            {pt('Active due')} {overallStats.asOnDate ? `(${overallStats.asOnDate})` : `(${pt('As on Date')})`} • Year {activeBreakdownYear}
           </AppText>
           <ScrollView
             horizontal
@@ -917,7 +958,7 @@ export default function StudentFeesView({
         </View>
 
         <AppText style={styles.heroFeeAmount} numberOfLines={1} adjustsFontSizeToFit>
-          ₹{formatNumber(activeYearTotals.balance)}
+          ₹{formatNumber(activeYearTotals.activeDue)}
         </AppText>
 
         <View style={styles.heroProgressTrack}>
@@ -925,7 +966,7 @@ export default function StudentFeesView({
         </View>
 
         <AppText style={styles.heroFeeSub}>
-          ₹{formatNumber(activeYearTotals.paid)} of ₹{formatNumber(activeYearTotals.totalFee)} paid
+          ₹{formatNumber(activeYearTotals.paid)} of ₹{formatNumber(activeYearTotals.totalFee)} paid • {pt('Total due')}: ₹{formatNumber(activeYearTotals.balance)}
         </AppText>
 
         {activeYearTotals.balance > 0 ? (
@@ -989,10 +1030,14 @@ export default function StudentFeesView({
                     <AppText
                       style={[
                         styles.breakdownStatus,
-                        { color: isRowDue ? '#C2410C' : '#0D9488' },
+                        { color: row.activeDue > 0 ? '#C2410C' : isRowDue ? '#D97706' : '#0D9488' },
                       ]}
                     >
-                      {isRowDue ? pt('DUE') : pt('PAID')}
+                      {row.activeDue > 0
+                        ? `${pt('ACTIVE')}: ₹${formatNumber(row.activeDue)}`
+                        : isRowDue
+                        ? pt('UPCOMING')
+                        : pt('PAID')}
                     </AppText>
                   </View>
                 </TouchableOpacity>

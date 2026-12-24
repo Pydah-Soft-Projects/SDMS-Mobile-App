@@ -326,7 +326,7 @@ function StudentDashboardView() {
         .then((res) => {
           if (!cancelled && res) setFeeDetails(res);
         })
-        .catch(() => {});
+        .catch(() => { });
       return () => {
         cancelled = true;
       };
@@ -443,8 +443,8 @@ function StudentDashboardView() {
     const txList: any[] = Array.isArray((feeDetails as any)?.rawTransactions)
       ? (feeDetails as any).rawTransactions
       : Array.isArray((feeDetails as any)?.transactions)
-      ? (feeDetails as any).transactions
-      : [];
+        ? (feeDetails as any).transactions
+        : [];
 
     if (feesList.length > 0) {
       return computeYearFeeDue(
@@ -885,7 +885,16 @@ function StudentDashboardView() {
 
             {/* Floating Search / Campo AI Pill */}
             <TouchableOpacity
-              style={styles.searchPill}
+              style={[
+                styles.searchPill,
+                {
+                  width: '100%',
+                  maxWidth: contentMaxWidth - horizontalPadding * 2,
+                  alignSelf: 'center',
+                  paddingHorizontal: screenWidth < 360 ? 12 : 16,
+                  minHeight: screenWidth < 360 ? 44 : 48,
+                },
+              ]}
               onPress={() => {
                 setSearchQuery('');
                 setShowSearchModal(true);
@@ -893,8 +902,14 @@ function StudentDashboardView() {
               activeOpacity={0.92}
             >
               <View style={styles.searchPillDot} />
-              <Text style={styles.searchPillText}>Ask Campo AI or search modules...</Text>
-              <Search size={17} color="#94A3B8" />
+              <Text
+                style={[styles.searchPillText, { fontSize: screenWidth < 360 ? 13 : 14 }]}
+                numberOfLines={1}
+                ellipsizeMode="tail"
+              >
+                Ask Campo AI or search modules...
+              </Text>
+              <Search size={screenWidth < 360 ? 16 : 17} color="#94A3B8" style={{ flexShrink: 0 }} />
             </TouchableOpacity>
           </LinearGradient>
 
@@ -1594,8 +1609,25 @@ function StudentDashboardView() {
         animationType="fade"
         onRequestClose={() => setShowSearchModal(false)}
       >
-        <View style={styles.searchBackdrop}>
-          <View style={styles.searchModalCard}>
+        <View
+          style={[
+            styles.searchBackdrop,
+            {
+              paddingTop: Math.max(insets.top, 20) + 16,
+              paddingHorizontal: horizontalPadding,
+            },
+          ]}
+        >
+          <View
+            style={[
+              styles.searchModalCard,
+              {
+                width: '100%',
+                maxWidth: contentMaxWidth - horizontalPadding * 2,
+                alignSelf: 'center',
+              },
+            ]}
+          >
             <View style={styles.searchModalHeader}>
               <View style={styles.searchInputRow}>
                 <View style={styles.searchPillDot} />
@@ -1881,8 +1913,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
-    height: 48,
+    width: '100%',
+    minHeight: 48,
     paddingHorizontal: 16,
+    paddingVertical: 10,
     gap: 10,
     marginBottom: -22,
     shadowColor: '#0B1E36',
@@ -1896,9 +1930,11 @@ const styles = StyleSheet.create({
     height: 9,
     borderRadius: 4.5,
     backgroundColor: '#14B8A6',
+    flexShrink: 0,
   },
   searchPillText: {
     flex: 1,
+    flexShrink: 1,
     fontSize: 14,
     fontFamily: FontFamily.medium,
     color: '#64748B',
@@ -2695,6 +2731,7 @@ const styles = StyleSheet.create({
   },
   searchModalInput: {
     flex: 1,
+    minWidth: 0,
     fontSize: 14,
     fontFamily: FontFamily.medium,
     color: '#0B1E36',

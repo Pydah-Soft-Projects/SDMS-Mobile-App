@@ -5,7 +5,7 @@ import {
   ScrollView,
   RefreshControl,
   TouchableOpacity,
-  Modal,
+  BackHandler,
   Text,
 } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -314,9 +314,10 @@ export default function AttendanceScreen() {
       for (const h of dayRec.hours || []) {
         if (!h.subjectName || h.subjectCode === 'DAILY' || (h as any).isPlaceholder) continue;
         const sub = ensureSubject(h.subjectName, h.subjectCode, h.facultyName, h.roomLabel);
-        if (h.status === 'present' || h.status === 'absent') {
+        const st = String(h.status || '').trim().toLowerCase();
+        if (st === 'present' || st === 'absent') {
           sub.total += 1;
-          if (h.status === 'present') sub.present += 1;
+          if (st === 'present') sub.present += 1;
         }
         const topicText = h.remarks || h.subjectName;
         if (topicText && !sub.topics.includes(topicText)) sub.topics.push(topicText);
@@ -330,7 +331,7 @@ export default function AttendanceScreen() {
           periodNumber: h.periodNumber,
           timeLabel: h.startTime ? formatTimeAmPm(h.startTime) : `Period ${h.periodNumber}`,
           topic: topicText,
-          status: h.status === 'present' ? 'present' : h.status === 'absent' ? 'absent' : 'pending',
+          status: st === 'present' ? 'present' : st === 'absent' ? 'absent' : 'pending',
         });
       }
     }
@@ -377,7 +378,7 @@ export default function AttendanceScreen() {
     }
 
     const list = Array.from(map.values()).map((sub) => {
-      const pct = sub.total > 0 ? Math.round((sub.present / sub.total) * 100) : overallTotals.percentage;
+      const pct = sub.total > 0 ? Math.round((sub.present / sub.total) * 100) : 0;
       // Classes needed consecutively to reach 75%: (present + x) / (total + x) >= 0.75 => x >= 3*total - 4*present
       const needed = sub.total > 0 && pct < 75 ? Math.max(1, 3 * sub.total - 4 * sub.present) : 0;
       sub.records.sort((a, b) => b.dateStr.localeCompare(a.dateStr) || b.periodNumber - a.periodNumber);
@@ -605,6 +606,325 @@ export default function AttendanceScreen() {
 
     return { title, cells, streak };
   }, [calendarMonthDate, dailyStatusMap]);
+
+  useEffect(() => {
+    if (!selectedSubject) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setSelectedSubject(null);
+      return true;
+    });
+    return () => sub.remove();
+  }, [selectedSubject]);
+
+  if (selectedSubject) {
+    return (
+      <View style={[styles.container, { paddingTop: Math.max(insets.top, 16) + 6 }]}>
+        <StatusBar style="dark" />
+        {/* Detail Header */}
+        <View style={styles.detailHeader}>
+          <TouchableOpacity
+            style={styles.backIconBtn}
+            onPress={() => setSelectedSubject(null)}
+            activeOpacity={0.8}
+          >
+            <ChevronLeft size={22} color="#0B1E36" />
+          </TouchableOpacity>
+          <Text style={styles.detailTitle} numberOfLines={1}>
+            {selectedSubject.name}
+          </Text>
+        </View>
+
+        {/* 4-Tab Pill Bar */}
+        <View style={styles.detailTabsTrack}>
+          {(['attendance', 'topics', 'materials', 'about'] as const).map((tabKey) => {
+            const isActive = detailTab === tabKey;
+            const label = tabKey.charAt(0).toUpperCase() + tabKey.slice(1);
+            return (
+              <TouchableOpacity
+                key={tabKey}
+                style={[styles.detailTabPill, isActive && styles.detailTabPillActive]}
+                onPress={() => setDetailTab(tabKey)}
+                activeOpacity={0.85}
+              >
+                <Text
+                  style={[
+                    styles.detailTabText,
+                    isActive && styles.detailTabTextActive,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        <ScrollView
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: Math.max(insets.bottom, 20) + 20 },
+          ]}
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Give Feedback CTA (only when feedback is open for this subject) */}
+          {feedbackModuleEnabled && pendingFeedbackSubjects.has(selectedSubject.name.toLowerCase()) && (
+            <TouchableOpacity
+              style={styles.detailFeedbackBtn}
+              onPress={() => {
+                setSelectedSubject(null);
+                router.push('/student-module/feedback' as any);
+              }}
+              activeOpacity={0.88}
+            >
+              <Text style={styles.detailFeedbackBtnText}>Give feedback for this subject</Text>
+            </TouchableOpacity>
+          )}
+
+          {detailTab === 'attendance' && (
+            <>
+              {/* Dark Navy Subject Attendance Card */}
+              <View style={styles.detailNavyCard}>
+                <Text style={styles.detailFaculty}>{selectedSubject.faculty}</Text>
+                <View style={styles.detailPctRow}>
+                  <Text
+                    style={[
+                      styles.detailPctBig,
+                      {
+                        color:
+                          selectedSubject.total === 0
+                            ? '#94A3B8'
+                            : selectedSubject.percentage < 75
+                            ? '#FDBA74'
+                            : '#2DD4BF',
+                      },
+                    ]}
+                  >
+                    {selectedSubject.total > 0 ? `${selectedSubject.percentage}%` : '—'}
+                  </Text>
+                  <Text style={styles.detailClassesCount}>
+                    {selectedSubject.total > 0
+                      ? `${selectedSubject.present} of ${selectedSubject.total} classes`
+                      : 'No classes posted yet'}
+                  </Text>
+                </View>
+
+                <View style={styles.detailProgressTrack}>
+                  <View
+                    style={[
+                      styles.detailProgressFill,
+                      {
+                        width:
+                          selectedSubject.total > 0
+                            ? `${Math.min(100, Math.max(0, selectedSubject.percentage))}%`
+                            : '0%',
+                        backgroundColor:
+                          selectedSubject.total === 0
+                            ? '#64748B'
+                            : selectedSubject.percentage < 75
+                            ? '#FDBA74'
+                            : '#2DD4BF',
+                      },
+                    ]}
+                  />
+                  <View style={styles.detailThresholdTick} />
+                </View>
+
+                <Text style={styles.detailStatusNote}>
+                  {selectedSubject.total === 0
+                    ? 'Attendance has not been posted for this subject yet.'
+                    : selectedSubject.percentage < 75
+                    ? `Below 75%. Attend the next ${selectedSubject.classesNeededFor75} classes to reach 75%.`
+                    : 'Great! You are above the 75% attendance requirement.'}
+                </Text>
+              </View>
+
+              {/* Filter Pills */}
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.filterPillsRow}
+              >
+                <TouchableOpacity
+                  style={[styles.filterPill, periodFilter === 'all' && styles.filterPillActive]}
+                  onPress={() => setPeriodFilter('all')}
+                >
+                  <Text
+                    style={[
+                      styles.filterPillText,
+                      periodFilter === 'all' && styles.filterPillTextActive,
+                    ]}
+                  >
+                    All
+                  </Text>
+                </TouchableOpacity>
+
+                {monthFilterOptions.map((m) => (
+                  <TouchableOpacity
+                    key={m}
+                    style={[styles.filterPill, periodFilter === m && styles.filterPillActive]}
+                    onPress={() => setPeriodFilter(m)}
+                  >
+                    <Text
+                      style={[
+                        styles.filterPillText,
+                        periodFilter === m && styles.filterPillTextActive,
+                      ]}
+                    >
+                      {m}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+
+                <TouchableOpacity
+                  style={[styles.filterPill, periodFilter === 'absent' && styles.filterPillActive]}
+                  onPress={() => setPeriodFilter('absent')}
+                >
+                  <Text
+                    style={[
+                      styles.filterPillText,
+                      periodFilter === 'absent' && styles.filterPillTextActive,
+                    ]}
+                  >
+                    Absent only
+                  </Text>
+                </TouchableOpacity>
+              </ScrollView>
+
+              {/* Period-wise Card */}
+              <View style={styles.subjectsCard}>
+                <View style={styles.subjectsHeader}>
+                  <View style={styles.subjectsTitleGroup}>
+                    <View style={styles.tealAccentBar} />
+                    <Text style={styles.subjectsTitle}>Period-wise</Text>
+                  </View>
+                  <Text style={styles.min75Text}>
+                    {filteredSubjectRecords.length} periods
+                  </Text>
+                </View>
+
+                {filteredSubjectRecords.length > 0 ? (
+                  <View style={{ marginTop: 8 }}>
+                    {filteredSubjectRecords.map((rec, idx) => (
+                      <View
+                        key={rec.id}
+                        style={[
+                          styles.periodRow,
+                          idx < filteredSubjectRecords.length - 1 && styles.rowDivider,
+                        ]}
+                      >
+                        <View style={styles.periodDateBox}>
+                          <Text style={styles.periodWeekday}>{rec.weekday}</Text>
+                          <Text style={styles.periodDayNum}>{rec.dayNum}</Text>
+                          {rec.monthLabel ? (
+                            <Text style={styles.periodMonth}>{rec.monthLabel}</Text>
+                          ) : null}
+                        </View>
+                        <View style={{ flex: 1, paddingRight: 8 }}>
+                          <Text style={styles.periodTopic} numberOfLines={1}>
+                            {rec.topic}
+                          </Text>
+                          <Text style={styles.periodMeta}>
+                            Period {rec.periodNumber} • {rec.timeLabel}
+                          </Text>
+                        </View>
+                        {rec.status === 'present' ? (
+                          <View style={styles.presentPill}>
+                            <Text style={styles.presentPillText}>Present</Text>
+                          </View>
+                        ) : rec.status === 'absent' ? (
+                          <View style={styles.absentPill}>
+                            <Text style={styles.absentPillText}>Absent</Text>
+                          </View>
+                        ) : (
+                          <View style={styles.pendingPill}>
+                            <Text style={styles.pendingPillText}>Not posted</Text>
+                          </View>
+                        )}
+                      </View>
+                    ))}
+                  </View>
+                ) : (
+                  <Text style={styles.emptySub}>No period records match this filter.</Text>
+                )}
+              </View>
+            </>
+          )}
+
+          {detailTab === 'topics' && (
+            <View style={styles.subjectsCard}>
+              <View style={styles.subjectsHeader}>
+                <View style={styles.subjectsTitleGroup}>
+                  <View style={styles.tealAccentBar} />
+                  <Text style={styles.subjectsTitle}>Covered topics</Text>
+                </View>
+              </View>
+              {selectedSubject.topics.length > 0 ? (
+                selectedSubject.topics.map((t, i) => (
+                  <View key={i} style={[styles.infoListRow, i < selectedSubject.topics.length - 1 && styles.rowDivider]}>
+                    <BookOpen size={16} color="#0D9488" />
+                    <Text style={styles.infoListText}>{t}</Text>
+                  </View>
+                ))
+              ) : (
+                <Text style={styles.emptySub}>No topics logged yet for this subject.</Text>
+              )}
+            </View>
+          )}
+
+          {detailTab === 'materials' && (
+            <View style={styles.subjectsCard}>
+              <View style={styles.subjectsHeader}>
+                <View style={styles.subjectsTitleGroup}>
+                  <View style={styles.tealAccentBar} />
+                  <Text style={styles.subjectsTitle}>Study materials</Text>
+                </View>
+              </View>
+              <Text style={styles.subjectsHint}>
+                Access notes, syllabus PDFs, and unit resources in Academic Content.
+              </Text>
+              <TouchableOpacity
+                style={styles.detailFeedbackBtn}
+                onPress={() => {
+                  setSelectedSubject(null);
+                  router.push('/student-module/academic' as any);
+                }}
+              >
+                <Text style={styles.detailFeedbackBtnText}>Open Academic Materials</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+
+          {detailTab === 'about' && (
+            <View style={styles.subjectsCard}>
+              <View style={styles.subjectsHeader}>
+                <View style={styles.subjectsTitleGroup}>
+                  <View style={styles.tealAccentBar} />
+                  <Text style={styles.subjectsTitle}>Subject details</Text>
+                </View>
+              </View>
+              <View style={[styles.infoListRow, styles.rowDivider]}>
+                <User size={16} color="#0D9488" />
+                <Text style={styles.infoListText}>Faculty: {selectedSubject.faculty}</Text>
+              </View>
+              {selectedSubject.code ? (
+                <View style={[styles.infoListRow, styles.rowDivider]}>
+                  <FileText size={16} color="#0D9488" />
+                  <Text style={styles.infoListText}>Subject Code: {selectedSubject.code}</Text>
+                </View>
+              ) : null}
+              {selectedSubject.room ? (
+                <View style={styles.infoListRow}>
+                  <MapPin size={16} color="#0D9488" />
+                  <Text style={styles.infoListText}>Room: {selectedSubject.room}</Text>
+                </View>
+              ) : null}
+            </View>
+          )}
+        </ScrollView>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>
@@ -843,9 +1163,10 @@ export default function AttendanceScreen() {
 
                 <View style={styles.subjectList}>
                   {subjectSummaries.map((sub, idx) => {
-                    const isLow = sub.percentage < 75;
-                    const barColor = isLow ? '#F97316' : '#14B8A6';
-                    const pctColor = isLow ? '#C2410C' : '#0D9488';
+                    const hasPosted = sub.total > 0;
+                    const isLow = hasPosted && sub.percentage < 75;
+                    const barColor = !hasPosted ? '#CBD5E1' : isLow ? '#F97316' : '#14B8A6';
+                    const pctColor = !hasPosted ? '#64748B' : isLow ? '#C2410C' : '#0D9488';
                     return (
                       <TouchableOpacity
                         key={sub.key}
@@ -866,7 +1187,7 @@ export default function AttendanceScreen() {
                           </Text>
                           <View style={styles.subjectPctGroup}>
                             <Text style={[styles.subjectPctText, { color: pctColor }]}>
-                              {sub.percentage}%
+                              {hasPosted ? `${sub.percentage}%` : '—'}
                             </Text>
                             <ChevronRight size={16} color="#64748B" />
                           </View>
@@ -878,7 +1199,7 @@ export default function AttendanceScreen() {
                             style={[
                               styles.progressFill,
                               {
-                                width: `${Math.min(100, Math.max(0, sub.percentage))}%`,
+                                width: hasPosted ? `${Math.min(100, Math.max(0, sub.percentage))}%` : '0%',
                                 backgroundColor: barColor,
                               },
                             ]}
@@ -1059,295 +1380,6 @@ export default function AttendanceScreen() {
           )}
         </ScrollView>
       )}
-
-      {/* SUBJECT DETAIL MODAL */}
-      <Modal
-        visible={Boolean(selectedSubject)}
-        animationType="slide"
-        onRequestClose={() => setSelectedSubject(null)}
-      >
-        {selectedSubject && (
-          <View style={[styles.container, { paddingTop: Math.max(insets.top, 16) + 6 }]}>
-            {/* Detail Header */}
-            <View style={styles.detailHeader}>
-              <TouchableOpacity
-                style={styles.backIconBtn}
-                onPress={() => setSelectedSubject(null)}
-                activeOpacity={0.8}
-              >
-                <ChevronLeft size={22} color="#0B1E36" />
-              </TouchableOpacity>
-              <Text style={styles.detailTitle} numberOfLines={1}>
-                {selectedSubject.name}
-              </Text>
-            </View>
-
-            {/* 4-Tab Pill Bar */}
-            <View style={styles.detailTabsTrack}>
-              {(['attendance', 'topics', 'materials', 'about'] as const).map((tabKey) => {
-                const isActive = detailTab === tabKey;
-                const label = tabKey.charAt(0).toUpperCase() + tabKey.slice(1);
-                return (
-                  <TouchableOpacity
-                    key={tabKey}
-                    style={[styles.detailTabPill, isActive && styles.detailTabPillActive]}
-                    onPress={() => setDetailTab(tabKey)}
-                    activeOpacity={0.85}
-                  >
-                    <Text
-                      style={[
-                        styles.detailTabText,
-                        isActive && styles.detailTabTextActive,
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            <ScrollView
-              contentContainerStyle={[
-                styles.scrollContent,
-                { paddingBottom: Math.max(insets.bottom, 20) + 20 },
-              ]}
-              showsVerticalScrollIndicator={false}
-            >
-              {/* Give Feedback CTA (only when feedback is open for this subject) */}
-              {feedbackModuleEnabled && pendingFeedbackSubjects.has(selectedSubject.name.toLowerCase()) && (
-                <TouchableOpacity
-                  style={styles.detailFeedbackBtn}
-                  onPress={() => {
-                    setSelectedSubject(null);
-                    router.push('/student-module/feedback' as any);
-                  }}
-                  activeOpacity={0.88}
-                >
-                  <Text style={styles.detailFeedbackBtnText}>Give feedback for this subject</Text>
-                </TouchableOpacity>
-              )}
-
-              {detailTab === 'attendance' && (
-                <>
-                  {/* Dark Navy Subject Attendance Card */}
-                  <View style={styles.detailNavyCard}>
-                    <Text style={styles.detailFaculty}>{selectedSubject.faculty}</Text>
-                    <View style={styles.detailPctRow}>
-                      <Text
-                        style={[
-                          styles.detailPctBig,
-                          { color: selectedSubject.percentage < 75 ? '#FDBA74' : '#2DD4BF' },
-                        ]}
-                      >
-                        {selectedSubject.percentage}%
-                      </Text>
-                      <Text style={styles.detailClassesCount}>
-                        {selectedSubject.present} of {selectedSubject.total} classes
-                      </Text>
-                    </View>
-
-                    <View style={styles.detailProgressTrack}>
-                      <View
-                        style={[
-                          styles.detailProgressFill,
-                          {
-                            width: `${Math.min(100, Math.max(0, selectedSubject.percentage))}%`,
-                            backgroundColor:
-                              selectedSubject.percentage < 75 ? '#FDBA74' : '#2DD4BF',
-                          },
-                        ]}
-                      />
-                      <View style={styles.detailThresholdTick} />
-                    </View>
-
-                    <Text style={styles.detailStatusNote}>
-                      {selectedSubject.percentage < 75
-                        ? `Below 75%. Attend the next ${selectedSubject.classesNeededFor75} classes to reach 75%.`
-                        : 'Great! You are above the 75% attendance requirement.'}
-                    </Text>
-                  </View>
-
-                  {/* Filter Pills */}
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.filterPillsRow}
-                  >
-                    <TouchableOpacity
-                      style={[styles.filterPill, periodFilter === 'all' && styles.filterPillActive]}
-                      onPress={() => setPeriodFilter('all')}
-                    >
-                      <Text
-                        style={[
-                          styles.filterPillText,
-                          periodFilter === 'all' && styles.filterPillTextActive,
-                        ]}
-                      >
-                        All
-                      </Text>
-                    </TouchableOpacity>
-
-                    {monthFilterOptions.map((m) => (
-                      <TouchableOpacity
-                        key={m}
-                        style={[styles.filterPill, periodFilter === m && styles.filterPillActive]}
-                        onPress={() => setPeriodFilter(m)}
-                      >
-                        <Text
-                          style={[
-                            styles.filterPillText,
-                            periodFilter === m && styles.filterPillTextActive,
-                          ]}
-                        >
-                          {m}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-
-                    <TouchableOpacity
-                      style={[styles.filterPill, periodFilter === 'absent' && styles.filterPillActive]}
-                      onPress={() => setPeriodFilter('absent')}
-                    >
-                      <Text
-                        style={[
-                          styles.filterPillText,
-                          periodFilter === 'absent' && styles.filterPillTextActive,
-                        ]}
-                      >
-                        Absent only
-                      </Text>
-                    </TouchableOpacity>
-                  </ScrollView>
-
-                  {/* Period-wise Card */}
-                  <View style={styles.subjectsCard}>
-                    <View style={styles.subjectsHeader}>
-                      <View style={styles.subjectsTitleGroup}>
-                        <View style={styles.tealAccentBar} />
-                        <Text style={styles.subjectsTitle}>Period-wise</Text>
-                      </View>
-                      <Text style={styles.min75Text}>
-                        {filteredSubjectRecords.length} periods
-                      </Text>
-                    </View>
-
-                    {filteredSubjectRecords.length > 0 ? (
-                      <View style={{ marginTop: 8 }}>
-                        {filteredSubjectRecords.map((rec, idx) => (
-                          <View
-                            key={rec.id}
-                            style={[
-                              styles.periodRow,
-                              idx < filteredSubjectRecords.length - 1 && styles.rowDivider,
-                            ]}
-                          >
-                            <View style={styles.periodDateBox}>
-                              <Text style={styles.periodWeekday}>{rec.weekday}</Text>
-                              <Text style={styles.periodDayNum}>{rec.dayNum}</Text>
-                            </View>
-                            <View style={{ flex: 1, paddingRight: 8 }}>
-                              <Text style={styles.periodTopic} numberOfLines={1}>
-                                {rec.topic}
-                              </Text>
-                              <Text style={styles.periodMeta}>
-                                Period {rec.periodNumber} • {rec.timeLabel}
-                              </Text>
-                            </View>
-                            {rec.status === 'present' ? (
-                              <View style={styles.presentPill}>
-                                <Text style={styles.presentPillText}>Present</Text>
-                              </View>
-                            ) : (
-                              <View style={styles.absentPill}>
-                                <Text style={styles.absentPillText}>Absent</Text>
-                              </View>
-                            )}
-                          </View>
-                        ))}
-                      </View>
-                    ) : (
-                      <Text style={styles.emptySub}>No period records match this filter.</Text>
-                    )}
-                  </View>
-                </>
-              )}
-
-              {detailTab === 'topics' && (
-                <View style={styles.subjectsCard}>
-                  <View style={styles.subjectsHeader}>
-                    <View style={styles.subjectsTitleGroup}>
-                      <View style={styles.tealAccentBar} />
-                      <Text style={styles.subjectsTitle}>Covered topics</Text>
-                    </View>
-                  </View>
-                  {selectedSubject.topics.length > 0 ? (
-                    selectedSubject.topics.map((t, i) => (
-                      <View key={i} style={[styles.infoListRow, i < selectedSubject.topics.length - 1 && styles.rowDivider]}>
-                        <BookOpen size={16} color="#0D9488" />
-                        <Text style={styles.infoListText}>{t}</Text>
-                      </View>
-                    ))
-                  ) : (
-                    <Text style={styles.emptySub}>No topics logged yet for this subject.</Text>
-                  )}
-                </View>
-              )}
-
-              {detailTab === 'materials' && (
-                <View style={styles.subjectsCard}>
-                  <View style={styles.subjectsHeader}>
-                    <View style={styles.subjectsTitleGroup}>
-                      <View style={styles.tealAccentBar} />
-                      <Text style={styles.subjectsTitle}>Study materials</Text>
-                    </View>
-                  </View>
-                  <Text style={styles.subjectsHint}>
-                    Access notes, syllabus PDFs, and unit resources in Academic Content.
-                  </Text>
-                  <TouchableOpacity
-                    style={styles.detailFeedbackBtn}
-                    onPress={() => {
-                      setSelectedSubject(null);
-                      router.push('/student-module/academic' as any);
-                    }}
-                  >
-                    <Text style={styles.detailFeedbackBtnText}>Open Academic Materials</Text>
-                  </TouchableOpacity>
-                </View>
-              )}
-
-              {detailTab === 'about' && (
-                <View style={styles.subjectsCard}>
-                  <View style={styles.subjectsHeader}>
-                    <View style={styles.subjectsTitleGroup}>
-                      <View style={styles.tealAccentBar} />
-                      <Text style={styles.subjectsTitle}>Subject details</Text>
-                    </View>
-                  </View>
-                  <View style={[styles.infoListRow, styles.rowDivider]}>
-                    <User size={16} color="#0D9488" />
-                    <Text style={styles.infoListText}>Faculty: {selectedSubject.faculty}</Text>
-                  </View>
-                  {selectedSubject.code ? (
-                    <View style={[styles.infoListRow, styles.rowDivider]}>
-                      <FileText size={16} color="#0D9488" />
-                      <Text style={styles.infoListText}>Subject Code: {selectedSubject.code}</Text>
-                    </View>
-                  ) : null}
-                  {selectedSubject.room ? (
-                    <View style={styles.infoListRow}>
-                      <MapPin size={16} color="#0D9488" />
-                      <Text style={styles.infoListText}>Room: {selectedSubject.room}</Text>
-                    </View>
-                  ) : null}
-                </View>
-              )}
-            </ScrollView>
-          </View>
-        )}
-      </Modal>
     </View>
   );
 }
@@ -1579,6 +1611,17 @@ const styles = StyleSheet.create({
   },
   absentPillText: {
     color: '#DC2626',
+    fontSize: 11.5,
+    fontFamily: FontFamily.bold,
+  },
+  pendingPill: {
+    backgroundColor: '#E2E8F0',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 10,
+  },
+  pendingPillText: {
+    color: '#475569',
     fontSize: 11.5,
     fontFamily: FontFamily.bold,
   },
@@ -1914,22 +1957,31 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   periodDateBox: {
-    width: 44,
-    height: 44,
+    width: 48,
+    minHeight: 54,
+    paddingVertical: 4,
     borderRadius: 12,
     backgroundColor: '#F1F5F9',
     alignItems: 'center',
     justifyContent: 'center',
   },
   periodWeekday: {
-    fontSize: 10.5,
+    fontSize: 10,
     fontFamily: FontFamily.medium,
     color: '#64748B',
+    lineHeight: 12,
   },
   periodDayNum: {
     fontSize: 15,
     fontFamily: FontFamily.bold,
     color: '#0B1E36',
+    lineHeight: 18,
+  },
+  periodMonth: {
+    fontSize: 10,
+    fontFamily: FontFamily.semiBold,
+    color: '#0D9488',
+    lineHeight: 12,
   },
   periodTopic: {
     fontSize: 14.5,

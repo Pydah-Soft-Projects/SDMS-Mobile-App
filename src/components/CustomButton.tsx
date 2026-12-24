@@ -39,12 +39,12 @@ export const CustomButton: React.FC<CustomButtonProps> = ({
         return 'transparent';
       case 'primary':
       default:
-        return '#1E3A8A'; // Campo Navy Blue
+        return '#0B1E36'; // Campo Dark Navy
     }
   };
 
   const getTextColor = () => {
-    if (variant === 'outline') return '#1E3A8A';
+    if (variant === 'outline') return '#0B1E36';
     return '#FFFFFF';
   };
 
@@ -61,7 +61,7 @@ export const CustomButton: React.FC<CustomButtonProps> = ({
       {...props}
     >
       {isLoading ? (
-        <ActivityIndicator color={variant === 'outline' ? '#1E3A8A' : '#FFFFFF'} />
+        <ActivityIndicator color={variant === 'outline' ? '#0B1E36' : '#FFFFFF'} />
       ) : (
         <>
           {icon}
@@ -87,7 +87,7 @@ const styles = StyleSheet.create({
   },
   outline: {
     borderWidth: 1.5,
-    borderColor: '#1E3A8A',
+    borderColor: '#0B1E36',
   },
   text: {
     fontSize: 16,

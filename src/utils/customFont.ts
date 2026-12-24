@@ -1,11 +1,18 @@
 import React from 'react';
 import { Text, TextInput, StyleSheet, TextStyle, StyleProp } from 'react-native';
 
-const INTER_WEIGHT_FAMILIES = new Set([
+const BUNDLED_WEIGHT_FAMILIES = new Set([
   'Inter-Regular',
   'Inter-Medium',
   'Inter-SemiBold',
   'Inter-Bold',
+  'Roboto_400Regular',
+  'Roboto_500Medium',
+  'Roboto_700Bold',
+  'RobotoSlab_700Bold',
+  'Roboto-Regular',
+  'Roboto-Bold',
+  'RobotoSlab-Bold',
 ]);
 
 const SYSTEM_FONT_ALIASES = new Set([
@@ -29,38 +36,60 @@ const SYSTEM_FONT_ALIASES = new Set([
   '.sfuidisplay',
 ]);
 
-function mapWeightToInter(weightRaw: unknown): string {
+function mapToTypographyFont(weightRaw: unknown, fontSizeRaw: unknown): string {
   const weight = String(weightRaw || '400').toLowerCase().trim();
-  if (weight === '700' || weight === 'bold' || weight === '800' || weight === '900') {
-    return 'Inter-Bold';
+  const isBold =
+    weight === '700' ||
+    weight === 'bold' ||
+    weight === '800' ||
+    weight === '900' ||
+    weight === '600' ||
+    weight === 'semibold' ||
+    weight === 'semi-bold';
+
+  const size = typeof fontSizeRaw === 'number' ? fontSizeRaw : 14;
+
+  // Heading (>= 18px & bold/semibold): Roboto Slab Bold
+  if (isBold && size >= 18) {
+    return 'RobotoSlab_700Bold';
   }
-  if (weight === '600' || weight === 'semibold' || weight === 'semi-bold') {
-    return 'Inter-SemiBold';
+  // Small headings (< 18px & bold/semibold): Roboto Bold
+  if (isBold) {
+    return 'Roboto_700Bold';
   }
-  if (weight === '500' || weight === 'medium') {
-    return 'Inter-Medium';
-  }
-  return 'Inter-Regular';
+  // Description / body: Roboto Regular
+  return 'Roboto_400Regular';
 }
 
 /**
- * Resolves the appropriate bundled Inter font family based on fontWeight.
- * Preserves explicit monospace/cursive fonts while overriding system-font fallbacks.
- * Leaves font sizes, line heights, and spacing 100% untouched.
+ * Resolves the appropriate bundled font family:
+ * - Headings (>= 18px bold/semibold): Roboto Slab Bold
+ * - Small headings (< 18px bold/semibold): Roboto Bold
+ * - Descriptions / body: Roboto Regular
  */
 export function resolveInterFont(style: any): string | null {
-  if (!style) return 'Inter-Regular';
+  if (!style) return 'Roboto_400Regular';
   const flat: TextStyle = StyleSheet.flatten(style) || {};
+  const size = typeof flat.fontSize === 'number' ? flat.fontSize : 14;
 
   if (flat.fontFamily) {
     const fam = String(flat.fontFamily).trim();
     const famLower = fam.toLowerCase();
 
-    if (INTER_WEIGHT_FAMILIES.has(fam)) {
-      if (fam === 'Inter-Regular' && flat.fontWeight) {
-        return mapWeightToInter(flat.fontWeight);
+    if (fam === 'RobotoSlab_700Bold' || fam === 'RobotoSlab-Bold') {
+      return 'RobotoSlab_700Bold';
+    }
+    if (fam === 'Roboto_700Bold' || fam === 'Roboto-Bold' || fam === 'Inter-Bold' || fam === 'Inter-SemiBold') {
+      return size >= 18 ? 'RobotoSlab_700Bold' : 'Roboto_700Bold';
+    }
+    if (fam === 'Roboto_400Regular' || fam === 'Roboto-Regular' || fam === 'Roboto_500Medium') {
+      if (flat.fontWeight) {
+        return mapToTypographyFont(flat.fontWeight, size);
       }
-      return fam;
+      return 'Roboto_400Regular';
+    }
+    if (BUNDLED_WEIGHT_FAMILIES.has(fam)) {
+      return mapToTypographyFont(flat.fontWeight, size);
     }
 
     if (!SYSTEM_FONT_ALIASES.has(famLower)) {
@@ -68,7 +97,7 @@ export function resolveInterFont(style: any): string | null {
     }
   }
 
-  return mapWeightToInter(flat.fontWeight);
+  return mapToTypographyFont(flat.fontWeight, size);
 }
 
 /**
@@ -154,12 +183,12 @@ export function initGlobalFont() {
   // 2. Legacy forwardRef / defaultProps fallback
   try {
     if ((Text as any).defaultProps == null) (Text as any).defaultProps = {};
-    (Text as any).defaultProps.style = { fontFamily: 'Inter-Regular' };
+    (Text as any).defaultProps.style = { fontFamily: 'Roboto_400Regular' };
   } catch (_) {}
 
   try {
     if ((TextInput as any).defaultProps == null) (TextInput as any).defaultProps = {};
-    (TextInput as any).defaultProps.style = { fontFamily: 'Inter-Regular' };
+    (TextInput as any).defaultProps.style = { fontFamily: 'Roboto_400Regular' };
   } catch (_) {}
 
   try {

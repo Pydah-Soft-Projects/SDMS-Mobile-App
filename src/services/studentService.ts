@@ -128,6 +128,7 @@ export const studentService = {
         amount: Number(t.amount || 0),
         date: t.paymentDate || t.created_at || t.payment_date || new Date().toISOString(),
         paymentMode: t.paymentMode || t.payment_mode || t.method || 'ONLINE',
+        rawStatus: t.status,
         status:
           t.status === 'success' || t.status === 'captured' || t.status === 'active'
             ? 'SUCCESS'
@@ -143,6 +144,7 @@ export const studentService = {
         dueDate: data.dueDate,
         feeHeaders,
         transactions,
+        rawTransactions: Array.isArray(data.transactions) ? data.transactions : [],
         fees: data.fees || [],
         studentDetails: data.studentDetails || null,
         summary: data.summary || { totalFee: totalAmount, totalPaid: paidAmount, dueAmount },
@@ -180,6 +182,8 @@ export const studentService = {
             priority: item.priority || 'medium',
             createdAt: item.created_at || item.createdAt || new Date().toISOString(),
             category: item.category || 'General',
+            announcement_type: item.announcement_type || item.type || 'announcement',
+            achievement_data: item.achievement_data || undefined,
             imageUrl: rawImg ? getStaticFileUrl(rawImg) : undefined,
             attachmentUrl: item.attachment_url ? getStaticFileUrl(item.attachment_url) : undefined,
           };
@@ -209,21 +213,33 @@ export const studentService = {
     } catch {}
     return {
       dashboard: true,
+      classes: true,
+      pay: true,
+      exams: true,
+      me: true,
+      'live-bus': true,
+      hostel: true,
+      library: true,
+      placements: true,
+      assignments: true,
+      events: true,
+      requests: true,
+      certificates: true,
+      newsletter: true,
+      achievements: true,
+      feedback: true,
       'ai-assistant': false,
       announcements: true,
       clubs: true,
-      events: true,
       attendance: true,
       internship: true,
       timetable: true,
       'semester-registration': true,
       services: true,
       'my-tickets': true,
-      feedback: true,
       transport: true,
       fees: true,
       scholarship: true,
-      library: false,
       'my-documents': true,
       crt: true,
     };
@@ -280,7 +296,7 @@ export const studentService = {
     const offset = params?.offset || 0;
     const sortEvents = (items: any[]) =>
       items
-        .filter((item: any) => !isExamRelated(item))
+        .filter((item: any) => String(item.event_type || '').toLowerCase() === 'event')
         .slice()
         .sort((a: any, b: any) => {
           const timeA = new Date(a.event_date || a.createdAt || 0).getTime();
@@ -290,7 +306,7 @@ export const studentService = {
         });
 
     try {
-      const requestParams = { ...params, exclude_exam: 'true' };
+      const requestParams = { ...params };
       let endpoint = '/events/student';
       let res;
       try {
@@ -312,7 +328,7 @@ export const studentService = {
         const sorted = sortEvents(list);
 
         if (params?.limit && sorted.length === 0 && list.length > 0 && hasMore) {
-          const fullRes = await api.get(endpoint, { params: { exclude_exam: 'true' } });
+          const fullRes = await api.get(endpoint);
           const fullRaw = fullRes?.data;
           const fullList = fullRaw?.data || fullRaw?.events || (Array.isArray(fullRaw) ? fullRaw : []);
           const allFiltered = Array.isArray(fullList) ? sortEvents(fullList) : [];

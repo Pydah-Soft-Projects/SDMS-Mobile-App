@@ -18,6 +18,7 @@ import {
   User,
   LayoutDashboard,
   ShieldCheck,
+  Award,
 } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../src/context/AuthContext';
@@ -31,8 +32,8 @@ import {
 } from '../../src/utils/registrationRestriction';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 
-const THEME_COLOR = '#1E3A8A';
-const INDICATOR_WIDTH = 48;
+const THEME_COLOR = '#2DD4BF';
+const TAB_BAR_BG = '#0B1E36';
 
 function SlidingTabBar({
   state,
@@ -60,22 +61,15 @@ function SlidingTabBar({
   const activeRoute = state.routes[state.index];
   const visibleActiveIndex = visibleRoutes.findIndex((r) => r.key === activeRoute?.key);
 
-  // Animated horizontal translation for the sliding top indicator bar
-  const indicatorX = useRef(new Animated.Value(0)).current;
+  // No top bar needed for floating pill design
 
   useEffect(() => {
-    if (visibleActiveIndex < 0) return;
-    const targetX = visibleActiveIndex * tabWidth + (tabWidth - INDICATOR_WIDTH) / 2;
-    Animated.spring(indicatorX, {
-      toValue: targetX,
-      friction: 8,
-      tension: 70,
-      useNativeDriver: true,
-    }).start();
-  }, [visibleActiveIndex, tabWidth]);
-
-  useEffect(() => {
-    if (activeRoute && !isTabVisible(activeRoute.name) && visibleRoutes.length > 0) {
+    if (
+      activeRoute &&
+      activeRoute.name !== 'announcements' &&
+      !isTabVisible(activeRoute.name) &&
+      visibleRoutes.length > 0
+    ) {
       navigation.navigate(visibleRoutes[0].name);
     }
   }, [activeRoute?.name, visibleRoutes.length, isTabVisible, navigation]);
@@ -93,29 +87,15 @@ function SlidingTabBar({
       style={[
         styles.tabBarContainer,
         {
-          height: 58 + (insets.bottom > 0 ? insets.bottom : 8),
-          paddingBottom: insets.bottom > 0 ? insets.bottom : 8,
+          bottom: Math.max(insets.bottom, 10),
         },
       ]}
     >
-      {/* Animated Sliding Top Indicator Bar in Theme Royal Navy Blue */}
-      {visibleActiveIndex >= 0 && (
-        <Animated.View
-          style={[
-            styles.animatedTopBar,
-            {
-              width: INDICATOR_WIDTH,
-              transform: [{ translateX: indicatorX }],
-            },
-          ]}
-        />
-      )}
-
       {visibleRoutes.map((route) => {
         const { options } = descriptors[route.key];
         const isFocused = activeRoute?.key === route.key;
         const activeTextColor = THEME_COLOR;
-        const inactiveTextColor = '#64748B';
+        const inactiveTextColor = '#94A3B8';
 
         const onPress = () => {
           if (isRegPending && !isAllowedWhenRegistrationPending(route.name)) {
@@ -139,9 +119,9 @@ function SlidingTabBar({
         };
 
         const renderIcon = () => {
-          const size = 22;
+          const size = 21;
           const strokeWidth = isFocused ? 2.2 : 1.8;
-          const iconColor = isFocused ? THEME_COLOR : '#64748B';
+          const iconColor = isFocused ? THEME_COLOR : '#94A3B8';
 
           switch (route.name) {
             case 'index':
@@ -154,6 +134,8 @@ function SlidingTabBar({
               return <CalendarCheck size={size} color={iconColor} strokeWidth={strokeWidth} />;
             case 'fees':
               return <CreditCard size={size} color={iconColor} strokeWidth={strokeWidth} />;
+            case 'exams':
+              return <Award size={size} color={iconColor} strokeWidth={strokeWidth} />;
             case 'announcements':
               return (
                 <View style={styles.iconBadgeWrapper}>
@@ -264,15 +246,15 @@ export default function TabLayout() {
         case 'index':
           return layoutSettings.dashboard !== false;
         case 'attendance':
-          return layoutSettings.attendance !== false;
+          return layoutSettings.classes !== false;
         case 'fees':
-          return layoutSettings.fees !== false;
+          return layoutSettings.pay !== false;
+        case 'exams':
+          return isStudent && layoutSettings.exams !== false;
         case 'announcements':
-          return isStudent
-            ? layoutSettings.events !== false
-            : layoutSettings.announcements !== false;
+          return !isStudent && layoutSettings.announcements !== false;
         case 'profile':
-          return layoutSettings.profile !== false;
+          return layoutSettings.me !== false;
         default:
           return true;
       }
@@ -301,35 +283,42 @@ export default function TabLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: isStaff ? 'Console' : pt('Home'),
+          title: isStaff ? 'Console' : isStudent ? 'Home' : pt('Home'),
           href: isTabVisible('index') ? undefined : null,
         }}
       />
       <Tabs.Screen
         name="attendance"
         options={{
-          title: pt('Attendance'),
+          title: isStudent ? 'Classes' : pt('Attendance'),
           href: isTabVisible('attendance') ? undefined : null,
         }}
       />
       <Tabs.Screen
         name="fees"
         options={{
-          title: isStaff ? 'Accounts' : pt('Fees'),
+          title: isStaff ? 'Accounts' : isStudent ? 'Pay' : pt('Fees'),
           href: isTabVisible('fees') ? undefined : null,
+        }}
+      />
+      <Tabs.Screen
+        name="exams"
+        options={{
+          title: 'Exams',
+          href: isTabVisible('exams') ? undefined : null,
         }}
       />
       <Tabs.Screen
         name="announcements"
         options={{
-          title: isStudent ? 'Events' : pt('Notifications'),
+          title: pt('Notifications'),
           href: isTabVisible('announcements') ? undefined : null,
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
-          title: isStaff ? 'Staff Profile' : pt('Profile'),
+          title: isStaff ? 'Staff Profile' : isStudent ? 'Me' : pt('Profile'),
           href: isTabVisible('profile') ? undefined : null,
         }}
       />
@@ -344,43 +333,36 @@ export default function TabLayout() {
 
 const styles = StyleSheet.create({
   tabBarContainer: {
+    position: 'absolute',
+    left: 14,
+    right: 14,
+    height: 62,
     flexDirection: 'row',
-    backgroundColor: '#FFFFFF',
-    borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
+    backgroundColor: TAB_BAR_BG,
+    borderRadius: 26,
+    paddingHorizontal: 6,
     alignItems: 'center',
-    position: 'relative',
     ...Platform.select({
       ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: -1 },
-        shadowOpacity: 0.03,
-        shadowRadius: 4,
+        shadowColor: '#0B1E36',
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.28,
+        shadowRadius: 16,
       },
       android: {
-        elevation: 8,
+        elevation: 12,
       },
     }),
-  },
-  animatedTopBar: {
-    position: 'absolute',
-    top: 0,
-    height: 2.5,
-    backgroundColor: THEME_COLOR,
-    borderBottomLeftRadius: 1,
-    borderBottomRightRadius: 1,
-    zIndex: 10,
   },
   tabButton: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingTop: 6,
-    paddingBottom: 2,
+    paddingVertical: 6,
   },
   iconContainer: {
-    height: 28,
-    width: 28,
+    height: 26,
+    width: 26,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -396,7 +378,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: -4,
     right: -8,
-    backgroundColor: '#DC2626',
+    backgroundColor: '#F97316',
     minWidth: 16,
     height: 16,
     borderRadius: 8,
@@ -404,7 +386,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 3,
     borderWidth: 1.5,
-    borderColor: '#FFFFFF',
+    borderColor: TAB_BAR_BG,
   },
   badgeText: {
     color: '#FFFFFF',

@@ -14,7 +14,8 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.pydahsoft.campobuddy"
+      "bundleIdentifier": "com.pydahsoft.campobuddy",
+      "buildNumber": "1"
     },
     "android": {
       "adaptiveIcon": {

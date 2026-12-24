@@ -65,7 +65,7 @@ const PARENT_SERVICES = [
   {
     key: 'timetable',
     label: 'Timetable',
-    route: '/student-module/timetable',
+    route: '/(tabs)/attendance',
     image: require('../../assets/dashboard/timetable.webp'),
   },
   {
@@ -469,7 +469,7 @@ export const ParentDashboardView: React.FC = () => {
             {/* Metric 4: Academic Progress */}
             <TouchableOpacity
               style={[styles.metricCard, styles.metricTeal]}
-              onPress={() => router.push('/student-module/timetable' as any)}
+              onPress={() => router.push('/(tabs)/attendance' as any)}
               activeOpacity={0.8}
             >
               <View style={styles.metricTopRow}>
@@ -508,7 +508,7 @@ export const ParentDashboardView: React.FC = () => {
           <View style={styles.sectionWrap}>
             <View style={styles.sectionHeaderRow}>
               <Text style={styles.sectionTitle}>{pt("Today's Classes")}</Text>
-              <TouchableOpacity onPress={() => router.push('/student-module/timetable' as any)}>
+              <TouchableOpacity onPress={() => router.push('/(tabs)/attendance' as any)}>
                 <Text style={styles.viewAllText}>{pt('Full Schedule ›')}</Text>
               </TouchableOpacity>
             </View>

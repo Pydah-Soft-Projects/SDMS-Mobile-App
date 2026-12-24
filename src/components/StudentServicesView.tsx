@@ -59,6 +59,8 @@ interface StudentServicesViewProps {
   data?: {
     requests?: ServiceRequestItem[];
     availableServices?: ServiceItem[];
+    submittedDocuments?: any[];
+    documentHistory?: any[];
   };
   student?: any;
   admissionNo?: string;
@@ -269,25 +271,6 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
 
   return (
     <View style={styles.container}>
-      {/* Top Hero Image Card */}
-      <View style={styles.heroCard}>
-        <Image
-          source={require('../../assets/services-banner.webp')}
-          style={styles.heroBgImage}
-          resizeMode="cover"
-        />
-        <View style={styles.heroContentOverlay}>
-          {/* <View style={styles.heroEyebrowPill}> */}
-            {/* <FileText size={12} color="#93C5FD" />
-            <Text style={styles.heroEyebrowText}>{pt('CAMPUS SERVICES')}</Text> */}
-          {/* </View> */}
-          <Text style={styles.heroTitle}>{pt('Campus Services')}</Text>
-          <Text style={styles.heroSubtitle}>
-            {pt('Certificates, Bonafides')}{'\n'}&amp; {pt('Request Tracking')}
-          </Text>
-        </View>
-      </View>
-
       {/* Segmented Controls / Tabs */}
       <View style={styles.tabsContainer}>
         <TouchableOpacity
@@ -304,7 +287,7 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
               activeTab === 'catalogs' && styles.tabButtonTextActive,
             ]}
           >
-            {pt('Service Catalogs')}
+            {pt('Certificates')}
           </Text>
         </TouchableOpacity>
 
@@ -344,77 +327,12 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
         </TouchableOpacity>
       </View>
 
-      {/* 4 Metric Stats Cards */}
-      <View style={styles.statsGrid}>
-        {/* Card 1: AVAILABLE */}
-        <View style={styles.statCard}>
-          <View style={styles.statCardTop}>
-            <View>
-              <Text style={styles.statLabel}>{pt('AVAILABLE')}</Text>
-              <Text style={styles.statNumber}>{availableCount}</Text>
-            </View>
-            <View style={[styles.statIconBox, { backgroundColor: '#EFF6FF' }]}>
-              <Sparkles size={18} color="#3B82F6" />
-            </View>
-          </View>
-          <Text style={styles.statSubtext}>{pt('Active services')}</Text>
-        </View>
-
-        {/* Card 2: MY REQUESTS */}
-        <View style={styles.statCard}>
-          <View style={styles.statCardTop}>
-            <View>
-              <Text style={styles.statLabel}>{pt('MY REQUESTS')}</Text>
-              <Text style={styles.statNumber}>{myRequestsCount}</Text>
-            </View>
-            <View style={[styles.statIconBox, { backgroundColor: '#FEF3C7' }]}>
-              <Clock size={18} color="#D97706" />
-            </View>
-          </View>
-          <Text style={[styles.statSubtext, { color: '#D97706', fontWeight: '600' }]}>
-            {isParentTelugu ? `${pendingPaymentCount} పెండింగ్ చెల్లింపు` : `${pendingPaymentCount} pending payment`}
-          </Text>
-        </View>
-
-        {/* Card 3: READY TO COLLECT */}
-        <View style={styles.statCard}>
-          <View style={styles.statCardTop}>
-            <View>
-              <Text style={styles.statLabel}>{pt('READY TO COLLECT')}</Text>
-              <Text style={styles.statNumber}>{readyToCollectCount}</Text>
-            </View>
-            <View style={[styles.statIconBox, { backgroundColor: '#F3E8FF' }]}>
-              <Calendar size={18} color="#9333EA" />
-            </View>
-          </View>
-          <Text style={[styles.statSubtext, { color: '#9333EA', fontWeight: '600' }]}>
-            {pt('Ready at office')}
-          </Text>
-        </View>
-
-        {/* Card 4: COMPLETED */}
-        <View style={styles.statCard}>
-          <View style={styles.statCardTop}>
-            <View>
-              <Text style={styles.statLabel}>{pt('COMPLETED')}</Text>
-              <Text style={styles.statNumber}>{completedCount}</Text>
-            </View>
-            <View style={[styles.statIconBox, { backgroundColor: '#DCFCE7' }]}>
-              <CheckCircle2 size={18} color="#16A34A" />
-            </View>
-          </View>
-          <Text style={[styles.statSubtext, { color: '#16A34A', fontWeight: '600' }]}>
-            {pt('Delivered')}
-          </Text>
-        </View>
-      </View>
-
-      {/* Main Content: Service Catalogs Tab */}
+      {/* Main Content: Certificates Tab */}
       {activeTab === 'catalogs' ? (
         <View style={styles.catalogSection}>
           {/* Search Bar */}
-          <View style={styles.searchBar}>
-            <Search size={16} color="#94A3B8" style={{ marginRight: 8 }} />
+          <View style={styles.cleanCertSearch}>
+            <Search size={16} color="#94A3B8" />
             <TextInput
               style={styles.searchInput}
               placeholder={pt('Search certificates & services...')}
@@ -423,60 +341,104 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
               onChangeText={setSearchQuery}
               clearButtonMode="while-editing"
             />
-            <Text style={styles.searchItemCount}>
-              {isParentTelugu ? `${filteredServices.length} సేవలు` : `Showing ${filteredServices.length} item(s)`}
-            </Text>
           </View>
 
-          {/* Cards List */}
-          {filteredServices.map((svc, idx) => {
-            const price = Number(svc.price || svc.processing_fee || 100);
-            return (
-              <View key={svc.id || idx} style={styles.serviceCard}>
-                <View style={styles.serviceCardHeader}>
-                  {/* Document Icon in rounded square box */}
-                  <View style={styles.docIconBox}>
-                    <FileText size={22} color="#1E3A8A" />
+          {/* Clean Certificates Card */}
+          <View style={styles.cleanCertCard}>
+            <View style={styles.cleanCertHeader}>
+              <View style={styles.cleanCertTealBar} />
+              <Text style={styles.cleanCertTitle}>{pt('Certificates')}</Text>
+            </View>
+
+            {filteredServices.length > 0 ? (
+              filteredServices.map((svc, idx) => {
+                const isLast = idx === filteredServices.length - 1;
+                return (
+                  <View
+                    key={svc.id || idx}
+                    style={[styles.cleanCertRow, !isLast && styles.cleanCertDivider]}
+                  >
+                    <View style={{ flex: 1, paddingRight: 12 }}>
+                      <Text style={styles.cleanCertName} numberOfLines={2}>
+                        {svc.name || svc.title}
+                      </Text>
+                      {Number(svc.price || svc.processing_fee || 0) > 0 ? (
+                        <Text style={styles.cleanCertFee}>
+                          ₹{Number(svc.price || svc.processing_fee).toFixed(0)} fee
+                        </Text>
+                      ) : null}
+                    </View>
+                    <TouchableOpacity
+                      style={styles.cleanCertReqBtn}
+                      onPress={() => handleOpenRequestModal(svc)}
+                      activeOpacity={0.85}
+                    >
+                      <Text style={styles.cleanCertReqBtnText}>{pt('Request')}</Text>
+                    </TouchableOpacity>
                   </View>
-
-                  {/* Processing Fee formatted to ₹100.00 */}
-                  <View style={styles.feeColumn}>
-                    <Text style={styles.feeAmount}>₹{price.toFixed(2)}</Text>
-                    <Text style={styles.feeLabel}>{pt('PROCESSING FEE')}</Text>
-                  </View>
-                </View>
-
-                {/* Service Title */}
-                <Text style={styles.serviceTitle}>{svc.name || svc.title}</Text>
-
-                {/* Service Description */}
-                <Text style={styles.serviceDesc}>
-                  {svc.description ||
-                    pt('Request this official document through the campus service desk.')}
+                );
+              })
+            ) : (
+              <View style={{ paddingVertical: 20, alignItems: 'center' }}>
+                <AlertCircle size={28} color="#94A3B8" />
+                <Text style={[styles.emptyTitle, { marginTop: 8 }]}>{pt('No matching services')}</Text>
+                <Text style={styles.emptySubtitle}>
+                  {isParentTelugu
+                    ? `"${searchQuery}" కు సరిపోయే సర్వీసులు ఏవీ లేవు.`
+                    : `No certificate or application found matching "${searchQuery}".`}
                 </Text>
-
-                {/* Dark Blue Full-width Action Button */}
-                <TouchableOpacity
-                  style={styles.requestButton}
-                  onPress={() => handleOpenRequestModal(svc)}
-                  activeOpacity={0.85}
-                >
-                  <Text style={styles.requestButtonText}>{pt('Request Service')}</Text>
-                  <ArrowRight size={16} color="#FFFFFF" />
-                </TouchableOpacity>
               </View>
-            );
-          })}
+            )}
+          </View>
 
-          {filteredServices.length === 0 && (
-            <View style={styles.emptyState}>
-              <AlertCircle size={32} color="#94A3B8" />
-              <Text style={styles.emptyTitle}>{pt('No matching services')}</Text>
-              <Text style={styles.emptySubtitle}>
-                {isParentTelugu
-                  ? `"${searchQuery}" కు సరిపోయే సర్వీసులు ఏవీ లేవు.`
-                  : `No certificate or application found matching "${searchQuery}".`}
-              </Text>
+          {/* Merged My Documents (Documents in College Custody) */}
+          {Array.isArray(data?.submittedDocuments) && data.submittedDocuments.length > 0 && (
+            <View style={[styles.cleanCertCard, { marginTop: 14 }]}>
+              <View style={styles.cleanCertHeader}>
+                <View style={styles.cleanCertTealBar} />
+                <Text style={styles.cleanCertTitle}>{pt('My Documents in Custody')}</Text>
+              </View>
+
+              {data.submittedDocuments.map((doc: any, dIdx: number) => {
+                const isLast = dIdx === data.submittedDocuments!.length - 1;
+                const docName = doc.certificate_name || doc.name || 'Certificate';
+                const docKey = doc.certificate_key || doc.certificateKey || doc.key || docName;
+                const inProgress = (data?.documentHistory || []).some(
+                  (h: any) =>
+                    String(h.certificate_key || h.certificateKey || '') === String(docKey) &&
+                    ['pending', 'approved', 'issued'].includes(String(h.status || '').toLowerCase())
+                );
+                return (
+                  <View
+                    key={doc.id || dIdx}
+                    style={[styles.cleanCertRow, !isLast && styles.cleanCertDivider]}
+                  >
+                    <View style={{ flex: 1, paddingRight: 12 }}>
+                      <Text style={styles.cleanCertName} numberOfLines={2}>
+                        {docName}
+                      </Text>
+                      <Text style={styles.cleanCertFee}>
+                        {doc.certificate_number ? `Doc No: ${doc.certificate_number}` : 'Verified in custody'}
+                      </Text>
+                    </View>
+                    <View
+                      style={[
+                        styles.cleanDocPill,
+                        { backgroundColor: inProgress ? '#FFF7ED' : '#E6FBF6' },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.cleanDocPillText,
+                          { color: inProgress ? '#C2410C' : '#0F766E' },
+                        ]}
+                      >
+                        {inProgress ? 'IN PROGRESS' : 'IN CUSTODY'}
+                      </Text>
+                    </View>
+                  </View>
+                );
+              })}
             </View>
           )}
         </View>
@@ -552,7 +514,7 @@ export const StudentServicesView: React.FC<StudentServicesViewProps> = ({
                   {/* Fee & Verified Info */}
                   <View style={styles.requestFeeRow}>
                     <View style={styles.feeTag}>
-                      <CreditCard size={12} color="#1E3A8A" />
+                      <CreditCard size={12} color="#0B1E36" />
                       <Text style={styles.feeTagText}>₹100.00 • {pt('Paid Online')}</Text>
                     </View>
                     <View style={styles.docIdTag}>
@@ -713,7 +675,7 @@ const styles = StyleSheet.create({
     marginBottom: 14,
     position: 'relative',
     justifyContent: 'center',
-    shadowColor: '#0047BA',
+    shadowColor: '#0F766E',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.16,
     shadowRadius: 8,
@@ -750,7 +712,7 @@ const styles = StyleSheet.create({
   heroEyebrowText: {
     fontSize: 9.5,
     fontWeight: '700',
-    color: '#DBEAFE',
+    color: '#CCFBF1',
     letterSpacing: 0.7,
   },
   heroTitle: {
@@ -804,7 +766,7 @@ const styles = StyleSheet.create({
     color: '#64748B',
   },
   tabButtonTextActive: {
-    color: '#0047BA',
+    color: '#0F766E',
     fontWeight: '700',
   },
   tabBadge: {
@@ -813,7 +775,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   tabBadgeActive: {
-    backgroundColor: '#DBEAFE',
+    backgroundColor: '#CCFBF1',
   },
   tabBadgeInactive: {
     backgroundColor: '#E2E8F0',
@@ -823,7 +785,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   tabBadgeTextActive: {
-    color: '#0047BA',
+    color: '#0F766E',
   },
   tabBadgeTextInactive: {
     color: '#64748B',
@@ -918,7 +880,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 12,
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -951,7 +913,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   requestButton: {
-    backgroundColor: '#0047BA',
+    backgroundColor: '#0F766E',
     borderRadius: 12,
     paddingVertical: 12,
     flexDirection: 'row',
@@ -985,12 +947,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 6,
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
   },
   refreshText: {
     fontSize: 11.5,
     fontWeight: '700',
-    color: '#1E3A8A',
+    color: '#0B1E36',
   },
   requestItemCard: {
     backgroundColor: '#FFFFFF',
@@ -1027,7 +989,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#DCFCE7',
   },
   statusBadgeBlue: {
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
   },
   statusBadgeText: {
     fontSize: 10.5,
@@ -1059,7 +1021,7 @@ const styles = StyleSheet.create({
   feeTagText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#1E3A8A',
+    color: '#0B1E36',
   },
   docIdTag: {
     backgroundColor: '#F1F5F9',
@@ -1144,7 +1106,7 @@ const styles = StyleSheet.create({
   },
   modalSubtitle: {
     fontSize: 13,
-    color: '#1E3A8A',
+    color: '#0B1E36',
     fontWeight: '700',
     marginTop: 2,
   },
@@ -1202,7 +1164,7 @@ const styles = StyleSheet.create({
     borderColor: '#E2E8F0',
   },
   purposeChipSelected: {
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
     borderColor: '#3B82F6',
   },
   purposeChipText: {
@@ -1246,12 +1208,91 @@ const styles = StyleSheet.create({
     color: '#475569',
   },
   submitButton: {
-    backgroundColor: '#1E3A8A',
+    backgroundColor: '#0B1E36',
   },
   submitButtonText: {
     fontSize: 13,
     fontWeight: '700',
     color: '#FFFFFF',
+  },
+
+  // Redesigned Clean Certificates Card
+  cleanCertSearch: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: 14,
+    height: 44,
+    gap: 8,
+    marginBottom: 14,
+  },
+  cleanCertCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  cleanCertHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 12,
+  },
+  cleanCertTealBar: {
+    width: 4,
+    height: 18,
+    borderRadius: 2,
+    backgroundColor: '#14B8A6',
+  },
+  cleanCertTitle: {
+    fontSize: 16.5,
+    fontWeight: '700',
+    color: '#0B1E36',
+  },
+  cleanCertRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 13,
+  },
+  cleanCertDivider: {
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  cleanCertName: {
+    fontSize: 14.5,
+    fontWeight: '600',
+    color: '#0B1E36',
+  },
+  cleanCertFee: {
+    fontSize: 11.5,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  cleanCertReqBtn: {
+    backgroundColor: '#0B1E36',
+    paddingHorizontal: 18,
+    paddingVertical: 9,
+    borderRadius: 14,
+  },
+  cleanCertReqBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  cleanDocPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 10,
+  },
+  cleanDocPillText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    letterSpacing: 0.3,
   },
 });
 

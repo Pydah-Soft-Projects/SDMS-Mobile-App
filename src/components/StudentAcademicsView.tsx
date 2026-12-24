@@ -67,9 +67,9 @@ function getFileVisual(mimeType?: string, fileName?: string) {
     return { label: 'SHEET', color: '#059669', bg: '#ECFDF5', border: '#A7F3D0', Icon: FileSpreadsheet };
   }
   if (mime.includes('word') || mime.includes('document') || name.endsWith('.doc') || name.endsWith('.docx')) {
-    return { label: 'DOC', color: '#2563EB', bg: '#EFF6FF', border: '#BFDBFE', Icon: FileText };
+    return { label: 'DOC', color: '#0F766E', bg: '#F0FDFA', border: '#BFDBFE', Icon: FileText };
   }
-  return { label: 'FILE', color: '#1D4ED8', bg: '#EFF6FF', border: '#BFDBFE', Icon: FileText };
+  return { label: 'FILE', color: '#0F766E', bg: '#F0FDFA', border: '#BFDBFE', Icon: FileText };
 }
 
 function formatFileSize(bytes?: number | string | null): string | null {
@@ -298,7 +298,7 @@ export const StudentAcademicsView: React.FC<StudentAcademicsViewProps> = ({
     <View style={styles.container}>
       {/* 1. HERO HEADER CARD */}
       <LinearGradient
-        colors={['#0B245B', '#17429E', '#2563EB']}
+        colors={['#0B245B', '#17429E', '#0F766E']}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={styles.heroCard}
@@ -467,7 +467,7 @@ export const StudentAcademicsView: React.FC<StudentAcademicsViewProps> = ({
                     <View style={styles.fileMetaRow}>
                       {item.faculty_name ? (
                         <View style={styles.metaChip}>
-                          <User size={12} color="#1D4ED8" />
+                          <User size={12} color="#0F766E" />
                           <Text style={styles.metaChipTextPrimary} numberOfLines={1}>
                             {pt('by')} {item.faculty_name}
                           </Text>
@@ -495,7 +495,7 @@ export const StudentAcademicsView: React.FC<StudentAcademicsViewProps> = ({
                         activeOpacity={0.8}
                         onPress={() => Linking.openURL(item.file_url)}
                       >
-                        <Eye size={15} color="#1D4ED8" />
+                        <Eye size={15} color="#0F766E" />
                         <Text style={styles.viewBtnText}>{pt('View')}</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
@@ -594,19 +594,19 @@ export const StudentAcademicsView: React.FC<StudentAcademicsViewProps> = ({
                     <View
                       style={[
                         styles.subjectAccentBar,
-                        { backgroundColor: hasFiles ? '#2563EB' : '#CBD5E1' },
+                        { backgroundColor: hasFiles ? '#0F766E' : '#CBD5E1' },
                       ]}
                     />
                     <View
                       style={[
                         styles.subjectIconBox,
                         {
-                          backgroundColor: hasFiles ? '#EFF6FF' : '#F8FAFC',
-                          borderColor: hasFiles ? '#DBEAFE' : '#E2E8F0',
+                          backgroundColor: hasFiles ? '#F0FDFA' : '#F1F5F9',
+                          borderColor: hasFiles ? '#CCFBF1' : '#E2E8F0',
                         },
                       ]}
                     >
-                      <GraduationCap size={20} color={hasFiles ? '#1D4ED8' : '#64748B'} />
+                      <GraduationCap size={20} color={hasFiles ? '#0F766E' : '#64748B'} />
                     </View>
 
                     <View style={styles.subjectInfo}>
@@ -635,7 +635,7 @@ export const StudentAcademicsView: React.FC<StudentAcademicsViewProps> = ({
                         <Text
                           style={[
                             styles.countBadgeNum,
-                            { color: hasFiles ? '#1D4ED8' : '#64748B' },
+                            { color: hasFiles ? '#0F766E' : '#64748B' },
                           ]}
                         >
                           {count}
@@ -643,13 +643,13 @@ export const StudentAcademicsView: React.FC<StudentAcademicsViewProps> = ({
                         <Text
                           style={[
                             styles.countBadgeLabel,
-                            { color: hasFiles ? '#2563EB' : '#94A3B8' },
+                            { color: hasFiles ? '#0F766E' : '#94A3B8' },
                           ]}
                         >
                           {count === 1 ? pt('File') : pt('Files')}
                         </Text>
                       </View>
-                      <ChevronRight size={18} color={hasFiles ? '#2563EB' : '#94A3B8'} />
+                      <ChevronRight size={18} color={hasFiles ? '#0F766E' : '#94A3B8'} />
                     </View>
                   </TouchableOpacity>
                 );
@@ -725,7 +725,7 @@ const styles = StyleSheet.create({
   heroEyebrowText: {
     fontSize: 10.5,
     fontWeight: '700',
-    color: '#DBEAFE',
+    color: '#CCFBF1',
     letterSpacing: 0.6,
   },
   heroBackPill: {
@@ -817,8 +817,8 @@ const styles = StyleSheet.create({
     borderColor: '#E2E8F0',
   },
   filterPillActive: {
-    backgroundColor: '#1D4ED8',
-    borderColor: '#1D4ED8',
+    backgroundColor: '#0F766E',
+    borderColor: '#0F766E',
   },
   filterPillText: {
     fontSize: 12,
@@ -924,11 +924,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   countBadgeActive: {
-    backgroundColor: '#EFF6FF',
-    borderColor: '#DBEAFE',
+    backgroundColor: '#F0FDFA',
+    borderColor: '#CCFBF1',
   },
   countBadgeMuted: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F1F5F9',
     borderColor: '#E2E8F0',
   },
   countBadgeNum: {
@@ -1017,7 +1017,7 @@ const styles = StyleSheet.create({
   metaChipTextPrimary: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#1D4ED8',
+    color: '#0F766E',
   },
   metaChipText: {
     fontSize: 11.5,
@@ -1047,14 +1047,14 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingVertical: 10,
     borderRadius: 11,
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
     borderWidth: 1,
     borderColor: '#BFDBFE',
   },
   viewBtnText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#1D4ED8',
+    color: '#0F766E',
   },
   downloadBtn: {
     flex: 1,
@@ -1064,7 +1064,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingVertical: 10,
     borderRadius: 11,
-    backgroundColor: '#1D4ED8',
+    backgroundColor: '#0F766E',
   },
   downloadBtnText: {
     fontSize: 13,

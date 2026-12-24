@@ -337,9 +337,9 @@ export default function PaymentWebViewScreen() {
     return (
       <SafeAreaView style={styles.errorContainer}>
         <AlertTriangle size={48} color="#EF4444" />
-        <Text style={styles.errorTitle}>Invalid Checkout Session</Text>
+        <Text style={styles.errorTitle}>Invalid Payment Session</Text>
         <Text style={styles.errorDesc}>
-          Checkout URL was not provided or has expired. Please initiate payment again from the fees screen.
+          Payment URL was not provided or has expired. Please initiate payment again from the fees screen.
         </Text>
         <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
           <Text style={styles.backBtnText}>Return to Fees</Text>
@@ -382,7 +382,7 @@ export default function PaymentWebViewScreen() {
         {loadError ? (
           <View style={styles.errorContainer}>
             <AlertTriangle size={44} color="#EF4444" />
-            <Text style={styles.errorTitle}>Unable to Load Checkout</Text>
+            <Text style={styles.errorTitle}>Unable to Load Payment</Text>
             <Text style={styles.errorDesc}>
               {loadError}. Ensure your device has an active internet connection and can reach the gateway server.
             </Text>

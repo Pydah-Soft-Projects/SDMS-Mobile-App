@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { STORAGE_KEYS, setSessionExpiryHandler } from '../config/api';
+import notificationService from '../services/notificationService';
 import authService, { StudentLoginPayload, StaffLoginPayload } from '../services/authService';
 import parentService from '../services/parentService';
 import { StudentUser, StaffUser, ParentUser, UserRole } from '../types';
@@ -66,6 +67,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     // Register session expiry listener
     setSessionExpiryHandler(() => {
+      void notificationService.clearPendingNotifications();
       setToken(null);
       setUser(null);
       setUserType(null);
@@ -76,15 +78,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setIsLoading(true);
     try {
       const res = await authService.studentLogin(payload);
-      setToken(res.token);
-      setUser(res.user);
-      setUserType(res.userType);
-
       await AsyncStorage.multiSet([
         [STORAGE_KEYS.TOKEN, res.token],
         [STORAGE_KEYS.USER, JSON.stringify(res.user)],
         [STORAGE_KEYS.USER_TYPE, res.userType],
       ]);
+      setToken(res.token);
+      setUser(res.user);
+      setUserType(res.userType);
     } finally {
       setIsLoading(false);
     }
@@ -94,15 +95,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setIsLoading(true);
     try {
       const res = await authService.staffLogin(payload);
-      setToken(res.token);
-      setUser(res.user);
-      setUserType(res.userType);
-
       await AsyncStorage.multiSet([
         [STORAGE_KEYS.TOKEN, res.token],
         [STORAGE_KEYS.USER, JSON.stringify(res.user)],
         [STORAGE_KEYS.USER_TYPE, res.userType],
       ]);
+      setToken(res.token);
+      setUser(res.user);
+      setUserType(res.userType);
     } finally {
       setIsLoading(false);
     }
@@ -111,15 +111,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const parentLogin = async (parentToken: string, parentUser: ParentUser) => {
     setIsLoading(true);
     try {
-      setToken(parentToken);
-      setUser(parentUser);
-      setUserType('parent');
-
       await AsyncStorage.multiSet([
         [STORAGE_KEYS.TOKEN, parentToken],
         [STORAGE_KEYS.USER, JSON.stringify(parentUser)],
         [STORAGE_KEYS.USER_TYPE, 'parent'],
       ]);
+      setToken(parentToken);
+      setUser(parentUser);
+      setUserType('parent');
     } finally {
       setIsLoading(false);
     }
@@ -128,15 +127,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const completeLogin = async (tokenVal: string, userVal: any, userTypeVal: UserRole) => {
     setIsLoading(true);
     try {
-      setToken(tokenVal);
-      setUser(userVal);
-      setUserType(userTypeVal);
-
       await AsyncStorage.multiSet([
         [STORAGE_KEYS.TOKEN, tokenVal],
         [STORAGE_KEYS.USER, JSON.stringify(userVal)],
         [STORAGE_KEYS.USER_TYPE, userTypeVal],
       ]);
+      setToken(tokenVal);
+      setUser(userVal);
+      setUserType(userTypeVal);
     } finally {
       setIsLoading(false);
     }
@@ -146,15 +144,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const res = await parentService.switchChild(studentId);
       if (res.success && res.token && res.user) {
-        setToken(res.token);
-        setUser(res.user);
-        setUserType('parent');
-
         await AsyncStorage.multiSet([
           [STORAGE_KEYS.TOKEN, res.token],
           [STORAGE_KEYS.USER, JSON.stringify(res.user)],
           [STORAGE_KEYS.USER_TYPE, 'parent'],
         ]);
+        setToken(res.token);
+        setUser(res.user);
+        setUserType('parent');
         return true;
       }
       return false;
@@ -166,6 +163,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const logout = async () => {
     setIsLoading(true);
     try {
+      let authToken: string | null = null;
+      try {
+        authToken = await AsyncStorage.getItem(STORAGE_KEYS.TOKEN);
+      } catch (error) {
+        console.warn('Could not read the current token to unregister push notifications', error);
+      }
+      if (authToken) void notificationService.unregisterForPushNotifications(authToken);
+      void notificationService.clearPendingNotifications();
       await AsyncStorage.multiRemove([
         STORAGE_KEYS.TOKEN,
         STORAGE_KEYS.USER,

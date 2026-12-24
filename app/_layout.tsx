@@ -12,6 +12,12 @@ import * as SplashScreen from 'expo-splash-screen';
 LogBox.ignoreAllLogs(true);
 import * as Updates from 'expo-updates';
 import { useFonts } from 'expo-font';
+import {
+  Roboto_400Regular,
+  Roboto_500Medium,
+  Roboto_700Bold,
+} from '@expo-google-fonts/roboto';
+import { RobotoSlab_700Bold } from '@expo-google-fonts/roboto-slab';
 import { AuthProvider, useAuth } from '../src/context/AuthContext';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import logger from '../src/utils/logger';
@@ -46,17 +52,29 @@ if (!isExpoGo && Platform.OS !== 'web') {
 }
 
 function RootNavigation() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, user, userType } = useAuth();
   const segments = useSegments();
   const router = useRouter();
   const { isOffline, retry: retryNetwork } = useNetworkStatus();
+  const notificationAccountKey = user
+    ? [
+        userType || 'unknown',
+        String(user.id ?? ''),
+        'admission_number' in user ? user.admission_number : '',
+        'studentId' in user ? String(user.studentId) : '',
+      ].join(':')
+    : 'signed-out';
 
-  // Load bundled Inter & Cursive fonts
+  // Load bundled Roboto Slab Bold (Headings), Roboto Bold (Small headings), Roboto Regular (Descriptions)
   const [fontsLoaded, fontError] = useFonts({
-    'Inter-Regular': require('../assets/fonts/Inter-Regular.ttf'),
-    'Inter-Medium': require('../assets/fonts/Inter-Medium.ttf'),
-    'Inter-SemiBold': require('../assets/fonts/Inter-SemiBold.ttf'),
-    'Inter-Bold': require('../assets/fonts/Inter-Bold.ttf'),
+    Roboto_400Regular,
+    Roboto_500Medium,
+    Roboto_700Bold,
+    RobotoSlab_700Bold,
+    'Roboto-Regular': Roboto_400Regular,
+    'Roboto-Medium': Roboto_500Medium,
+    'Roboto-Bold': Roboto_700Bold,
+    'RobotoSlab-Bold': RobotoSlab_700Bold,
     'DancingScript': require('../assets/fonts/DancingScript-Bold.ttf'),
     'DancingScript-Bold': require('../assets/fonts/DancingScript-Bold.ttf'),
   });
@@ -226,10 +244,11 @@ function RootNavigation() {
   useEffect(() => {
     if (!isAuthenticated || Platform.OS === 'web') return;
 
-    if (!isExpoGo) {
-      notificationService.registerForPushNotifications();
-    }
-    notificationService.checkForNewAlerts();
+    void (async () => {
+      await notificationService.activateAccount();
+      if (!isExpoGo) await notificationService.registerForPushNotifications();
+      await notificationService.checkForNewAlerts();
+    })();
 
     // Check if notification permission modal should be prompted to user
     const timer = setTimeout(() => {
@@ -293,7 +312,7 @@ function RootNavigation() {
       receivedSubscription?.remove?.();
       responseSubscription?.remove?.();
     };
-  }, [isAuthenticated]);
+  }, [isAuthenticated, notificationAccountKey]);
 
   const handleAllowNotifications = async () => {
     setShowPermissionModal(false);
@@ -412,7 +431,7 @@ function RootNavigation() {
       )}
 
       {/* In-App Sliding Notification Banner */}
-      <NotificationBanner />
+      <NotificationBanner key={notificationAccountKey} />
 
       {/* Push Notification Permission Setup Modal */}
       <NotificationPermissionModal

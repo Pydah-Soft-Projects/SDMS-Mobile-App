@@ -8,8 +8,9 @@ const LOGIN_LANGUAGE_STORAGE_KEY = '@sdms_login_language';
 export const AUTH_TRANSLATIONS = {
   en: {
     // Header & Branding
-    welcomeTitle: 'Welcome Back Buddy',
-    parentPortalTitle: 'Parent Portal',
+    welcomeTitle: 'Student sign in',
+    brandTagline: 'Your campus, in your pocket',
+    parentPortalTitle: 'Parent sign in',
 
     // Role Tabs
     studentTab: 'Student',
@@ -17,14 +18,14 @@ export const AUTH_TRANSLATIONS = {
     staffTab: 'Staff',
 
     // Student & Staff Login
-    identifierLabel: 'Roll Number / PIN / Email',
-    identifierPlaceholder: 'e.g. 246T1A0301 or PIN',
+    identifierLabel: 'Roll number',
+    identifierPlaceholder: 'e.g. 24A31A0512',
     staffIdentifierLabel: 'Username / Email',
     staffIdentifierPlaceholder: 'Enter your username or email',
     passwordLabel: 'Password',
-    passwordPlaceholder: 'Enter your password',
-    forgotPasswordLink: 'Forgot Password?',
-    signInStudentBtn: 'Sign In as Student',
+    passwordPlaceholder: 'Your password',
+    forgotPasswordLink: 'Forgot password?',
+    signInStudentBtn: 'Sign in',
     signInStaffBtn: 'Sign In as Staff',
 
     // Student & Staff Errors
@@ -90,6 +91,7 @@ export const AUTH_TRANSLATIONS = {
   te: {
     // Header & Branding
     welcomeTitle: 'మళ్ళీ స్వాగతం',
+    brandTagline: 'మీ క్యాంపస్, మీ చేతిలో',
     parentPortalTitle: 'పేరెంట్ పోర్టల్',
 
     // Role Tabs

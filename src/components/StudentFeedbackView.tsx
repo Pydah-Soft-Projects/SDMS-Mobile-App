@@ -12,19 +12,14 @@ import {
   Platform,
   Dimensions,
   KeyboardAvoidingView,
-  Image,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   Star,
   CheckCircle2,
-  Clock,
-  User,
-  BookOpen,
   ArrowRight,
   AlertCircle,
   X,
-  Search,
   Check,
   Lock,
   RotateCw,
@@ -48,16 +43,6 @@ const toTitleCase = (str?: string) => {
       return word.charAt(0).toUpperCase() + word.slice(1);
     })
     .join(' ');
-};
-
-/* ── Helper: Extract Initials for Avatar ────────────────────────────── */
-const getInitials = (name?: string) => {
-  if (!name) return 'FC';
-  const clean = name.replace(/^(Dr\.|Prof\.|Mr\.|Mrs\.|Ms\.)\s*/i, '').trim();
-  const parts = clean.split(' ').filter(Boolean);
-  if (parts.length === 0) return 'FC';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 };
 
 /* ── Rating descriptions ───────────────────────────────────────────── */
@@ -185,8 +170,6 @@ export const StudentFeedbackView: React.FC<StudentFeedbackViewProps> = ({
   const [selectedPubId, setSelectedPubId] = useState<number | null>(
     initialPubs.length > 0 ? initialPubs[0].id : null
   );
-  const [activeTab, setActiveTab] = useState<'all' | 'pending' | 'completed'>('all');
-  const [searchQuery, setSearchQuery] = useState('');
   const [submittedMap, setSubmittedMap] = useState<{ [key: string]: boolean }>({});
 
   // Question Form Modal
@@ -227,8 +210,11 @@ export const StudentFeedbackView: React.FC<StudentFeedbackViewProps> = ({
         }
         setSubmittedMap(subMap);
 
-        if (pubs.length > 0) {
-          setSelectedPubId((prev) => (prev && pubs.some((p: any) => p.id === prev) ? prev : pubs[0].id));
+        const currentPubs = pubs.filter((pub: any) => pub.status !== 'closed');
+        if (currentPubs.length > 0) {
+          setSelectedPubId((prev) => (
+            prev && currentPubs.some((p: any) => p.id === prev) ? prev : currentPubs[0].id
+          ));
         }
       }
     } catch (e: any) {
@@ -242,10 +228,18 @@ export const StudentFeedbackView: React.FC<StudentFeedbackViewProps> = ({
     loadPublications();
   }, [loadPublications]);
 
-  const activePub = useMemo(() => {
-    if (!publications.length) return null;
-    return publications.find((p) => p.id === selectedPubId) || publications[0];
-  }, [publications, selectedPubId]);
+  const currentPublications = useMemo(
+    () => publications.filter((pub) => pub.status !== 'closed'),
+    [publications]
+  );
+  const pastPublications = useMemo(
+    () => publications.filter((pub) => pub.status === 'closed'),
+    [publications]
+  );
+  const activePub = useMemo(
+    () => currentPublications.find((pub) => pub.id === selectedPubId) || currentPublications[0] || null,
+    [currentPublications, selectedPubId]
+  );
 
   const isSubmitted = useCallback(
     (pub: any, subject: any) => {
@@ -269,27 +263,16 @@ export const StudentFeedbackView: React.FC<StudentFeedbackViewProps> = ({
     return { total, completed, pending, rate };
   }, [activeSubjects, activePub, isSubmitted]);
 
-  // Filter subjects by activeTab ('all' | 'pending' | 'completed') and searchQuery
-  const filteredSubjects = useMemo(() => {
-    return activeSubjects.filter((subj: any) => {
-      const done = isSubmitted(activePub, subj);
-      if (activeTab === 'pending' && done) return false;
-      if (activeTab === 'completed' && !done) return false;
-
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const sName = String(subj.subjectName || '').toLowerCase();
-        const sCode = String(subj.subjectCode || '').toLowerCase();
-        const fName = String(subj.facultyName || '').toLowerCase();
-        return sName.includes(q) || sCode.includes(q) || fName.includes(q);
-      }
-      return true;
-    });
-  }, [activeSubjects, activePub, activeTab, searchQuery, isSubmitted]);
-
   // Open Feedback Form Modal
   const handleOpenForm = async (subject: any) => {
     if (!activePub) return;
+    if (activePub.status === 'scheduled') {
+      SweetAlert.info(
+        'Survey Not Open Yet',
+        `This feedback session opens on ${formatDate(activePub.startDate)}.`
+      );
+      return;
+    }
     if (isSubmitted(activePub, subject)) {
       SweetAlert.info('Feedback Submitted', 'You have already submitted feedback for this subject.');
       return;
@@ -435,28 +418,6 @@ export const StudentFeedbackView: React.FC<StudentFeedbackViewProps> = ({
     }
   };
 
-  const heroBannerCard = (
-    <View style={styles.heroCard}>
-      <Image
-        source={require('../../assets/feedback-banner.webp')}
-        style={styles.heroBgImage}
-        resizeMode="cover"
-      />
-      <View style={styles.heroContentOverlay}>
-        <View style={styles.heroEyebrowPill}>
-          <Star size={12} color="#FDE047" />
-          <Text style={styles.heroEyebrowText}>FACULTY EVALUATION</Text>
-        </View>
-        <Text style={styles.heroTitle}>
-          {activePub?.title || 'Faculty Feedback'}
-        </Text>
-        <Text style={styles.heroSubtitle}>
-          
-        </Text>
-      </View>
-    </View>
-  );
-
   if (loading) {
     return <FeedbackSkeleton />;
   }
@@ -464,7 +425,6 @@ export const StudentFeedbackView: React.FC<StudentFeedbackViewProps> = ({
   if (!publications.length) {
     return (
       <View style={styles.container}>
-        {heroBannerCard}
         <View style={styles.emptyContainer}>
           <View style={styles.emptyIconCircle}>
             <CheckCircle2 size={30} color="#10B981" />
@@ -480,17 +440,13 @@ export const StudentFeedbackView: React.FC<StudentFeedbackViewProps> = ({
 
   return (
     <View style={styles.container}>
-      {/* 0. TOP HERO IMAGE CARD */}
-      {heroBannerCard}
-
-      {/* 1. SESSION PICKER (If multiple publications exist) */}
-      {publications.length > 1 && (
+      {currentPublications.length > 1 && (
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.sessionPickerScroll}
         >
-          {publications.map((pub) => {
+          {currentPublications.map((pub) => {
             const isSelected = pub.id === selectedPubId;
             return (
               <TouchableOpacity
@@ -508,174 +464,110 @@ export const StudentFeedbackView: React.FC<StudentFeedbackViewProps> = ({
         </ScrollView>
       )}
 
-      {/* 2. ACTIVE SESSION PROGRESS CARD */}
       {activePub && (
-        <View style={styles.sessionCard}>
-          <View style={styles.sessionMetaRow}>
-            <View style={styles.deadlineRow}>
-              <Clock size={12} color="#64748B" />
-              <Text style={styles.deadlineText}>Closes {formatDate(activePub.endDate)}</Text>
-            </View>
-            <View style={styles.activeStatusPill}>
-              <Text style={styles.activeStatusText}>ACTIVE</Text>
-            </View>
-          </View>
-
-          {/* Progress Bar & Counter */}
-          <View style={styles.progressContainer}>
-            <View style={styles.progressLabelRow}>
-              <Text style={styles.progressLabel}>Evaluation Progress</Text>
-              <Text style={styles.progressValue}>
-                {stats.completed} of {stats.total} Completed ({stats.rate}%)
+        <View style={styles.summaryCard}>
+          <View style={styles.summaryMetaRow}>
+            <Text style={styles.summarySemester}>
+              {activePub.semester ? `Semester ${activePub.semester}` : activePub.academicYear || 'Current semester'}
+            </Text>
+            <View style={styles.summaryDeadlinePill}>
+              <Text style={styles.summaryDeadlineText}>
+                {activePub.status === 'scheduled' ? 'OPENS SOON' : `CLOSES ${formatDate(activePub.endDate).toUpperCase()}`}
               </Text>
             </View>
-            <View style={styles.progressBarTrack}>
-              <View style={[styles.progressBarFill, { width: `${stats.rate}%` }]} />
-            </View>
           </View>
+          <Text style={styles.summaryTitle}>{activePub.title || 'Faculty feedback'}</Text>
+          <View style={styles.summaryProgressTrack}>
+            <View style={[styles.summaryProgressFill, { width: `${stats.rate}%` }]} />
+          </View>
+          <Text style={styles.summaryProgressText}>
+            {stats.completed} of {stats.total} subjects done
+          </Text>
         </View>
       )}
 
-      {/* 3. FILTER TABS (All | Pending | Completed) */}
-      <View style={styles.segmentedContainer}>
-        <TouchableOpacity
-          style={[styles.segmentBtn, activeTab === 'all' && styles.segmentBtnActive]}
-          onPress={() => setActiveTab('all')}
-          activeOpacity={0.8}
-        >
-          <Text style={[styles.segmentBtnText, activeTab === 'all' && styles.segmentBtnTextActive]}>
-            All ({stats.total})
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.segmentBtn, activeTab === 'pending' && styles.segmentBtnActive]}
-          onPress={() => setActiveTab('pending')}
-          activeOpacity={0.8}
-        >
-          <Text style={[styles.segmentBtnText, activeTab === 'pending' && styles.segmentBtnTextActive]}>
-            Pending ({stats.pending})
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.segmentBtn, activeTab === 'completed' && styles.segmentBtnActive]}
-          onPress={() => setActiveTab('completed')}
-          activeOpacity={0.8}
-        >
-          <Text style={[styles.segmentBtnText, activeTab === 'completed' && styles.segmentBtnTextActive]}>
-            Completed ({stats.completed})
-          </Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* 4. SEARCH BAR */}
-      <View style={styles.searchBarContainer}>
-        <Search size={15} color="#94A3B8" />
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Search subjects or faculty..."
-          placeholderTextColor="#94A3B8"
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-        />
-        {searchQuery ? (
-          <TouchableOpacity onPress={() => setSearchQuery('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-            <X size={15} color="#94A3B8" />
-          </TouchableOpacity>
-        ) : null}
-      </View>
-
-      {/* 5. SUBJECT CARDS LIST */}
-      <View style={styles.cardsList}>
-        {filteredSubjects.length > 0 ? (
-          filteredSubjects.map((subject: any, idx: number) => {
-            const submitted = isSubmitted(activePub, subject);
-            const initials = getInitials(subject.facultyName);
-            const formattedSubject = toTitleCase(subject.subjectName);
-            const formattedFaculty = toTitleCase(subject.facultyName);
-
-            return (
-              <View key={`${subject.subjectName}-${subject.facultyName || idx}`} style={styles.courseCard}>
-                {/* Header Row: Subject Code + Status Pill */}
-                <View style={styles.cardHeaderRow}>
-                  <View style={styles.codeTagsRow}>
-                    {subject.subjectCode ? (
-                      <View style={styles.codeBadge}>
-                        <Text style={styles.codeBadgeText}>{subject.subjectCode}</Text>
-                      </View>
-                    ) : null}
-                    {subject.sectionName ? (
-                      <View style={styles.secBadge}>
-                        <Text style={styles.secBadgeText}>Sec {subject.sectionName}</Text>
-                      </View>
-                    ) : null}
-                  </View>
-
-                  {submitted ? (
-                    <View style={styles.submittedBadge}>
-                      <CheckCircle2 size={12} color="#15803D" />
-                      <Text style={styles.submittedBadgeText}>Completed</Text>
-                    </View>
-                  ) : (
-                    <View style={styles.pendingBadge}>
-                      <View style={styles.pendingDot} />
-                      <Text style={styles.pendingBadgeText}>Pending</Text>
-                    </View>
-                  )}
-                </View>
-
-                {/* Subject Title */}
-                <Text style={styles.courseTitle} numberOfLines={2}>
-                  {formattedSubject}
-                </Text>
-
-                {/* Faculty Cardlet */}
-                <View style={styles.facultyRow}>
-                  <View style={styles.avatarCircle}>
-                    <Text style={styles.avatarText}>{initials}</Text>
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.facultyRoleText}>FACULTY INSTRUCTOR</Text>
-                    <Text style={styles.facultyNameText} numberOfLines={1}>
-                      {formattedFaculty || 'Department Faculty'}
+      <View style={styles.sectionCard}>
+        <View style={styles.sectionHeader}>
+          <View style={styles.sectionAccent} />
+          <Text style={styles.sectionTitle}>Subjects</Text>
+          <Text style={styles.sectionHint}>Tap to start</Text>
+        </View>
+        {activePub && activeSubjects.length > 0 ? (
+          <View>
+            {activeSubjects.map((subject: any, index: number) => {
+              const submitted = isSubmitted(activePub, subject);
+              return (
+                <View
+                  key={`${subject.subjectName}-${subject.facultyName || index}`}
+                  style={[styles.subjectRow, index === activeSubjects.length - 1 && styles.subjectRowLast]}
+                >
+                  <View style={styles.subjectCopy}>
+                    <Text style={styles.subjectName} numberOfLines={1}>{toTitleCase(subject.subjectName)}</Text>
+                    <Text style={styles.subjectFaculty} numberOfLines={1}>
+                      {toTitleCase(subject.facultyName) || 'Faculty'}
                     </Text>
                   </View>
+                  {submitted ? (
+                    <View style={styles.subjectDonePill}>
+                      <Text style={styles.subjectDoneText}>DONE ✓</Text>
+                    </View>
+                  ) : activePub.status === 'scheduled' ? (
+                    <View style={styles.subjectDonePill}>
+                      <Text style={styles.subjectDoneText}>OPENS SOON</Text>
+                    </View>
+                  ) : (
+                    <TouchableOpacity
+                      style={styles.subjectActionButton}
+                      onPress={() => handleOpenForm(subject)}
+                      activeOpacity={0.85}
+                    >
+                      <Text style={styles.subjectActionText}>Give feedback</Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
-
-                {/* Action Button */}
-                {submitted ? (
-                  <View style={styles.completedBtn}>
-                    <CheckCircle2 size={14} color="#15803D" />
-                    <Text style={styles.completedBtnText}>Evaluation Completed</Text>
-                  </View>
-                ) : (
-                  <TouchableOpacity
-                    style={styles.giveFeedbackBtn}
-                    onPress={() => handleOpenForm(subject)}
-                    activeOpacity={0.85}
-                  >
-                    <Text style={styles.giveFeedbackBtnText}>Give Feedback</Text>
-                    <ArrowRight size={14} color="#FFFFFF" />
-                  </TouchableOpacity>
-                )}
-              </View>
-            );
-          })
+              );
+            })}
+          </View>
         ) : (
-          <View style={styles.emptyFiltered}>
-            <AlertCircle size={28} color="#94A3B8" />
-            <Text style={styles.emptyFilteredTitle}>No Subjects Found</Text>
-            <Text style={styles.emptyFilteredText}>
-              {searchQuery
-                ? `No courses matching "${searchQuery}".`
-                : `No subjects currently under "${activeTab}" status.`}
+          <View style={styles.sectionEmpty}>
+            <Text style={styles.sectionEmptyText}>
+              {activePub ? 'No subjects are assigned to this feedback round.' : 'No feedback is open right now.'}
             </Text>
           </View>
         )}
       </View>
 
-      {/* ── 6. QUESTIONNAIRE SURVEY MODAL ── */}
+      <View style={styles.sectionCard}>
+        <View style={styles.sectionHeader}>
+          <View style={styles.sectionAccent} />
+          <Text style={styles.sectionTitle}>Past rounds</Text>
+        </View>
+        {pastPublications.length > 0 ? pastPublications.map((pub, index) => {
+          const total = (pub.mappedStaffSubjects || []).length;
+          const completed = (pub.submittedSubjects || []).length;
+          return (
+            <View
+              key={pub.id}
+              style={[styles.pastRoundRow, index === pastPublications.length - 1 && styles.pastRoundRowLast]}
+            >
+              <View style={styles.pastRoundCopy}>
+                <Text style={styles.pastRoundTitle}>{pub.title || 'Faculty feedback'}</Text>
+                <Text style={styles.pastRoundMeta}>
+                  {pub.semester ? `Semester ${pub.semester}` : pub.academicYear || 'Previous semester'}
+                  {pub.endDate ? ` · Closed ${formatDate(pub.endDate)}` : ''}
+                </Text>
+              </View>
+              <Text style={styles.pastRoundCount}>{completed} of {total} subjects</Text>
+            </View>
+          );
+        }) : (
+          <View style={styles.sectionEmpty}>
+            <Text style={styles.sectionEmptyText}>Completed feedback rounds will appear here.</Text>
+          </View>
+        )}
+      </View>
+
+      {/* ── QUESTIONNAIRE SURVEY MODAL ── */}
       <Modal
         visible={!!modalPub && !!modalSubject}
         animationType="slide"
@@ -905,7 +797,7 @@ export const StudentFeedbackView: React.FC<StudentFeedbackViewProps> = ({
 
                 {/* Privacy Assurance Banner */}
                 <View style={styles.privacyNoteBox}>
-                  <AlertCircle size={14} color="#1E3A8A" />
+                  <AlertCircle size={14} color="#0B1E36" />
                   <Text style={styles.privacyNoteText}>
                     Your submission is 100% anonymous. Feedback is aggregated securely without revealing student identity to faculty.
                   </Text>
@@ -958,7 +850,7 @@ const styles = StyleSheet.create({
     marginBottom: 14,
     position: 'relative',
     justifyContent: 'center',
-    shadowColor: '#0047BA',
+    shadowColor: '#0F766E',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.16,
     shadowRadius: 8,
@@ -995,7 +887,7 @@ const styles = StyleSheet.create({
   heroEyebrowText: {
     fontSize: 9.5,
     fontWeight: '700',
-    color: '#DBEAFE',
+    color: '#CCFBF1',
     letterSpacing: 0.7,
   },
   heroTitle: {
@@ -1056,6 +948,173 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 18,
   },
+  summaryCard: {
+    backgroundColor: '#1D274F',
+    borderRadius: 22,
+    padding: 16,
+    marginBottom: 14,
+  },
+  summaryMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  summarySemester: {
+    color: '#C7D2FE',
+    fontSize: 11,
+    fontWeight: '500',
+  },
+  summaryDeadlinePill: {
+    backgroundColor: '#34416C',
+    borderRadius: 12,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+  },
+  summaryDeadlineText: {
+    color: '#FFFFFF',
+    fontSize: 9,
+    fontWeight: '800',
+  },
+  summaryTitle: {
+    color: '#FFFFFF',
+    fontSize: 19,
+    fontWeight: '800',
+    marginBottom: 10,
+  },
+  summaryProgressTrack: {
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: '#465271',
+    overflow: 'hidden',
+    marginBottom: 8,
+  },
+  summaryProgressFill: {
+    height: '100%',
+    borderRadius: 4,
+    backgroundColor: '#50D9C3',
+  },
+  summaryProgressText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  sectionCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    marginBottom: 14,
+  },
+  sectionHeader: {
+    minHeight: 26,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 8,
+  },
+  sectionAccent: {
+    width: 4,
+    height: 18,
+    borderRadius: 2,
+    backgroundColor: '#18B8A6',
+  },
+  sectionTitle: {
+    flex: 1,
+    color: '#1E2B50',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  sectionHint: {
+    color: '#0F766E',
+    fontSize: 10,
+    fontWeight: '500',
+  },
+  subjectRow: {
+    minHeight: 60,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#E5EAF1',
+  },
+  subjectRowLast: {
+    borderBottomWidth: 0,
+  },
+  subjectCopy: {
+    flex: 1,
+  },
+  subjectName: {
+    color: '#172554',
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  subjectFaculty: {
+    color: '#64748B',
+    fontSize: 10.5,
+    marginTop: 2,
+  },
+  subjectActionButton: {
+    minHeight: 38,
+    justifyContent: 'center',
+    backgroundColor: '#1D274F',
+    borderRadius: 13,
+    paddingHorizontal: 12,
+  },
+  subjectActionText: {
+    color: '#FFFFFF',
+    fontSize: 10.5,
+    fontWeight: '700',
+  },
+  subjectDonePill: {
+    backgroundColor: '#E6FBF6',
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  subjectDoneText: {
+    color: '#0F766E',
+    fontSize: 9,
+    fontWeight: '800',
+  },
+  pastRoundRow: {
+    minHeight: 54,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#E5EAF1',
+  },
+  pastRoundRowLast: {
+    borderBottomWidth: 0,
+  },
+  pastRoundCopy: {
+    flex: 1,
+  },
+  pastRoundTitle: {
+    color: '#172554',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  pastRoundMeta: {
+    color: '#64748B',
+    fontSize: 10,
+    marginTop: 2,
+  },
+  pastRoundCount: {
+    color: '#0F766E',
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  sectionEmpty: {
+    paddingVertical: 16,
+  },
+  sectionEmptyText: {
+    color: '#64748B',
+    fontSize: 11,
+    textAlign: 'center',
+  },
   // Session Picker Row
   sessionPickerScroll: {
     flexDirection: 'row',
@@ -1071,8 +1130,8 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   sessionPillActive: {
-    backgroundColor: '#1E3A8A',
-    borderColor: '#1E3A8A',
+    backgroundColor: '#0B1E36',
+    borderColor: '#0B1E36',
   },
   sessionPillText: {
     fontSize: 12,
@@ -1155,7 +1214,7 @@ const styles = StyleSheet.create({
   progressValue: {
     fontSize: 11.5,
     fontWeight: '700',
-    color: '#0047BA',
+    color: '#0F766E',
   },
   progressBarTrack: {
     height: 7,
@@ -1165,7 +1224,7 @@ const styles = StyleSheet.create({
   },
   progressBarFill: {
     height: '100%',
-    backgroundColor: '#0047BA',
+    backgroundColor: '#0F766E',
     borderRadius: 4,
   },
   // Segmented Buttons (All | Pending | Completed)
@@ -1200,7 +1259,7 @@ const styles = StyleSheet.create({
     color: '#64748B',
   },
   segmentBtnTextActive: {
-    color: '#0047BA',
+    color: '#0F766E',
     fontWeight: '700',
   },
   // Search Bar
@@ -1256,12 +1315,12 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   codeBadge: {
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
     paddingHorizontal: 7,
     paddingVertical: 2.5,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: '#DBEAFE',
+    borderColor: '#CCFBF1',
   },
   codeBadgeText: {
     color: '#1D4ED8',
@@ -1339,7 +1398,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#1E3A8A',
+    backgroundColor: '#0B1E36',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1381,7 +1440,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: '#1E3A8A',
+    backgroundColor: '#0B1E36',
     paddingVertical: 11,
     borderRadius: 10,
   },
@@ -1444,7 +1503,7 @@ const styles = StyleSheet.create({
   modalSubjectCode: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#1E3A8A',
+    color: '#0B1E36',
     letterSpacing: 0.5,
   },
   modalSubjectTitle: {
@@ -1569,8 +1628,8 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   optionPillActive: {
-    backgroundColor: '#1E3A8A',
-    borderColor: '#1E3A8A',
+    backgroundColor: '#0B1E36',
+    borderColor: '#0B1E36',
   },
   optionPillText: {
     fontSize: 12,
@@ -1597,8 +1656,8 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   yesNoBtnActive: {
-    backgroundColor: '#1E3A8A',
-    borderColor: '#1E3A8A',
+    backgroundColor: '#0B1E36',
+    borderColor: '#0B1E36',
   },
   yesNoBtnText: {
     fontSize: 13,
@@ -1656,8 +1715,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   checkboxPillActive: {
-    borderColor: '#1E3A8A',
-    backgroundColor: '#EFF6FF',
+    borderColor: '#0B1E36',
+    backgroundColor: '#F0FDFA',
   },
   checkboxPillText: {
     fontSize: 12.5,
@@ -1665,7 +1724,7 @@ const styles = StyleSheet.create({
     color: '#475569',
   },
   checkboxPillTextActive: {
-    color: '#1E3A8A',
+    color: '#0B1E36',
     fontWeight: '700',
   },
   checkboxIndicator: {
@@ -1679,23 +1738,23 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   checkboxIndicatorActive: {
-    borderColor: '#1E3A8A',
-    backgroundColor: '#1E3A8A',
+    borderColor: '#0B1E36',
+    backgroundColor: '#0B1E36',
   },
   privacyNoteBox: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#F0FDFA',
     borderRadius: 10,
     padding: 10,
     borderWidth: 1,
-    borderColor: '#DBEAFE',
+    borderColor: '#CCFBF1',
   },
   privacyNoteText: {
     flex: 1,
     fontSize: 11,
-    color: '#1E3A8A',
+    color: '#0B1E36',
     lineHeight: 16,
     fontWeight: '500',
   },
@@ -1727,7 +1786,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingVertical: 12,
     borderRadius: 12,
-    backgroundColor: '#1E3A8A',
+    backgroundColor: '#0B1E36',
   },
   submitBtnText: {
     fontSize: 13,

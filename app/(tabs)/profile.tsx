@@ -4,7 +4,6 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Alert,
   Image,
   Modal,
   TextInput,
@@ -15,52 +14,71 @@ import {
   Text,
   Switch,
 } from 'react-native';
+import { useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import Constants from 'expo-constants';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { LinearGradient } from 'expo-linear-gradient';
 import {
   User,
-  UserCheck,
-  Users,
-  Mail,
-  Phone,
-  PhoneCall,
-  Building2,
-  GraduationCap,
-  Calendar,
-  MapPin,
   Lock,
   Edit3,
-  Clock,
-  AlertCircle,
   LogOut,
-  ShieldAlert,
-  BookOpen,
-  KeyRound,
   X,
   Eye,
   EyeOff,
-  CreditCard,
-  Compass,
-  FileText,
   Award,
-  Heart,
-  Landmark,
   Fingerprint,
+  ChevronRight,
+  Pencil,
 } from 'lucide-react-native';
 import { useAuth } from '../../src/context/AuthContext';
 import SweetAlert from '../../src/components/SweetAlert';
-import Header from '../../src/components/Header';
 import { ProfileSkeleton } from '../../src/components/SkeletonLoader';
 import api, { getStaticFileUrl } from '../../src/config/api';
 import authService from '../../src/services/authService';
 import parentService from '../../src/services/parentService';
+import studentService from '../../src/services/studentService';
 import passwordManagerService from '../../src/services/passwordManagerService';
 import biometricAuthService from '../../src/services/biometricAuthService';
 import DigitalStudentIdCardModal from '../../src/components/DigitalStudentIdCardModal';
 import { useParentTranslation } from '../../src/utils/parentTranslations';
+import { FontFamily } from '../../src/theme/typography';
+
+function buildCompactQrMatrix(seedStr: string): boolean[][] {
+  const size = 15;
+  const grid: boolean[][] = Array.from({ length: size }, () => Array(size).fill(false));
+  const placeFinder = (r0: number, c0: number) => {
+    for (let r = 0; r < 5; r++) {
+      for (let c = 0; c < 5; c++) {
+        const isBorder = r === 0 || r === 4 || c === 0 || c === 4;
+        const isCenter = r === 2 && c === 2;
+        grid[r0 + r][c0 + c] = isBorder || isCenter;
+      }
+    }
+  };
+  placeFinder(0, 0);
+  placeFinder(0, size - 5);
+  placeFinder(size - 5, 0);
+
+  let hash = 2166136261;
+  for (let i = 0; i < seedStr.length; i++) {
+    hash ^= seedStr.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      if ((r < 6 && c < 6) || (r < 6 && c >= size - 6) || (r >= size - 6 && c < 6)) continue;
+      hash ^= r * 31 + c * 17;
+      hash = Math.imul(hash, 16777619);
+      grid[r][c] = (hash >>> 0) % 2 === 0;
+    }
+  }
+  return grid;
+}
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const { user, userType, logout } = useAuth();
   const { pt } = useParentTranslation();
   const student = user as any;
@@ -78,9 +96,11 @@ export default function ProfileScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Profile Requests State
-  const [pendingRequest, setPendingRequest] = useState<any>(null);
-  const [latestRequest, setLatestRequest] = useState<any>(null);
+  // Profile Change Requests State
+  const [changeRequests, setChangeRequests] = useState<any[]>([]);
+  const [layoutSettings, setLayoutSettings] = useState<Record<string, boolean>>({});
+  const [hasHostelAccount, setHasHostelAccount] = useState(false);
+  const [hasTransportPass, setHasTransportPass] = useState(false);
 
   // Password Modal State
   const [passwordModalVisible, setPasswordModalVisible] = useState(false);
@@ -99,14 +119,16 @@ export default function ProfileScreen() {
   const [biometricPasswordModalVisible, setBiometricPasswordModalVisible] = useState(false);
   const [biometricConfirmPassword, setBiometricConfirmPassword] = useState('');
 
-  // Digital ID Card State
+  // Digital ID Card Modal State
   const [showIdCardModal, setShowIdCardModal] = useState(false);
 
-  // Active Tab State (Personal | Contact | Academic)
-  const [activeTab, setActiveTab] = useState<'personal' | 'contact' | 'academic'>('personal');
+  // Active Tab State (Student | Parents | Guardian | Scholarship)
+  const [activeTab, setActiveTab] = useState<'student' | 'parents' | 'guardian' | 'scholarship'>('student');
 
   // Edit Profile Modal State
   const [profileModalVisible, setProfileModalVisible] = useState(false);
+  const [editingField, setEditingField] = useState<'name' | 'mobile' | 'email' | 'address' | null>(null);
+  const [editName, setEditName] = useState('');
   const [editMobile, setEditMobile] = useState('');
   const [editEmail, setEditEmail] = useState('');
   const [editAddress, setEditAddress] = useState('');
@@ -122,7 +144,6 @@ export default function ProfileScreen() {
     }
     try {
       if (userType === 'parent') {
-        // In parent login, concurrently query parent profile, dashboard summary, children list, and student record
         const [profileRes, summaryRes, childrenRes, studentRes] = await Promise.allSettled([
           parentService.getProfile(),
           parentService.getDashboardSummary(),
@@ -131,8 +152,6 @@ export default function ProfileScreen() {
         ]);
 
         let merged: any = { ...(user || {}) };
-
-        // 1. Merge matched child from getChildren
         if (childrenRes.status === 'fulfilled' && Array.isArray(childrenRes.value)) {
           const matchedChild = childrenRes.value.find(
             (c: any) =>
@@ -140,51 +159,50 @@ export default function ProfileScreen() {
               c.pin_no === (user as any)?.pin_no ||
               String(c.id) === String((user as any)?.studentId)
           );
-          if (matchedChild) {
-            merged = { ...merged, ...matchedChild };
-          }
+          if (matchedChild) merged = { ...merged, ...matchedChild };
         }
-
-        // 2. Merge student from dashboard summary
         if (summaryRes.status === 'fulfilled' && summaryRes.value) {
           const s = summaryRes.value.student || summaryRes.value;
-          if (s && typeof s === 'object') {
-            merged = { ...merged, ...s };
-          }
+          if (s && typeof s === 'object') merged = { ...merged, ...s };
         }
-
-        // 3. Merge from getProfile (unwrapping nested student / ward / data if present)
         if (profileRes.status === 'fulfilled' && profileRes.value) {
           const p = profileRes.value;
           if (p && typeof p === 'object') {
             const studentInside = p.student || p.ward || p.data;
-            if (studentInside && typeof studentInside === 'object') {
-              merged = { ...merged, ...p, ...studentInside };
-            } else {
-              merged = { ...merged, ...p };
-            }
+            merged = studentInside && typeof studentInside === 'object'
+              ? { ...merged, ...p, ...studentInside }
+              : { ...merged, ...p };
           }
         }
-
-        // 4. Merge full database record from /students/:admissionNo (if accessible with parent token)
         if (studentRes.status === 'fulfilled' && studentRes.value?.data) {
           const sData = studentRes.value.data?.data || studentRes.value.data?.student || studentRes.value.data;
-          if (sData && typeof sData === 'object') {
-            merged = { ...merged, ...sData };
-          }
+          if (sData && typeof sData === 'object') merged = { ...merged, ...sData };
         }
-
         setStudentData(merged);
       } else {
-        const res = await api.get(`/students/${encodeURIComponent(admissionNo)}`);
-        if (res.data?.success && res.data.data) {
-          setStudentData(res.data.data);
-        } else if (res.data && typeof res.data === 'object') {
-          setStudentData(res.data.data || res.data.student || res.data);
+        const [res, layoutRes, hostelRes, transportRes] = await Promise.allSettled([
+          api.get(`/students/${encodeURIComponent(admissionNo)}`),
+          studentService.getLayoutSettings(),
+          studentService.getHostelDetails(),
+          studentService.getTransportDetails(),
+        ]);
+        if (res.status === 'fulfilled' && res.value?.data) {
+          const d = res.value.data;
+          if (d?.success && d.data) setStudentData(d.data);
+          else if (typeof d === 'object') setStudentData(d.data || d.student || d);
         }
+        if (layoutRes.status === 'fulfilled' && layoutRes.value) {
+          setLayoutSettings(layoutRes.value);
+        }
+        if (hostelRes.status === 'fulfilled' && hostelRes.value?.hasHostelAccount) {
+          setHasHostelAccount(true);
+        }
+        setHasTransportPass(
+          transportRes.status === 'fulfilled' && Boolean(transportRes.value?.hasActivePass)
+        );
       }
     } catch {
-      // Keep existing data or user fallback
+      // Keep fallback
     }
   }, [admissionNo, userType, user]);
 
@@ -193,11 +211,7 @@ export default function ProfileScreen() {
     try {
       const res = await api.get('/profile-changes/my-requests');
       if (res.data?.success && Array.isArray(res.data.data)) {
-        const pending = res.data.data.find((r: any) => r.status === 'pending');
-        setPendingRequest(pending || null);
-        if (res.data.data.length > 0) {
-          setLatestRequest(res.data.data[0]);
-        }
+        setChangeRequests(res.data.data);
       }
     } catch {
       // Proceed silently
@@ -221,7 +235,6 @@ export default function ProfileScreen() {
 
   const displayData = studentData || user || {};
 
-  // Case-insensitive lookup in student_data JSON dictionary
   const getStudentData = useCallback(
     (key: string, fallback = '—') => {
       if (!displayData) return fallback;
@@ -249,49 +262,6 @@ export default function ProfileScreen() {
     [displayData]
   );
 
-  const formatDate = (rawDate: any) => {
-    if (!rawDate || rawDate === 'N/A' || rawDate === '—') return '—';
-    try {
-      const str = rawDate.toString().trim();
-      if (/^\d{4}-\d{2}-\d{2}/.test(str)) {
-        const parts = str.split('T')[0].split('-');
-        if (parts.length === 3) {
-          const [y, m, d] = parts;
-          return `${d}/${m}/${y}`;
-        }
-      }
-      const parsed = new Date(str);
-      if (!isNaN(parsed.getTime())) {
-        const day = String(parsed.getDate()).padStart(2, '0');
-        const month = String(parsed.getMonth() + 1).padStart(2, '0');
-        const year = parsed.getFullYear();
-        return `${day}/${month}/${year}`;
-      }
-    } catch {
-      // return fallback
-    }
-    return String(rawDate);
-  };
-
-  const photoRaw = displayData.student_photo || displayData.avatarUrl;
-  const photoUrl = photoRaw ? getStaticFileUrl(photoRaw) : null;
-
-  const courseVal =
-    displayData.course ||
-    getStudentData('Program') ||
-    getStudentData('Course') ||
-    '';
-  const branchVal =
-    displayData.branch ||
-    getStudentData('Branch') ||
-    getStudentData('Branch Name') ||
-    '';
-  const courseBranch =
-    courseVal && branchVal && courseVal !== branchVal
-      ? `${courseVal} - ${branchVal}`
-      : courseVal || branchVal || '—';
-
-  // Helper to extract non-empty, clean string value
   const getVal = (val: any) => {
     if (val === undefined || val === null) return '';
     const s = String(val).trim();
@@ -308,253 +278,181 @@ export default function ProfileScreen() {
     return s;
   };
 
-  // Student Mobile
+  const formatDate = (rawDate: any) => {
+    if (!rawDate || rawDate === 'N/A' || rawDate === '—') return '—';
+    try {
+      const str = rawDate.toString().trim();
+      const parsed = new Date(str);
+      if (!isNaN(parsed.getTime())) {
+        return parsed.toLocaleDateString('en-GB', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+        });
+      }
+    } catch {}
+    return String(rawDate);
+  };
+
+  const photoRaw = displayData.student_photo || displayData.avatarUrl;
+  const photoUrl = photoRaw ? getStaticFileUrl(photoRaw) : null;
+
+  const studentName = displayData.student_name || displayData.name || user?.name || 'Student';
+  const initials = useMemo(() => {
+    const parts = String(studentName).trim().split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+    return String(studentName).slice(0, 2).toUpperCase() || 'ST';
+  }, [studentName]);
+
+  const pinNo = displayData.pin_no || displayData.admission_number || student?.admission_number || '—';
+  const courseVal = displayData.course || getStudentData('Program', '') || getStudentData('Course', '') || '';
+  const branchVal = displayData.branch || getStudentData('Branch', '') || getStudentData('Branch Name', '') || '';
+  const semesterVal = displayData.current_semester || '';
+  const sectionVal = displayData.section || getStudentData('Section', '') || '';
+  const yearVal = displayData.current_year || (semesterVal ? Math.ceil(Number(semesterVal) / 2) : '');
+  const yearLabel =
+    Number(yearVal) === 1
+      ? '1st year'
+      : Number(yearVal) === 2
+      ? '2nd year'
+      : Number(yearVal) === 3
+      ? '3rd year'
+      : Number(yearVal) === 4
+      ? '4th year'
+      : yearVal
+      ? `Year ${yearVal}`
+      : '';
+
+  const collegeName = displayData.college || getStudentData('College', '') || 'Campo Campus';
+  const rawBatch = displayData.batch || getStudentData('Batch', '') || '';
+  const matchYears = String(rawBatch).match(/\b(20\d{2})\b/g);
+  const startYear = matchYears && matchYears.length > 0 ? Number(matchYears[0]) : new Date().getFullYear();
+  const validityStr = `VALID ${startYear}–${String(startYear + 4).slice(-2)}`;
+
+  const bloodGroup = getVal(displayData.blood_group) || getVal(getStudentData('Blood Group', ''));
+  const dob = formatDate(displayData.dob || displayData.date_of_birth || getStudentData('DOB', ''));
+  const gender = getVal(displayData.gender) || getVal(getStudentData('Gender', '')) || '—';
+  const rawAadhaar = getVal(displayData.aadhaar_number) || getVal(getStudentData('Aadhaar', '')) || getVal(getStudentData('Aadhar No', ''));
+  const maskedAadhaar = rawAadhaar && rawAadhaar.length >= 4 ? `XXXX XXXX ${rawAadhaar.slice(-4)}` : '—';
+
   const studentMobile =
     getVal(displayData.student_mobile) ||
-    getVal(displayData.studentMobile) ||
     getVal(displayData.mobile) ||
     getVal(displayData.phone) ||
-    getVal(student?.mobile) ||
-    getVal(getStudentData('Student Mobile', '')) ||
     getVal(getStudentData('Student Mobile number', '')) ||
-    getVal(getStudentData('Student Mobile No', '')) ||
-    getVal(getStudentData('Mobile', '')) ||
-    getVal(getStudentData('Mobile Number', '')) ||
-    '';
+    getVal(getStudentData('Mobile', ''));
+  const studentEmail = getVal(displayData.email) || getVal(getStudentData('Email', '')) || '—';
+  const studentAddress =
+    [
+      getVal(displayData.student_address) || getVal(getStudentData('Student Address', '')),
+      getVal(displayData.city_village) || getVal(getStudentData('City', '')),
+      getVal(displayData.mandal_name) || getVal(getStudentData('Mandal', '')),
+      getVal(displayData.district) || getVal(getStudentData('District', '')),
+    ]
+      .filter(Boolean)
+      .join(', ') || '—';
 
-  // Father Name
+  const admissionDate = formatDate(displayData.admission_date || getStudentData('Admission Date', ''));
+  const quotaVal = getVal(displayData.quota) || getVal(displayData.stud_type) || getVal(getStudentData('Quota', '')) || '—';
+
   const fatherName =
-    getVal(displayData.father_name) ||
-    getVal(displayData.fatherName) ||
-    getVal(displayData.father) ||
-    getVal(displayData.father_name_english) ||
-    getVal(displayData.guardian_name) ||
-    getVal(displayData.parent_name) ||
-    getVal(getStudentData('Father Name', '')) ||
-    getVal(getStudentData("Father's Name", '')) ||
-    getVal(getStudentData('Father', '')) ||
-    getVal(getStudentData('FATHER NAME', '')) ||
-    getVal(getStudentData('Father_Name', '')) ||
-    getVal(getStudentData('Guardian Name', '')) ||
-    getVal(getStudentData('Parent Name', '')) ||
-    getVal((user as any)?.father_name) ||
-    getVal((user as any)?.fatherName) ||
-    '-';
-
-  // Father Mobile / Number
-  const rawFatherMobile =
+    getVal(displayData.father_name) || getVal(getStudentData('Father Name', '')) || '—';
+  const fatherMobile =
     getVal(displayData.father_mobile) ||
-    getVal(displayData.fatherMobile) ||
-    getVal(displayData.father_phone) ||
-    getVal(displayData.fatherPhone) ||
-    getVal(displayData.father_number) ||
-    getVal(displayData.fatherNumber) ||
-    getVal(displayData.father_contact) ||
-    getVal(displayData.parent_mobile) ||
-    getVal(displayData.parentMobile) ||
     getVal(displayData.parent_mobile1) ||
-    getVal(displayData.parent_phone) ||
-    getVal(displayData.guardian_mobile) ||
-    getVal((user as any)?.parent_mobile) ||
-    getVal((user as any)?.mobileNumber) ||
-    getVal((user as any)?.mobile) ||
-    getVal((user as any)?.phone) ||
+    getVal(displayData.parent_mobile) ||
     getVal(getStudentData('Father Mobile', '')) ||
-    getVal(getStudentData('Father Mobile number', '')) ||
-    getVal(getStudentData('Father Mobile No', '')) ||
-    getVal(getStudentData("Father's Mobile", '')) ||
-    getVal(getStudentData("Father's Mobile number", '')) ||
-    getVal(getStudentData("Father's Mobile No", '')) ||
-    getVal(getStudentData('Father Phone', '')) ||
-    getVal(getStudentData('Father Number', '')) ||
-    getVal(getStudentData('Father Contact', '')) ||
-    getVal(getStudentData('Parent Mobile', '')) ||
-    getVal(getStudentData('Parent Mobile Number', '')) ||
-    getVal(getStudentData('Parent Mobile Number 1', '')) ||
-    getVal(getStudentData('Parent Mobile 1', '')) ||
-    getVal(getStudentData('Parent Phone', '')) ||
-    getVal(getStudentData('Guardian Mobile', '')) ||
-    '';
-
-  const fatherMobile = rawFatherMobile || '-';
-
-  // Mother Name
+    '—';
   const motherName =
-    getVal(displayData.mother_name) ||
-    getVal(displayData.motherName) ||
-    getVal(displayData.mother) ||
-    getVal(displayData.mother_name_english) ||
-    getVal(getStudentData('Mother Name', '')) ||
-    getVal(getStudentData("Mother's Name", '')) ||
-    getVal(getStudentData('Mother', '')) ||
-    getVal(getStudentData('MOTHER NAME', '')) ||
-    getVal(getStudentData('Mother_Name', '')) ||
-    getVal((user as any)?.mother_name) ||
-    getVal((user as any)?.motherName) ||
-    '-';
-
-  // Mother Mobile / Number
-  const rawMotherMobile =
+    getVal(displayData.mother_name) || getVal(getStudentData('Mother Name', '')) || '—';
+  const motherMobile =
     getVal(displayData.mother_mobile) ||
-    getVal(displayData.motherMobile) ||
-    getVal(displayData.mother_phone) ||
-    getVal(displayData.motherPhone) ||
-    getVal(displayData.mother_number) ||
-    getVal(displayData.motherNumber) ||
-    getVal(displayData.mother_contact) ||
     getVal(displayData.parent_mobile2) ||
-    getVal(displayData.parentMobile2) ||
     getVal(getStudentData('Mother Mobile', '')) ||
-    getVal(getStudentData('Mother Mobile number', '')) ||
-    getVal(getStudentData('Mother Mobile No', '')) ||
-    getVal(getStudentData("Mother's Mobile", '')) ||
-    getVal(getStudentData("Mother's Mobile number", '')) ||
-    getVal(getStudentData("Mother's Mobile No", '')) ||
-    getVal(getStudentData('Mother Phone', '')) ||
-    getVal(getStudentData('Mother Number', '')) ||
-    getVal(getStudentData('Mother Contact', '')) ||
-    getVal(getStudentData('Parent Mobile 2', '')) ||
-    getVal(getStudentData('Parent Mobile Number 2', '')) ||
-    getVal((user as any)?.mother_mobile) ||
-    '';
+    '—';
+  const guardianName =
+    getVal(displayData.guardian_name) || getVal(getStudentData('Guardian Name', '')) || fatherName;
+  const guardianMobile =
+    getVal(displayData.guardian_mobile) || getVal(getStudentData('Guardian Mobile', '')) || fatherMobile;
+  const scholarStatus =
+    getVal(displayData.scholar_status) || getVal(getStudentData('Scholar Status', '')) || '—';
+  const casteVal =
+    getVal(displayData.caste) || getVal(getStudentData('Caste', '')) || getVal(getStudentData('Category', '')) || '—';
 
-  const motherMobile = rawMotherMobile || '-';
+  const regStatusRaw = String(displayData.registration_status || '').trim();
+  const isRegistrationCompleted = ['completed', 'regular', 'temporary'].includes(
+    regStatusRaw.toLowerCase()
+  );
 
-  // Preferred Mobile
-  const rawPreferred =
-    getVal(displayData.preferred_mobile) ||
-    getVal(displayData.preferredMobile) ||
-    getVal(displayData.preferred_phone) ||
-    getVal(getStudentData('Preferred Mobile', '')) ||
-    getVal(getStudentData('Preferred Mobile Number', '')) ||
-    getVal(getStudentData('Preferred Mobile No', '')) ||
-    getVal(getStudentData('Preferred Phone', '')) ||
-    getVal(getStudentData('Preferred Number', '')) ||
-    getVal(getStudentData('Preferred Contact', '')) ||
-    '';
+  const compactQr = useMemo(() => buildCompactQrMatrix(String(pinNo)), [pinNo]);
 
-  let preferredType = 'Father Number';
-  let preferredLabel = 'Father Number';
-  let preferredValue = fatherMobile !== '-' ? fatherMobile : studentMobile || '-';
+  const isEnabled = (key: string) => {
+    if (!layoutSettings || Object.keys(layoutSettings).length === 0) return true;
+    return layoutSettings[key] !== false;
+  };
 
-  if (rawPreferred) {
-    const rawLower = String(rawPreferred).toLowerCase();
-    if (rawLower.includes('father')) {
-      preferredType = 'Father Number';
-      preferredLabel = 'Father Number';
-      preferredValue = fatherMobile !== '-' ? fatherMobile : rawPreferred;
-    } else if (rawLower.includes('mother')) {
-      preferredType = 'Mother Number';
-      preferredLabel = 'Mother Number';
-      preferredValue = motherMobile !== '-' ? motherMobile : rawPreferred;
-    } else if (rawLower.includes('student') || rawLower.includes('same')) {
-      preferredType = 'Same as Student';
-      preferredLabel = 'Student Number';
-      preferredValue = studentMobile || fatherMobile;
-    } else if (studentMobile && rawPreferred === studentMobile) {
-      preferredType = 'Same as Student';
-      preferredLabel = 'Student Number';
-      preferredValue = studentMobile;
-    } else if (rawMotherMobile && rawPreferred === rawMotherMobile) {
-      preferredType = 'Mother Number';
-      preferredLabel = 'Mother Number';
-      preferredValue = rawMotherMobile;
-    } else if (rawFatherMobile && rawPreferred === rawFatherMobile) {
-      preferredType = 'Father Number';
-      preferredLabel = 'Father Number';
-      preferredValue = rawFatherMobile;
-    } else {
-      preferredType = rawPreferred.length > 10 ? 'Father Number' : rawPreferred;
-      preferredLabel = 'Father Number';
-      preferredValue = rawFatherMobile || rawPreferred;
-    }
-  } else if (!rawFatherMobile && studentMobile) {
-    preferredType = 'Same as Student';
-    preferredLabel = 'Student Number';
-    preferredValue = studentMobile;
-  }
-
-  // Open Edit Profile modal with pre-populated current values
-  const handleOpenEditModal = () => {
-    setEditMobile(
-      displayData.student_mobile ||
-      getStudentData('Student Mobile number') ||
-      displayData.phone ||
-      ''
-    );
-    setEditEmail(
-      displayData.email || getStudentData('Email') || student?.email || ''
-    );
-    setEditAddress(
-      displayData.student_address ||
-      getStudentData('Student Address') ||
-      ''
-    );
-    setEditCity(
-      displayData.city_village || getStudentData('City') || ''
-    );
-    setEditMandal(
-      displayData.mandal_name || getStudentData('Mandal') || ''
-    );
-    setEditDistrict(
-      displayData.district || getStudentData('District') || ''
-    );
+  // Edit Profile Modal (field-specific)
+  const handleOpenEditModal = (field: 'name' | 'mobile' | 'email' | 'address') => {
+    setEditingField(field);
+    setEditName(studentName === '—' ? '' : studentName);
+    setEditMobile(studentMobile);
+    setEditEmail(studentEmail === '—' ? '' : studentEmail);
+    setEditAddress(getVal(displayData.student_address) || getVal(getStudentData('Student Address', '')));
+    setEditCity(getVal(displayData.city_village) || getVal(getStudentData('City', '')));
+    setEditMandal(getVal(displayData.mandal_name) || getVal(getStudentData('Mandal', '')));
+    setEditDistrict(getVal(displayData.district) || getVal(getStudentData('District', '')));
     setProfileModalVisible(true);
   };
 
   const handleProfileRequest = async () => {
     const changes: Record<string, string> = {};
+    const curName = studentName === '—' ? '' : studentName;
+    const curMobile = studentMobile;
+    const curEmail = studentEmail === '—' ? '' : studentEmail;
+    const curAddress = getVal(displayData.student_address) || getVal(getStudentData('Student Address', ''));
+    const curCity = getVal(displayData.city_village) || getVal(getStudentData('City', ''));
+    const curMandal = getVal(displayData.mandal_name) || getVal(getStudentData('Mandal', ''));
+    const curDistrict = getVal(displayData.district) || getVal(getStudentData('District', ''));
 
-    const curMobile =
-      displayData.student_mobile ||
-      getStudentData('Student Mobile number') ||
-      displayData.phone ||
-      '';
-    const curEmail = displayData.email || getStudentData('Email') || '';
-    const curAddress =
-      displayData.student_address || getStudentData('Student Address') || '';
-    const curCity = displayData.city_village || getStudentData('City') || '';
-    const curMandal =
-      displayData.mandal_name || getStudentData('Mandal') || '';
-    const curDistrict =
-      displayData.district || getStudentData('District') || '';
-
-    if (editMobile.trim() && editMobile.trim() !== curMobile.trim()) {
-      changes.student_mobile = editMobile.trim();
-    }
-    if (editEmail.trim() && editEmail.trim() !== curEmail.trim()) {
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editEmail.trim())) {
-        SweetAlert.warning(pt('Invalid Email'), pt('Please enter a valid email address.'));
-        return;
+    if (editingField === 'name') {
+      if (editName.trim() && editName.trim() !== curName.trim()) {
+        changes.student_name = editName.trim();
       }
-      changes.email = editEmail.trim();
-    }
-    if (editAddress.trim() && editAddress.trim() !== curAddress.trim()) {
-      changes.student_address = editAddress.trim();
-    }
-    if (editCity.trim() && editCity.trim() !== curCity.trim()) {
-      changes.city_village = editCity.trim();
-    }
-    if (editMandal.trim() && editMandal.trim() !== curMandal.trim()) {
-      changes.mandal_name = editMandal.trim();
-    }
-    if (editDistrict.trim() && editDistrict.trim() !== curDistrict.trim()) {
-      changes.district = editDistrict.trim();
+    } else if (editingField === 'mobile') {
+      if (editMobile.trim() && editMobile.trim() !== curMobile.trim()) {
+        changes.student_mobile = editMobile.trim();
+      }
+    } else if (editingField === 'email') {
+      if (editEmail.trim() && editEmail.trim() !== curEmail.trim()) {
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editEmail.trim())) {
+          SweetAlert.warning(pt('Invalid Email'), pt('Please enter a valid email address.'));
+          return;
+        }
+        changes.email = editEmail.trim();
+      }
+    } else if (editingField === 'address') {
+      if (editAddress.trim() && editAddress.trim() !== curAddress.trim()) {
+        changes.student_address = editAddress.trim();
+      }
+      if (editCity.trim() && editCity.trim() !== curCity.trim()) {
+        changes.city_village = editCity.trim();
+      }
+      if (editMandal.trim() && editMandal.trim() !== curMandal.trim()) {
+        changes.mandal_name = editMandal.trim();
+      }
+      if (editDistrict.trim() && editDistrict.trim() !== curDistrict.trim()) {
+        changes.district = editDistrict.trim();
+      }
     }
 
     if (Object.keys(changes).length === 0) {
-      SweetAlert.info(
-        pt('No Changes Detected'),
-        pt('You have not changed any details to submit for review.')
-      );
+      SweetAlert.info(pt('No Changes Detected'), pt('You have not changed any details to submit for review.'));
       return;
     }
 
     setSubmittingProfileRequest(true);
     try {
-      await api.post('/profile-changes/request', {
-        requested_changes: changes,
-      });
+      await api.post('/profile-changes/request', { requested_changes: changes });
       setProfileModalVisible(false);
       SweetAlert.success(
         pt('Request Submitted'),
@@ -572,14 +470,10 @@ export default function ProfileScreen() {
   };
 
   const studentIdentifiers = useMemo(
-    () =>
-      [admissionNo, student?.pin_no, student?.username]
-        .filter(Boolean)
-        .map((v) => String(v).trim()),
+    () => [admissionNo, student?.pin_no, student?.username].filter(Boolean).map((v) => String(v).trim()),
     [admissionNo, student?.pin_no, student?.username]
   );
 
-  // Load biometric status for the currently logged-in student
   useEffect(() => {
     if (!isStudent || isParent) return;
     let mounted = true;
@@ -617,18 +511,11 @@ export default function ProfileScreen() {
     setChangingPassword(true);
     try {
       if (isStudent) {
-        const response = await api.post('/students/change-password', {
-          newPassword: newPassword.trim(),
-        });
+        const response = await api.post('/students/change-password', { newPassword: newPassword.trim() });
         if (response.data?.success !== false) {
-          await biometricAuthService.updateStoredPasswordIfEnabled(
-            studentIdentifiers,
-            newPassword.trim()
-          );
+          await biometricAuthService.updateStoredPasswordIfEnabled(studentIdentifiers, newPassword.trim());
           if (admissionNo || student?.username) {
-            passwordManagerService
-              .saveCredential(admissionNo || student?.username, newPassword.trim())
-              .catch(() => {});
+            passwordManagerService.saveCredential(admissionNo || student?.username, newPassword.trim()).catch(() => {});
           }
           SweetAlert.success(pt('Password Updated'), pt('Your password has been updated successfully.'));
           setPasswordModalVisible(false);
@@ -638,7 +525,6 @@ export default function ProfileScreen() {
           return;
         }
       }
-      // Fallback for staff or alternative auth endpoint
       await authService.changePassword(currentPassword, newPassword.trim());
       SweetAlert.success(pt('Password Updated'), pt('Your password has been updated successfully.'));
       setPasswordModalVisible(false);
@@ -660,12 +546,9 @@ export default function ProfileScreen() {
       `Verify your ${biometricLabel.toLowerCase()} to enable quick sign-in`
     );
     if (!authRes.success) {
-      if (authRes.error && authRes.error !== 'cancelled') {
-        SweetAlert.error('Verification Failed', authRes.error);
-      }
+      if (authRes.error && authRes.error !== 'cancelled') SweetAlert.error('Verification Failed', authRes.error);
       return;
     }
-
     const saved = await biometricAuthService.enableBiometricLogin(
       username,
       passwordValue,
@@ -685,22 +568,17 @@ export default function ProfileScreen() {
 
   const handleToggleBiometric = async (nextValue: boolean) => {
     if (togglingBiometric) return;
-
     if (!nextValue) {
       setTogglingBiometric(true);
       try {
         await biometricAuthService.disableBiometricLogin(studentIdentifiers);
         setBiometricEnabled(false);
-        SweetAlert.success(
-          `${biometricLabel} Disabled`,
-          `${biometricLabel} login has been turned off for this device.`
-        );
+        SweetAlert.success(`${biometricLabel} Disabled`, `${biometricLabel} login has been turned off.`);
       } finally {
         setTogglingBiometric(false);
       }
       return;
     }
-
     if (!biometricEnrolled) {
       SweetAlert.warning(
         `No ${biometricLabel} Enrolled`,
@@ -708,18 +586,15 @@ export default function ProfileScreen() {
       );
       return;
     }
-
     setTogglingBiometric(true);
     try {
       const savedList = await passwordManagerService.getSavedCredentials();
       const candidates = [admissionNo, student?.pin_no, student?.username]
         .filter(Boolean)
         .map((v) => String(v).trim().toLowerCase());
-
       const match = savedList.find((c) => candidates.includes(c.username.toLowerCase()));
-      if (match) {
-        await enableBiometricWithCredentials(match.username, match.password);
-      } else {
+      if (match) await enableBiometricWithCredentials(match.username, match.password);
+      else {
         setBiometricConfirmPassword('');
         setBiometricPasswordModalVisible(true);
       }
@@ -735,23 +610,15 @@ export default function ProfileScreen() {
       SweetAlert.warning('Password Required', 'Please enter your current password.');
       return;
     }
-
     setTogglingBiometric(true);
     try {
-      await authService.studentLogin({
-        rollNumber: loginId,
-        username: loginId,
-        password: cleanPass,
-      });
+      await authService.studentLogin({ rollNumber: loginId, username: loginId, password: cleanPass });
       await passwordManagerService.saveCredential(loginId, cleanPass);
       setBiometricPasswordModalVisible(false);
       setBiometricConfirmPassword('');
       await enableBiometricWithCredentials(loginId, cleanPass);
     } catch (err: any) {
-      SweetAlert.error(
-        'Invalid Password',
-        err?.response?.data?.message || 'The password you entered is incorrect.'
-      );
+      SweetAlert.error('Invalid Password', err?.response?.data?.message || 'The password you entered is incorrect.');
     } finally {
       setTogglingBiometric(false);
     }
@@ -760,7 +627,7 @@ export default function ProfileScreen() {
   const handleLogout = () => {
     SweetAlert.confirm({
       title: pt('Sign Out'),
-      message: pt('Are you sure you want to log out of your SDMS account?'),
+      message: pt('Are you sure you want to log out of your account?'),
       icon: 'logout',
       confirmText: pt('Sign Out'),
       cancelText: pt('Cancel'),
@@ -769,27 +636,30 @@ export default function ProfileScreen() {
     });
   };
 
-  const parsedRequestedChanges = useMemo(() => {
-    if (!pendingRequest?.requested_changes) return {};
-    let ch = pendingRequest.requested_changes;
-    if (typeof ch === 'string') {
-      try {
-        ch = JSON.parse(ch);
-      } catch {
-        ch = {};
-      }
-    }
-    return typeof ch === 'object' && ch !== null ? ch : {};
-  }, [pendingRequest]);
+  const moduleRows = useMemo(() => {
+    return [
+      { key: 'transport', code: 'Lb', bg: '#E0F2FE', color: '#0284C7', label: 'Live bus', route: '/student-module/transport', show: hasTransportPass && isEnabled('live-bus') },
+      { key: 'hostel', code: 'Hs', bg: '#E6FBF6', color: '#0D9488', label: 'Hostel', route: '/student-module/hostel', show: hasHostelAccount && isEnabled('hostel') },
+      { key: 'library', code: 'Lb', bg: '#EEF2FF', color: '#4F46E5', label: 'Library', route: '/student-module/library', show: isEnabled('library') },
+      { key: 'placements', code: 'Pl', bg: '#ECFDF5', color: '#059669', label: 'Placements', route: '/student-module/placements', show: isEnabled('placements') },
+      { key: 'assignments', code: 'As', bg: '#FFF7ED', color: '#EA580C', label: 'Assignments', route: '/student-module/assignments', show: isEnabled('assignments') },
+      { key: 'events', code: 'Ev', bg: '#FDF2F8', color: '#DB2777', label: 'Events', route: '/(tabs)/announcements?tab=events', show: isEnabled('events') },
+      { key: 'my-tickets', code: 'Rq', bg: '#FFF7ED', color: '#EA580C', label: 'Requests', route: '/student-module/my-tickets', show: isEnabled('requests') },
+      { key: 'services', code: 'Ct', bg: '#FDF2F8', color: '#DB2777', label: 'Certificates', route: '/student-module/services', show: isEnabled('certificates') },
+      { key: 'announcements', code: 'Nl', bg: '#FEF3C7', color: '#D97706', label: 'Newsletter', route: '/(tabs)/announcements?tab=announcements', show: isEnabled('newsletter') },
+      { key: 'achievements', code: 'Ac', bg: '#F3E8FF', color: '#7C3AED', label: 'Achievements', route: '/student-module/achievements', show: isEnabled('achievements') },
+    ].filter((r) => r.show);
+  }, [hasTransportPass, hasHostelAccount, layoutSettings]);
+
+  const appVersion = Constants.expoConfig?.version || '1.0.0';
 
   return (
     <View style={styles.container}>
-      <Header
-        title="My Profile"
-        subtitle="Account & Academic Records"
-        showLogout={false}
-        showBack
-      />
+      <StatusBar style="dark" />
+
+      <View style={[styles.screenHeader, { paddingTop: Math.max(insets.top, 16) + 8 }]}>
+        <Text style={styles.screenTitle}>{showStudentDetails ? 'Me' : 'Staff Profile'}</Text>
+      </View>
 
       {loading ? (
         <ProfileSkeleton />
@@ -797,543 +667,427 @@ export default function ProfileScreen() {
         <ScrollView
           contentContainerStyle={[
             styles.content,
-            { paddingBottom: Math.max(insets.bottom, 16) + 72 },
+            { paddingBottom: Math.max(insets.bottom, 16) + 92 },
           ]}
           showsVerticalScrollIndicator={false}
-          removeClippedSubviews={Platform.OS === 'android'}
           overScrollMode="never"
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={onRefresh}
-              colors={['#1E3A8A']}
-              tintColor="#1E3A8A"
-            />
-          }
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#0B1E36" />}
         >
-          {/* 1. HERO BANNER CARD (Vibrant Royal Blue Gradient with Building Watermark) */}
-          <LinearGradient
-            colors={['#0047BA', '#0052CC', '#0284C7']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.heroCard}
-          >
-            {/* Campus Architectural Building Watermark in Top Right */}
-            <Building2
-              size={135}
-              color="rgba(255, 255, 255, 0.13)"
-              style={styles.heroWatermark}
-            />
-
-            {/* Top Row: Avatar on Left, Name & Adm/Pin Pills on Right */}
-            <View style={styles.heroTopRow}>
-              <View style={styles.heroAvatarWrapper}>
-                <View style={styles.heroAvatarCircle}>
-                  {photoUrl ? (
-                    <Image source={{ uri: photoUrl }} style={styles.heroAvatarImg} />
-                  ) : (
-                    <View style={styles.heroAvatarFallback}>
-                      <User size={42} color="#0052CC" />
-                    </View>
-                  )}
-                </View>
-              </View>
-
-              <View style={styles.heroNameCol}>
-                <Text style={styles.heroStudentName} numberOfLines={2}>
-                  {displayData.student_name || displayData.name || user?.name || 'Student'}
-                </Text>
-                <View style={styles.heroPillsRow}>
-                  <View style={styles.heroPillBadge}>
-                    <Text style={styles.heroPillText}>
-                      {pt('Adm')}: {displayData.admission_number || student?.admission_number || '—'}
-                    </Text>
-                  </View>
-                  <View style={styles.heroPillBadge}>
-                    <Text style={styles.heroPillText}>
-                      Pin:{' '}
-                      {displayData.pin_no ||
-                        displayData.pin_number ||
-                        displayData.pin ||
-                        getStudentData('PIN') ||
-                        getStudentData('Pin Number') ||
-                        getStudentData('Pin No') ||
-                        pt('Not Assigned')}
-                    </Text>
-                  </View>
-                </View>
-              </View>
-            </View>
-          </LinearGradient>
-
-          {/* Subcard (Overlapping the bottom edge of blue card): Parent Details in Parent Login, Academic Subcard for others */}
-          {isParent ? (
-            <View style={styles.parentDetailsCard}>
-              <View style={styles.parentDetailsHeader}>
-                <Users size={20} color="#0047BA" />
-                <Text style={styles.parentDetailsTitle}>{pt('Parent Details')}</Text>
-              </View>
-
-              <View style={styles.parentGridRow}>
-                <View style={styles.parentGridCol}>
-                  <Text style={styles.parentGridLabel}>{pt('Father Name')}</Text>
-                  <Text style={styles.parentGridValue} numberOfLines={1}>
-                    {fatherName}
-                  </Text>
-                </View>
-                <View style={styles.parentGridCol}>
-                  <Text style={styles.parentGridLabel}>{pt('Father Mobile')}</Text>
-                  <Text style={styles.parentGridValue} numberOfLines={1}>
-                    {fatherMobile}
-                  </Text>
-                </View>
-              </View>
-
-              <View style={styles.parentGridRow}>
-                <View style={styles.parentGridCol}>
-                  <Text style={styles.parentGridLabel}>{pt('Mother Name')}</Text>
-                  <Text style={styles.parentGridValue} numberOfLines={1}>
-                    {motherName}
-                  </Text>
-                </View>
-                <View style={styles.parentGridCol}>
-                  <Text style={styles.parentGridLabel}>{pt('Mother Mobile')}</Text>
-                  <Text style={styles.parentGridValue} numberOfLines={1}>
-                    {motherMobile}
-                  </Text>
-                </View>
-              </View>
-
-              <View style={[styles.parentGridRow, { marginBottom: 4 }]}>
-                <View style={styles.parentGridCol}>
-                  <Text style={styles.parentGridLabel}>{pt('Preferred Mobile')}</Text>
-                  <Text style={styles.parentGridValue} numberOfLines={1}>
-                    {preferredType}
-                  </Text>
-                </View>
-                <View style={styles.parentGridCol}>
-                  <Text style={styles.parentGridLabel}>{pt(preferredLabel)}</Text>
-                  <Text style={styles.parentGridValue} numberOfLines={1}>
-                    {preferredValue}
-                  </Text>
-                </View>
-              </View>
-            </View>
-          ) : (
-            <View style={styles.academicFloatingCard}>
-              <View style={styles.academicRow}>
-                <Building2 size={17} color="#0052CC" />
-                <Text style={styles.academicRowText} numberOfLines={1}>
-                  {displayData.college || getStudentData('College') || '—'}
-                </Text>
-              </View>
-
-              <View style={styles.academicRow}>
-                <GraduationCap size={17} color="#1E293B" />
-                <Text style={styles.academicRowText} numberOfLines={1}>
-                  {courseBranch}
-                </Text>
-              </View>
-
-              <View style={[styles.academicRow, { borderBottomWidth: 0 }]}>
-                <Calendar size={17} color="#EA580C" />
-                <Text style={styles.academicRowText} numberOfLines={1}>
-                  Year {displayData.current_year || getStudentData('Year') || '—'} / Sem{' '}
-                  {displayData.current_semester || getStudentData('Semister') || '—'}
-                </Text>
-              </View>
-            </View>
-          )}
-
-          {/* 2. ACTION BUTTONS ROW: Edit Profile, Password & ID Card */}
-          <View style={styles.actionButtonsRow}>
-            <TouchableOpacity
-              style={[
-                styles.actionBtn,
-                pendingRequest ? styles.actionBtnWarning : styles.actionBtnPrimary,
-              ]}
-              onPress={handleOpenEditModal}
-              activeOpacity={0.8}
-            >
-              {pendingRequest ? (
-                <Clock size={14} color="#FFFFFF" />
-              ) : (
-                <Edit3 size={14} color="#FFFFFF" />
-              )}
-              <Text style={styles.actionBtnText} numberOfLines={1}>
-                {pendingRequest ? pt('Pending') : pt('Edit Profile')}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.actionBtn, styles.actionBtnDark]}
-              onPress={() => setPasswordModalVisible(true)}
-              activeOpacity={0.8}
-            >
-              <Lock size={14} color="#FFFFFF" />
-              <Text style={styles.actionBtnText} numberOfLines={1}>
-                {pt('Password')}
-              </Text>
-            </TouchableOpacity>
-
-            {(isStudent || isParent) && (
-              <TouchableOpacity
-                style={[styles.actionBtn, styles.actionBtnOrange]}
-                onPress={() => setShowIdCardModal(true)}
-                activeOpacity={0.8}
-              >
-                <CreditCard size={14} color="#FFFFFF" />
-                <Text style={styles.actionBtnText} numberOfLines={1}>
-                  {pt('ID Card')}
-                </Text>
-              </TouchableOpacity>
-            )}
-          </View>
-
-          {/* Pending Request Status Banner */}
-          {pendingRequest && (
-            <View style={styles.pendingBanner}>
-              <View style={styles.pendingHeaderRow}>
-                <View style={styles.pendingIconBox}>
-                  <Clock size={16} color="#FFFFFF" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <View style={styles.pendingTitleRow}>
-                    <Text style={styles.pendingTitle}>
-                      {pt('Profile Change Request Under Review')}
-                    </Text>
-                    <View style={styles.pendingBadge}>
-                      <Text style={styles.pendingBadgeText}>{pt('Pending Approval')}</Text>
-                    </View>
-                  </View>
-                  <Text style={styles.pendingSubtitle}>
-                    {pt('Your requested changes are awaiting approval from the College Principal and Super Admin.')}
-                  </Text>
-                </View>
-              </View>
-
-              {/* Requested Changes Chips */}
-              {Object.keys(parsedRequestedChanges).length > 0 && (
-                <View style={styles.chipsRow}>
-                  {Object.entries(parsedRequestedChanges).map(([k, v]) => (
-                    <View key={k} style={styles.chipPill}>
-                      <Text style={styles.chipKey}>
-                        {String(k).replace(/_/g, ' ')}:{' '}
-                      </Text>
-                      <Text style={styles.chipVal}>{String(v || '—')}</Text>
-                    </View>
-                  ))}
-                </View>
-              )}
-
-              <TouchableOpacity
-                style={styles.pendingViewBtn}
-                onPress={handleOpenEditModal}
-                activeOpacity={0.8}
-              >
-                <Clock size={13} color="#FFFFFF" />
-                <Text style={styles.pendingViewBtnText}>{pt('View Request')}</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-
-          {/* Rejection Notification Banner */}
-          {!pendingRequest && latestRequest && latestRequest.status === 'rejected' && (
-            <View style={styles.rejectedBanner}>
-              <View style={styles.rejectedHeaderRow}>
-                <View style={styles.rejectedIconBox}>
-                  <AlertCircle size={16} color="#FFFFFF" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.rejectedTitle}>
-                    {pt('Previous Profile Update Request Not Approved')}
-                  </Text>
-                  <Text style={styles.rejectedSubtitle}>
-                    {latestRequest.comments
-                      ? `${pt('Remarks')}: "${latestRequest.comments}"`
-                      : pt('Your previous change request was not approved.')}{' '}
-                    {pt('You can review and submit an updated request.')}
-                  </Text>
-                </View>
-              </View>
-              <TouchableOpacity
-                style={styles.rejectedEditBtn}
-                onPress={handleOpenEditModal}
-                activeOpacity={0.8}
-              >
-                <Edit3 size={13} color="#FFFFFF" />
-                <Text style={styles.rejectedEditBtnText}>{pt('Edit Profile')}</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-
-          {/* 3. SEGMENTED TABS PILL BAR: Personal | Contact | Academic */}
-          {showStudentDetails && (
-            <View style={styles.tabBarContainer}>
-              <TouchableOpacity
-                style={[styles.tabBtn, activeTab === 'personal' && styles.tabBtnActive]}
-                onPress={() => setActiveTab('personal')}
-                activeOpacity={0.8}
-              >
-                <Text
-                  style={[
-                    styles.tabBtnText,
-                    activeTab === 'personal' && styles.tabBtnTextActive,
-                  ]}
-                >
-                  {pt('Personal')}
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.tabBtn, activeTab === 'contact' && styles.tabBtnActive]}
-                onPress={() => setActiveTab('contact')}
-                activeOpacity={0.8}
-              >
-                <Text
-                  style={[
-                    styles.tabBtnText,
-                    activeTab === 'contact' && styles.tabBtnTextActive,
-                  ]}
-                >
-                  {pt('Contact')}
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.tabBtn, activeTab === 'academic' && styles.tabBtnActive]}
-                onPress={() => setActiveTab('academic')}
-                activeOpacity={0.8}
-              >
-                <Text
-                  style={[
-                    styles.tabBtnText,
-                    activeTab === 'academic' && styles.tabBtnTextActive,
-                  ]}
-                >
-                  {pt('Academic')}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          )}
-
-          {/* 4. DETAILS CARD WITH ICON ROWS (Matching exact image alignment) */}
           {showStudentDetails ? (
-            <View style={styles.detailsCard}>
-              {/* Card Header with Icon Box */}
-              <View style={styles.detailsCardHeader}>
-                <View style={styles.detailsCardIconBox}>
-                  {activeTab === 'personal' && <User size={16} color="#FFFFFF" />}
-                  {activeTab === 'contact' && <Phone size={16} color="#FFFFFF" />}
-                  {activeTab === 'academic' && <GraduationCap size={16} color="#FFFFFF" />}
+            <>
+              {/* Registration Banner (only if not completed) */}
+              {!isRegistrationCompleted && isEnabled('semester-registration') && (
+                <View style={styles.regBanner}>
+                  <View style={{ flex: 1, paddingRight: 10 }}>
+                    <Text style={styles.regBannerTitle}>
+                      {semesterVal ? `Semester ${semesterVal} registration is open` : 'Semester registration is open'}
+                    </Text>
+                    <Text style={styles.regBannerSub}>
+                      Complete your verification & registration steps
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    style={styles.regContinueBtn}
+                    onPress={() => router.push('/student-module/semester-registration' as any)}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={styles.regContinueBtnText}>Continue</Text>
+                  </TouchableOpacity>
                 </View>
-                <Text style={styles.detailsCardTitle}>
-                  {activeTab === 'personal' && pt('Personal Details')}
-                  {activeTab === 'contact' && pt('Contact Details')}
-                  {activeTab === 'academic' && pt('Academic Details')}
-                </Text>
-              </View>
+              )}
 
-              {/* TAB 1: PERSONAL DETAILS */}
-              {activeTab === 'personal' && (
-                <View>
-                  <DetailRow
-                    icon={User}
-                    label="Father Name"
-                    value={fatherName !== '-' ? fatherName : (displayData.father_name || getStudentData('Father Name') || getStudentData('Father'))}
-                  />
-                  <DetailRow
-                    icon={UserCheck}
-                    label="Gender"
-                    value={displayData.gender || getStudentData('Gender')}
-                  />
-                  <DetailRow
-                    icon={Calendar}
-                    label="Date of Birth"
-                    value={formatDate(displayData.dob || getStudentData('DOB') || getStudentData('Date of Birth'))}
-                  />
-                  <DetailRow
-                    icon={Users}
-                    label="Caste / Subcaste"
-                    value={displayData.caste || getStudentData('Caste') || getStudentData('Sub Caste') || getStudentData('Caste / Subcaste')}
-                  />
-                  <DetailRow
-                    icon={CreditCard}
-                    label="Aadhar Number"
-                    value={displayData.adhar_no || displayData.aadhar_number || getStudentData('Adhar No') || getStudentData('Aadhar Number') || getStudentData('Aadhar')}
-                  />
-                  {(motherName !== '-' || displayData.mother_name || getStudentData('Mother Name')) && (
+              {/* Dark Navy Student ID Card */}
+              <TouchableOpacity
+                style={styles.idCard}
+                onPress={() => setShowIdCardModal(true)}
+                activeOpacity={0.92}
+              >
+                <View style={styles.idCardArc} pointerEvents="none" />
+
+                <View style={styles.idCardTopRow}>
+                  <View style={styles.idCollegeRow}>
+                    <View style={styles.idCollegeBadge}>
+                      <Image
+                        source={require('../../assets/campo-icon.png')}
+                        style={styles.idCollegeLogo}
+                        resizeMode="contain"
+                      />
+                    </View>
+                    <Text style={styles.idCollegeName} numberOfLines={2}>
+                      {collegeName}
+                    </Text>
+                  </View>
+                  <View style={styles.validPill}>
+                    <Text style={styles.validPillText}>{validityStr}</Text>
+                  </View>
+                </View>
+
+                <View style={styles.idProfileRow}>
+                  <View style={styles.idAvatarBox}>
+                    {photoUrl ? (
+                      <Image source={{ uri: photoUrl }} style={styles.idAvatarImg} />
+                    ) : (
+                      <Text style={styles.idAvatarInitials}>{initials}</Text>
+                    )}
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.idStudentName} numberOfLines={2}>
+                      {studentName}
+                    </Text>
+                    <Text style={styles.idMetaText} numberOfLines={1}>
+                      {[courseVal, branchVal, yearLabel].filter(Boolean).join(' • ')}
+                    </Text>
+                    <Text style={styles.idMetaText}>Roll {pinNo}</Text>
+                    {bloodGroup ? (
+                      <Text style={styles.idMetaText}>Blood group {bloodGroup}</Text>
+                    ) : null}
+                  </View>
+                </View>
+
+                <View style={styles.idQrCard}>
+                  <View style={styles.compactQrBox}>
+                    {compactQr.map((row, rIdx) => (
+                      <View key={rIdx} style={{ flexDirection: 'row' }}>
+                        {row.map((cell, cIdx) => (
+                          <View
+                            key={cIdx}
+                            style={{
+                              width: 4.5,
+                              height: 4.5,
+                              backgroundColor: cell ? '#0B1E36' : '#FFFFFF',
+                            }}
+                          />
+                        ))}
+                      </View>
+                    ))}
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.idQrTitle}>Scan at gate, library & canteen</Text>
+                    <Text style={styles.idQrSub}>Works offline • Tap for full ID</Text>
+                  </View>
+                </View>
+              </TouchableOpacity>
+
+              {/* Semester Registration Row Card */}
+              {isEnabled('semester-registration') && (
+                <TouchableOpacity
+                  style={styles.quickLinkCard}
+                  onPress={() => router.push('/student-module/semester-registration' as any)}
+                  activeOpacity={0.85}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.quickLinkTitle}>Semester registration</Text>
+                    <Text style={styles.quickLinkSub}>
+                      {semesterVal ? `Semester ${semesterVal} • ` : ''}
+                      {isRegistrationCompleted ? 'Completed' : 'Pending completion'}
+                    </Text>
+                  </View>
+                  <ChevronRight size={18} color="#64748B" />
+                </TouchableOpacity>
+              )}
+
+              {/* My Certifications / Services Row Card */}
+              <TouchableOpacity
+                style={styles.quickLinkCard}
+                onPress={() => router.push('/student-module/services' as any)}
+                activeOpacity={0.85}
+              >
+                <View style={styles.certIconBox}>
+                  <Award size={20} color="#D97706" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.quickLinkTitle}>My certifications & requests</Text>
+                  <Text style={styles.quickLinkSub}>Bonafide, study & transfer certificates</Text>
+                </View>
+                <ChevronRight size={18} color="#64748B" />
+              </TouchableOpacity>
+
+              {/* MY DETAILS CARD */}
+              <View style={styles.detailsCard}>
+                <View style={styles.detailsHeader}>
+                  <View style={styles.tealAccentBar} />
+                  <Text style={styles.detailsTitle}>My details</Text>
+                </View>
+
+                {/* 4-Tab Pill Switcher */}
+                <View style={styles.detailsTabsTrack}>
+                  {(['student', 'parents', 'guardian', 'scholarship'] as const).map((tabKey) => {
+                    const isActive = activeTab === tabKey;
+                    const label = tabKey.charAt(0).toUpperCase() + tabKey.slice(1);
+                    return (
+                      <TouchableOpacity
+                        key={tabKey}
+                        style={[styles.detailsTabPill, isActive && styles.detailsTabPillActive]}
+                        onPress={() => setActiveTab(tabKey)}
+                        activeOpacity={0.85}
+                      >
+                        <Text
+                          style={[
+                            styles.detailsTabText,
+                            isActive && styles.detailsTabTextActive,
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                {activeTab === 'student' && (
+                  <>
+                    <Text style={styles.subSectionKicker}>PERSONAL</Text>
                     <DetailRow
-                      icon={Heart}
-                      label="Mother Name"
-                      value={motherName !== '-' ? motherName : (displayData.mother_name || getStudentData('Mother Name'))}
+                      label="Full name"
+                      value={studentName}
+                      onEdit={isStudent ? () => handleOpenEditModal('name') : undefined}
                     />
-                  )}
-                  {(displayData.blood_group || getStudentData('Blood Group')) && (
+                    <DetailRow label="Date of birth" value={dob} />
+                    <DetailRow label="Gender" value={gender} />
+                    <DetailRow label="Blood group" value={bloodGroup || '—'} />
+                    <DetailRow label="Aadhaar" value={maskedAadhaar} />
                     <DetailRow
-                      icon={ShieldAlert}
-                      label="Blood Group"
-                      value={displayData.blood_group || getStudentData('Blood Group')}
+                      label="Mobile"
+                      value={studentMobile || '—'}
+                      onEdit={isStudent ? () => handleOpenEditModal('mobile') : undefined}
+                    />
+                    <DetailRow
+                      label="Email"
+                      value={studentEmail}
+                      onEdit={isStudent ? () => handleOpenEditModal('email') : undefined}
+                    />
+                    <DetailRow
+                      label="Address"
+                      value={studentAddress}
+                      onEdit={isStudent ? () => handleOpenEditModal('address') : undefined}
                       isLast
                     />
-                  )}
-                </View>
-              )}
 
-              {/* TAB 2: CONTACT DETAILS */}
-              {activeTab === 'contact' && (
-                <View>
-                  <DetailRow
-                    icon={Phone}
-                    label="Student Mobile"
-                    value={studentMobile || displayData.student_mobile || displayData.mobile || student?.mobile || getStudentData('Student Mobile') || getStudentData('Student Mobile number')}
-                  />
-                  <DetailRow
-                    icon={Mail}
-                    label="Student Email"
-                    value={displayData.student_email || displayData.email || student?.email || getStudentData('Student Email')}
-                  />
-                  <DetailRow
-                    icon={PhoneCall}
-                    label="Parent Mobile 1"
-                    value={fatherMobile !== '-' ? fatherMobile : (displayData.parent_mobile || displayData.parent_mobile1 || getStudentData('Parent Mobile') || getStudentData('Parent Mobile Number 1') || getStudentData('Father Mobile'))}
-                  />
-                  {(motherMobile !== '-' || displayData.parent_mobile2 || getStudentData('Parent Mobile Number 2')) && (
+                    <Text style={[styles.subSectionKicker, { marginTop: 18 }]}>ACADEMIC</Text>
+                    <DetailRow label="Roll number" value={pinNo} />
                     <DetailRow
-                      icon={PhoneCall}
-                      label="Parent Mobile 2"
-                      value={motherMobile !== '-' ? motherMobile : (displayData.parent_mobile2 || getStudentData('Parent Mobile Number 2'))}
+                      label="Programme"
+                      value={[courseVal, branchVal].filter(Boolean).join(' • ') || '—'}
                     />
-                  )}
-                  <DetailRow
-                    icon={MapPin}
-                    label="Full Address"
-                    value={displayData.student_address || displayData.address || getStudentData('Student Address') || getStudentData('Address')}
-                  />
-                  <DetailRow
-                    icon={Building2}
-                    label="City / Village"
-                    value={displayData.city_village || displayData.city || getStudentData('City') || getStudentData('Town')}
-                  />
-                  <DetailRow
-                    icon={Compass}
-                    label="Mandal"
-                    value={displayData.mandal_name || displayData.mandal || getStudentData('Mandal')}
-                  />
-                  <DetailRow
-                    icon={MapPin}
-                    label="District"
-                    value={displayData.district || getStudentData('District')}
-                    isLast
-                  />
+                    <DetailRow
+                      label="Year & section"
+                      value={[yearLabel, sectionVal ? `Section ${sectionVal}` : ''].filter(Boolean).join(' • ') || '—'}
+                    />
+                    <DetailRow label="Admission date" value={admissionDate} />
+                    <DetailRow label="Admission category" value={quotaVal} isLast />
+
+                    {isStudent && (
+                      <Text style={styles.detailsHelperNote}>
+                        Tap the pencil to request a correction. Details marked without a pencil can only be changed by the office.
+                      </Text>
+                    )}
+                  </>
+                )}
+
+                {activeTab === 'parents' && (
+                  <>
+                    <Text style={styles.subSectionKicker}>PARENTS</Text>
+                    <DetailRow label="Father name" value={fatherName} />
+                    <DetailRow label="Father mobile" value={fatherMobile} />
+                    <DetailRow label="Mother name" value={motherName} />
+                    <DetailRow label="Mother mobile" value={motherMobile} isLast />
+                  </>
+                )}
+
+                {activeTab === 'guardian' && (
+                  <>
+                    <Text style={styles.subSectionKicker}>GUARDIAN</Text>
+                    <DetailRow label="Guardian name" value={guardianName} />
+                    <DetailRow label="Guardian mobile" value={guardianMobile} />
+                    <DetailRow label="Emergency contact" value={fatherMobile} isLast />
+                  </>
+                )}
+
+                {activeTab === 'scholarship' && (
+                  <>
+                    <Text style={styles.subSectionKicker}>SCHOLARSHIP & CATEGORY</Text>
+                    <DetailRow label="Scholarship status" value={scholarStatus} />
+                    <DetailRow label="Category / Caste" value={casteVal} />
+                    <DetailRow label="Admission quota" value={quotaVal} isLast />
+                  </>
+                )}
+              </View>
+
+              {/* CHANGE REQUESTS CARD (only when requests exist) */}
+              {isStudent && changeRequests.length > 0 && (
+                <View style={styles.detailsCard}>
+                  <View style={styles.changeReqHeader}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <View style={styles.tealAccentBar} />
+                      <Text style={styles.detailsTitle}>Change requests</Text>
+                    </View>
+                    <Text style={styles.changeReqCount}>{changeRequests.length}</Text>
+                  </View>
+
+                  {changeRequests.slice(0, 5).map((reqItem: any, idx: number) => {
+                    let changesObj: Record<string, any> = {};
+                    try {
+                      changesObj =
+                        typeof reqItem.requested_changes === 'string'
+                          ? JSON.parse(reqItem.requested_changes)
+                          : reqItem.requested_changes || {};
+                    } catch {}
+                    const firstField = Object.keys(changesObj)[0] || 'profile';
+                    const newVal = changesObj[firstField];
+                    const statusUpper = String(reqItem.status || 'pending').toUpperCase();
+                    const isApproved = statusUpper === 'APPROVED';
+                    const isRejected = statusUpper === 'REJECTED';
+
+                    return (
+                      <View
+                        key={reqItem.id || idx}
+                        style={[
+                          styles.changeReqItem,
+                          idx < Math.min(changeRequests.length, 5) - 1 && styles.rowDivider,
+                        ]}
+                      >
+                        <View style={styles.changeReqTopRow}>
+                          <Text style={styles.changeReqKicker}>STUDENT • PROFILE</Text>
+                          <View
+                            style={[
+                              styles.statusPill,
+                              isApproved
+                                ? styles.statusPillApproved
+                                : isRejected
+                                ? styles.statusPillRejected
+                                : styles.statusPillPending,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.statusPillText,
+                                isApproved
+                                  ? { color: '#0F766E' }
+                                  : isRejected
+                                  ? { color: '#DC2626' }
+                                  : { color: '#B45309' },
+                              ]}
+                            >
+                              {statusUpper}
+                            </Text>
+                          </View>
+                        </View>
+
+                        <Text style={styles.changeReqField}>
+                          {firstField.replace(/_/g, ' ')}
+                        </Text>
+
+                        {newVal ? (
+                          <View style={styles.diffBox}>
+                            <Text style={styles.diffNewVal} numberOfLines={1}>
+                              → {String(newVal)}
+                            </Text>
+                          </View>
+                        ) : null}
+
+                        <Text style={styles.changeReqDate}>
+                          Requested {formatDate(reqItem.created_at || reqItem.createdAt)}
+                        </Text>
+
+                        {reqItem.admin_remarks || reqItem.rejection_reason ? (
+                          <Text
+                            style={[
+                              styles.officeNote,
+                              { color: isRejected ? '#DC2626' : '#0F766E' },
+                            ]}
+                          >
+                            Office: {reqItem.admin_remarks || reqItem.rejection_reason}
+                          </Text>
+                        ) : null}
+                      </View>
+                    );
+                  })}
                 </View>
               )}
 
-              {/* TAB 3: ACADEMIC DETAILS */}
-              {activeTab === 'academic' && (
-                <View>
-                  <DetailRow
-                    icon={FileText}
-                    label="Admission Number"
-                    value={displayData.admission_number || student?.admission_number}
-                  />
-                  <DetailRow
-                    icon={CreditCard}
-                    label="PIN / Roll No"
-                    value={displayData.pin_no || displayData.pin_number || displayData.pin || getStudentData('PIN')}
-                  />
-                  <DetailRow
-                    icon={Building2}
-                    label="College"
-                    value={displayData.college || getStudentData('College')}
-                  />
-                  <DetailRow
-                    icon={GraduationCap}
-                    label="Course"
-                    value={displayData.course || getStudentData('Course')}
-                  />
-                  <DetailRow
-                    icon={BookOpen}
-                    label="Branch"
-                    value={displayData.branch || getStudentData('Branch')}
-                  />
-                  <DetailRow
-                    icon={Calendar}
-                    label="Year & Semester"
-                    value={`Year ${displayData.current_year || getStudentData('Year') || '—'} / Sem ${displayData.current_semester || getStudentData('Semister') || '—'}`}
-                  />
-                  <DetailRow
-                    icon={Clock}
-                    label="Section / Batch"
-                    value={displayData.section || getStudentData('Section') || displayData.batch || getStudentData('Batch')}
-                  />
-                  <DetailRow
-                    icon={Award}
-                    label="Regulation"
-                    value={displayData.regulation || getStudentData('Regulation')}
-                    isLast
-                  />
-                </View>
-              )}
-            </View>
+              {/* MODULE LINKS & SECURITY CARD */}
+              <View style={styles.modulesListCard}>
+                {moduleRows.map((row, idx) => (
+                  <TouchableOpacity
+                    key={row.key}
+                    style={[
+                      styles.moduleRow,
+                      (idx < moduleRows.length - 1 || isStudent) && styles.rowDivider,
+                    ]}
+                    onPress={() => router.push(row.route as any)}
+                    activeOpacity={0.8}
+                  >
+                    <View style={[styles.moduleCodeBadge, { backgroundColor: row.bg }]}>
+                      <Text style={[styles.moduleCodeText, { color: row.color }]}>{row.code}</Text>
+                    </View>
+                    <Text style={styles.moduleRowLabel}>{row.label}</Text>
+                    <ChevronRight size={17} color="#64748B" />
+                  </TouchableOpacity>
+                ))}
+
+                {isStudent && !isParent && (
+                  <TouchableOpacity
+                    style={[
+                      styles.moduleRow,
+                      biometricSupported && styles.rowDivider,
+                    ]}
+                    onPress={() => setPasswordModalVisible(true)}
+                    activeOpacity={0.8}
+                  >
+                    <View style={[styles.moduleCodeBadge, { backgroundColor: '#F1F5F9' }]}>
+                      <Lock size={17} color="#0B1E36" />
+                    </View>
+                    <Text style={styles.moduleRowLabel}>Change password</Text>
+                    <ChevronRight size={17} color="#64748B" />
+                  </TouchableOpacity>
+                )}
+
+                {isStudent && !isParent && biometricSupported && (
+                  <View style={styles.moduleRow}>
+                    <View style={[styles.moduleCodeBadge, { backgroundColor: '#E6FBF6' }]}>
+                      <Fingerprint size={18} color="#0D9488" />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.moduleRowLabel}>{biometricLabel} login</Text>
+                      <Text style={styles.moduleRowSub}>
+                        {biometricEnrolled ? 'Quick sign-in on this device' : 'Not enrolled in device settings'}
+                      </Text>
+                    </View>
+                    <Switch
+                      value={biometricEnabled}
+                      onValueChange={handleToggleBiometric}
+                      disabled={togglingBiometric}
+                      trackColor={{ false: '#CBD5E1', true: '#5EEAD4' }}
+                      thumbColor={biometricEnabled ? '#0D9488' : '#F8FAFC'}
+                    />
+                  </View>
+                )}
+              </View>
+            </>
           ) : (
-            /* Staff fallback view */
-            <View style={styles.staffCard}>
-              <View style={styles.staffHeader}>
-                <ShieldAlert size={20} color="#1E3A8A" />
-                <Text style={styles.staffTitle}>Staff Authority & Scope</Text>
-              </View>
-              <View style={styles.staffRow}>
-                <Text style={styles.staffLabel}>Role Level</Text>
-                <Text style={styles.staffVal}>
-                  {(student?.role || 'Staff').replace('_', ' ').toUpperCase()}
-                </Text>
-              </View>
-              <View style={styles.staffRow}>
-                <Text style={styles.staffLabel}>Assigned Modules</Text>
-                <Text style={styles.staffVal}>
-                  {Array.isArray(student?.modules) && student.modules.length > 0
-                    ? student.modules.join(', ')
-                    : 'All Operations Permitted'}
-                </Text>
-              </View>
+            /* Staff Fallback Card */
+            <View style={styles.detailsCard}>
+              <DetailRow label="Name" value={student?.name || 'Staff Member'} />
+              <DetailRow label="Username" value={student?.username || '—'} />
+              <DetailRow label="Role" value={student?.role || userType || 'Staff'} isLast />
             </View>
           )}
 
-          {/* Fingerprint / Biometric Login Toggle (Student only) */}
-          {isStudent && !isParent && biometricSupported && (
-            <View style={styles.biometricCard}>
-              <View style={styles.biometricIconBox}>
-                <Fingerprint size={20} color="#1E3A8A" />
-              </View>
-              <View style={styles.biometricTextBox}>
-                <Text style={styles.biometricCardTitle}>{biometricLabel} Login</Text>
-                <Text style={styles.biometricCardSub}>
-                  {biometricEnrolled
-                    ? `Use ${biometricLabel.toLowerCase()} for quick sign-in on this device`
-                    : `Enroll ${biometricLabel.toLowerCase()} in device settings to enable`}
-                </Text>
-              </View>
-              <Switch
-                value={biometricEnabled}
-                onValueChange={handleToggleBiometric}
-                disabled={togglingBiometric}
-                trackColor={{ false: '#CBD5E1', true: '#93C5FD' }}
-                thumbColor={biometricEnabled ? '#1E3A8A' : '#F8FAFC'}
-              />
-            </View>
-          )}
+          {/* Sign Out Card */}
+          <TouchableOpacity
+            style={styles.signOutCard}
+            onPress={handleLogout}
+            activeOpacity={0.85}
+          >
+            <LogOut size={18} color="#DC2626" />
+            <Text style={styles.signOutText}>Sign out</Text>
+          </TouchableOpacity>
 
-          {/* Bottom Logout Button */}
-          <View style={styles.logoutContainer}>
-            <TouchableOpacity
-              style={styles.logoutButton}
-              onPress={handleLogout}
-              activeOpacity={0.85}
-            >
-              <LogOut size={18} color="#FFFFFF" />
-              <Text style={styles.logoutButtonText}>{pt('LOGOUT')}</Text>
-            </TouchableOpacity>
+          {/* Footer */}
+          <View style={styles.footer}>
+            <Text style={styles.footerText}>{collegeName}</Text>
+            <Text style={styles.footerSubText}>Powered by Campo • version {appVersion}</Text>
           </View>
         </ScrollView>
       )}
@@ -1360,7 +1114,7 @@ export default function ProfileScreen() {
 
             <View style={styles.modalHeaderCenter}>
               <View style={styles.modalIconBox}>
-                <Fingerprint size={22} color="#1E3A8A" />
+                <Fingerprint size={22} color="#0B1E36" />
               </View>
               <Text style={styles.modalTitle}>Enable {biometricLabel} Login</Text>
               <Text style={styles.modalSubtitle}>
@@ -1429,7 +1183,7 @@ export default function ProfileScreen() {
 
             <View style={styles.modalHeaderCenter}>
               <View style={styles.modalIconBox}>
-                <Lock size={22} color="#1E3A8A" />
+                <Lock size={22} color="#0B1E36" />
               </View>
               <Text style={styles.modalTitle}>{pt('Change Password')}</Text>
               <Text style={styles.modalSubtitle}>
@@ -1454,11 +1208,7 @@ export default function ProfileScreen() {
                   onPress={() => setShowPassword(!showPassword)}
                   hitSlop={8}
                 >
-                  {showPassword ? (
-                    <EyeOff size={18} color="#64748B" />
-                  ) : (
-                    <Eye size={18} color="#64748B" />
-                  )}
+                  {showPassword ? <EyeOff size={18} color="#64748B" /> : <Eye size={18} color="#64748B" />}
                 </TouchableOpacity>
               </View>
             </View>
@@ -1523,8 +1273,8 @@ export default function ProfileScreen() {
             </TouchableOpacity>
 
             <View style={styles.modalHeaderCenter}>
-              <View style={[styles.modalIconBox, { backgroundColor: '#EFF6FF' }]}>
-                <Edit3 size={22} color="#1E3A8A" />
+              <View style={styles.modalIconBox}>
+                <Edit3 size={22} color="#0B1E36" />
               </View>
               <Text style={styles.modalTitle}>{pt('Request Profile Update')}</Text>
               <Text style={styles.modalSubtitle}>
@@ -1532,81 +1282,102 @@ export default function ProfileScreen() {
               </Text>
             </View>
 
-            <ScrollView
-              showsVerticalScrollIndicator={false}
-              style={{ maxHeight: 360 }}
-              contentContainerStyle={{ paddingVertical: 4 }}
-            >
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>{pt('Student Mobile Number')}</Text>
-                <TextInput
-                  style={styles.modalTextInput}
-                  placeholder={pt('10-digit mobile number')}
-                  placeholderTextColor="#94A3B8"
-                  value={editMobile}
-                  onChangeText={setEditMobile}
-                  keyboardType="phone-pad"
-                />
-              </View>
-
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>{pt('Email Address')}</Text>
-                <TextInput
-                  style={styles.modalTextInput}
-                  placeholder="name@example.com"
-                  placeholderTextColor="#94A3B8"
-                  value={editEmail}
-                  onChangeText={setEditEmail}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                />
-              </View>
-
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>{pt('Full Residential Address')}</Text>
-                <TextInput
-                  style={[styles.modalTextInput, { height: 64, textAlignVertical: 'top' }]}
-                  placeholder={pt('House/Door No, Street name')}
-                  placeholderTextColor="#94A3B8"
-                  value={editAddress}
-                  onChangeText={setEditAddress}
-                  multiline
-                />
-              </View>
-
-              <View style={styles.inputRow}>
-                <View style={{ flex: 1, marginRight: 6 }}>
-                  <Text style={styles.inputLabel}>{pt('City / Village')}</Text>
+            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 360 }}>
+              {editingField === 'name' && (
+                <View style={styles.inputGroup}>
+                  <Text style={styles.inputLabel}>{pt('Full Name')}</Text>
                   <TextInput
                     style={styles.modalTextInput}
-                    placeholder={pt('City or Village')}
+                    placeholder={pt('Enter full name')}
                     placeholderTextColor="#94A3B8"
-                    value={editCity}
-                    onChangeText={setEditCity}
+                    value={editName}
+                    onChangeText={setEditName}
+                    autoFocus
                   />
                 </View>
-                <View style={{ flex: 1, marginLeft: 6 }}>
-                  <Text style={styles.inputLabel}>{pt('Mandal')}</Text>
+              )}
+
+              {editingField === 'mobile' && (
+                <View style={styles.inputGroup}>
+                  <Text style={styles.inputLabel}>{pt('Student Mobile Number')}</Text>
                   <TextInput
                     style={styles.modalTextInput}
-                    placeholder={pt('Mandal name')}
+                    placeholder={pt('10-digit mobile number')}
                     placeholderTextColor="#94A3B8"
-                    value={editMandal}
-                    onChangeText={setEditMandal}
+                    value={editMobile}
+                    onChangeText={setEditMobile}
+                    keyboardType="phone-pad"
+                    autoFocus
                   />
                 </View>
-              </View>
+              )}
 
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>{pt('District')}</Text>
-                <TextInput
-                  style={styles.modalTextInput}
-                  placeholder={pt('District')}
-                  placeholderTextColor="#94A3B8"
-                  value={editDistrict}
-                  onChangeText={setEditDistrict}
-                />
-              </View>
+              {editingField === 'email' && (
+                <View style={styles.inputGroup}>
+                  <Text style={styles.inputLabel}>{pt('Email Address')}</Text>
+                  <TextInput
+                    style={styles.modalTextInput}
+                    placeholder="name@example.com"
+                    placeholderTextColor="#94A3B8"
+                    value={editEmail}
+                    onChangeText={setEditEmail}
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    autoFocus
+                  />
+                </View>
+              )}
+
+              {editingField === 'address' && (
+                <>
+                  <View style={styles.inputGroup}>
+                    <Text style={styles.inputLabel}>{pt('Full Residential Address')}</Text>
+                    <TextInput
+                      style={[styles.modalTextInput, { height: 64, textAlignVertical: 'top' }]}
+                      placeholder={pt('House/Door No, Street name')}
+                      placeholderTextColor="#94A3B8"
+                      value={editAddress}
+                      onChangeText={setEditAddress}
+                      multiline
+                      autoFocus
+                    />
+                  </View>
+
+                  <View style={styles.inputRow}>
+                    <View style={{ flex: 1, marginRight: 6 }}>
+                      <Text style={styles.inputLabel}>{pt('City / Village')}</Text>
+                      <TextInput
+                        style={styles.modalTextInput}
+                        placeholder={pt('City or Village')}
+                        placeholderTextColor="#94A3B8"
+                        value={editCity}
+                        onChangeText={setEditCity}
+                      />
+                    </View>
+                    <View style={{ flex: 1, marginLeft: 6 }}>
+                      <Text style={styles.inputLabel}>{pt('Mandal')}</Text>
+                      <TextInput
+                        style={styles.modalTextInput}
+                        placeholder={pt('Mandal name')}
+                        placeholderTextColor="#94A3B8"
+                        value={editMandal}
+                        onChangeText={setEditMandal}
+                      />
+                    </View>
+                  </View>
+
+                  <View style={styles.inputGroup}>
+                    <Text style={styles.inputLabel}>{pt('District')}</Text>
+                    <TextInput
+                      style={styles.modalTextInput}
+                      placeholder={pt('District')}
+                      placeholderTextColor="#94A3B8"
+                      value={editDistrict}
+                      onChangeText={setEditDistrict}
+                    />
+                  </View>
+                </>
+              )}
             </ScrollView>
 
             <View style={styles.modalButtonsRow}>
@@ -1640,9 +1411,9 @@ export default function ProfileScreen() {
           onClose={() => setShowIdCardModal(false)}
           student={{
             ...displayData,
-            father_name: fatherName !== '-' ? fatherName : displayData.father_name,
-            parent_mobile1: fatherMobile !== '-' ? fatherMobile : displayData.parent_mobile1,
-            parent_mobile: fatherMobile !== '-' ? fatherMobile : displayData.parent_mobile,
+            father_name: fatherName !== '—' ? fatherName : displayData.father_name,
+            parent_mobile1: fatherMobile !== '—' ? fatherMobile : displayData.parent_mobile1,
+            parent_mobile: fatherMobile !== '—' ? fatherMobile : displayData.parent_mobile,
             student_mobile: studentMobile || displayData.student_mobile,
           }}
           getStudentData={getStudentData}
@@ -1652,682 +1423,540 @@ export default function ProfileScreen() {
   );
 }
 
-// Clean, aligned DetailRow component matching the user's executive design
-function DetailRow({
-  icon: Icon,
-  label,
-  value,
-  isLast = false,
-}: {
-  icon: any;
+const DetailRow: React.FC<{
   label: string;
-  value?: string | number | null;
+  value: string;
+  onEdit?: () => void;
   isLast?: boolean;
-}) {
-  const { pt } = useParentTranslation();
-  const displayVal =
-    value !== undefined &&
-    value !== null &&
-    String(value).trim() !== '' &&
-    String(value) !== 'null' &&
-    String(value) !== 'undefined'
-      ? String(value)
-      : '—';
-
-  return (
-    <View style={[styles.detailRow, isLast && { borderBottomWidth: 0 }]}>
-      <View style={styles.detailRowLabelGroup}>
-        <Icon size={16} color="#0052CC" />
-        <Text style={styles.detailRowLabel}>{pt(label)}</Text>
-      </View>
-      <Text style={styles.detailRowValue} numberOfLines={2}>
-        {displayVal}
-      </Text>
+}> = ({ label, value, onEdit, isLast }) => (
+  <View style={[styles.detailRow, !isLast && styles.rowDivider]}>
+    <View style={{ flex: 1, paddingRight: 10 }}>
+      <Text style={styles.detailLabel}>{label}</Text>
+      <Text style={styles.detailValue}>{value || '—'}</Text>
     </View>
-  );
-}
+    {onEdit && (
+      <TouchableOpacity style={styles.pencilBtn} onPress={onEdit} activeOpacity={0.75}>
+        <Pencil size={15} color="#0D9488" />
+      </TouchableOpacity>
+    )}
+  </View>
+);
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F1F5F9',
   },
-  loaderCenter: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 12,
+  screenHeader: {
+    paddingHorizontal: 16,
+    paddingBottom: 10,
+    backgroundColor: '#F1F5F9',
   },
-  loaderText: {
-    fontSize: 13,
-    color: '#64748B',
-    fontWeight: '600',
+  screenTitle: {
+    fontSize: 28,
+    fontFamily: FontFamily.bold,
+    color: '#0B1E36',
+    letterSpacing: -0.5,
   },
   content: {
-    padding: 14,
-    maxWidth: 720,
-    alignSelf: 'center',
-    width: '100%',
-  },
-  // 1. HERO BANNER CARD
-  heroCard: {
-    borderRadius: 24,
-    paddingTop: 18,
     paddingHorizontal: 16,
-    paddingBottom: 42,
+    paddingTop: 4,
+  },
+
+  // Registration Banner
+  regBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFF7ED',
+    borderRadius: 18,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    marginBottom: 14,
+  },
+  regBannerTitle: {
+    fontSize: 14.5,
+    fontFamily: FontFamily.bold,
+    color: '#9A3412',
+    marginBottom: 2,
+  },
+  regBannerSub: {
+    fontSize: 12,
+    fontFamily: FontFamily.regular,
+    color: '#B45309',
+  },
+  regContinueBtn: {
+    backgroundColor: '#0B1E36',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 12,
+  },
+  regContinueBtnText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontFamily: FontFamily.bold,
+  },
+
+  // Dark Navy Student ID Card
+  idCard: {
+    backgroundColor: '#0B1E36',
+    borderRadius: 24,
+    padding: 18,
+    marginBottom: 14,
     overflow: 'hidden',
     position: 'relative',
-    shadowColor: '#0047BA',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 10,
-    elevation: 4,
   },
-  heroWatermark: {
+  idCardArc: {
     position: 'absolute',
-    top: -8,
-    right: 4,
-    opacity: 0.16,
+    left: -40,
+    bottom: -40,
+    width: 170,
+    height: 170,
+    borderRadius: 85,
+    backgroundColor: 'rgba(20, 184, 166, 0.16)',
   },
-  heroTopRow: {
+  idCardTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    marginBottom: 18,
+  },
+  idCollegeRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  idCollegeBadge: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 3,
+  },
+  idCollegeLogo: {
+    width: 28,
+    height: 28,
+  },
+  idCollegeName: {
+    flex: 1,
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontFamily: FontFamily.bold,
+    lineHeight: 17,
+  },
+  validPill: {
+    backgroundColor: '#5EEAD4',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12,
+  },
+  validPillText: {
+    color: '#0B1E36',
+    fontSize: 10.5,
+    fontFamily: FontFamily.bold,
+  },
+  idProfileRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
+    marginBottom: 18,
   },
-  heroAvatarWrapper: {
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 6,
-    elevation: 5,
-  },
-  heroAvatarCircle: {
-    width: 84,
-    height: 84,
-    borderRadius: 42,
-    borderWidth: 3.5,
-    borderColor: '#FFFFFF',
-    backgroundColor: '#FFFFFF',
+  idAvatarBox: {
+    width: 70,
+    height: 70,
+    borderRadius: 18,
+    backgroundColor: '#1E3A5F',
+    alignItems: 'center',
+    justifyContent: 'center',
     overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
-  heroAvatarImg: {
+  idAvatarImg: {
     width: '100%',
     height: '100%',
   },
-  heroAvatarFallback: {
-    width: '100%',
-    height: '100%',
-    backgroundColor: '#EFF6FF',
-    alignItems: 'center',
-    justifyContent: 'center',
+  idAvatarInitials: {
+    color: '#5EEAD4',
+    fontSize: 22,
+    fontFamily: FontFamily.bold,
   },
-  heroNameCol: {
-    flex: 1,
-    justifyContent: 'center',
-  },
-  heroStudentName: {
-    fontSize: 20,
-    fontWeight: '700',
+  idStudentName: {
     color: '#FFFFFF',
-    marginBottom: 8,
-    letterSpacing: -0.2,
+    fontSize: 20,
+    fontFamily: FontFamily.bold,
+    marginBottom: 3,
   },
-  heroPillsRow: {
+  idMetaText: {
+    color: '#CBD5E1',
+    fontSize: 12.5,
+    fontFamily: FontFamily.regular,
+    lineHeight: 18,
+  },
+  idQrCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  heroPillBadge: {
+    gap: 14,
     backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    paddingHorizontal: 11,
-    paddingVertical: 5,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
-    shadowRadius: 2,
-    elevation: 1,
+    borderRadius: 18,
+    padding: 14,
   },
-  heroPillText: {
-    fontSize: 11.5,
-    fontWeight: '700',
-    color: '#0047BA',
-    letterSpacing: 0.2,
-  },
-  // Floating Parent Details Subcard (Replacing academicFloatingCard in Parent Login)
-  parentDetailsCard: {
+  compactQrBox: {
+    padding: 4,
     backgroundColor: '#FFFFFF',
-    borderRadius: 22,
-    paddingHorizontal: 18,
-    paddingTop: 16,
-    paddingBottom: 16,
-    marginTop: -28,
-    marginHorizontal: 10,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 10,
-    elevation: 6,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    zIndex: 10,
   },
-  parentDetailsHeader: {
+  idQrTitle: {
+    fontSize: 13.5,
+    fontFamily: FontFamily.bold,
+    color: '#0B1E36',
+    marginBottom: 2,
+  },
+  idQrSub: {
+    fontSize: 12,
+    fontFamily: FontFamily.regular,
+    color: '#64748B',
+  },
+
+  // Quick Link Cards
+  quickLinkCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingBottom: 12,
-    marginBottom: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
-  },
-  parentDetailsTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: '#0F172A',
-    letterSpacing: -0.2,
-  },
-  parentGridRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 14,
-  },
-  parentGridCol: {
-    flex: 1,
-    paddingRight: 8,
-  },
-  parentGridLabel: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: '#475569',
-    marginBottom: 4,
-  },
-  parentGridValue: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#0F172A',
-    letterSpacing: -0.2,
-  },
-  // Floating Academic Subcard (Overlapping bottom edge of blue hero card)
-  academicFloatingCard: {
+    gap: 12,
     backgroundColor: '#FFFFFF',
     borderRadius: 18,
     paddingHorizontal: 16,
-    paddingVertical: 4,
-    marginTop: -28,
-    marginHorizontal: 10,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 10,
-    elevation: 6,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    zIndex: 10,
-  },
-  academicRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
-  },
-  academicRowText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#1E293B',
-    flex: 1,
-  },
-  // 2. Action Buttons Row (Edit Profile, Password, ID Card)
-  actionButtonsRow: {
-    width: '100%',
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 14,
-    marginBottom: 14,
-  },
-  actionBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 12,
-    borderRadius: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  actionBtnPrimary: {
-    backgroundColor: '#0052CC',
-  },
-  actionBtnWarning: {
-    backgroundColor: '#D97706',
-  },
-  actionBtnDark: {
-    backgroundColor: '#1E293B',
-  },
-  actionBtnOrange: {
-    backgroundColor: '#EA580C',
-  },
-  actionBtnText: {
-    color: '#FFFFFF',
-    fontSize: 11.5,
-    fontWeight: '700',
-    letterSpacing: 0.2,
-  },
-  // Pending Request Banner
-  pendingBanner: {
-    backgroundColor: '#FEF3C7',
-    borderWidth: 1,
-    borderColor: '#FDE68A',
-    borderRadius: 16,
-    padding: 12,
-    marginTop: 14,
-  },
-  pendingHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-  },
-  pendingIconBox: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: '#D97706',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 2,
-  },
-  pendingTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  pendingTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#92400E',
-    flex: 1,
-  },
-  pendingBadge: {
-    backgroundColor: '#FDE68A',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 12,
-  },
-  pendingBadgeText: {
-    fontSize: 9.5,
-    fontWeight: '700',
-    color: '#92400E',
-    textTransform: 'uppercase',
-  },
-  pendingSubtitle: {
-    fontSize: 11,
-    color: '#B45309',
-    fontWeight: '500',
-    marginTop: 3,
-    lineHeight: 16,
-  },
-  chipsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginTop: 8,
-  },
-  chipPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#FDE68A',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
-  },
-  chipKey: {
-    fontSize: 10.5,
-    fontWeight: '700',
-    color: '#B45309',
-    textTransform: 'capitalize',
-  },
-  chipVal: {
-    fontSize: 10.5,
-    fontWeight: '700',
-    color: '#1E3A8A',
-  },
-  pendingViewBtn: {
-    alignSelf: 'flex-end',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: '#D97706',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-    marginTop: 8,
-  },
-  pendingViewBtnText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  // Rejection Banner
-  rejectedBanner: {
-    backgroundColor: '#FEE2E2',
-    borderWidth: 1,
-    borderColor: '#FECACA',
-    borderRadius: 16,
-    padding: 12,
-    marginTop: 14,
-  },
-  rejectedHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-  },
-  rejectedIconBox: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: '#DC2626',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 2,
-  },
-  rejectedTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#991B1B',
-  },
-  rejectedSubtitle: {
-    fontSize: 11,
-    color: '#B91C1C',
-    fontWeight: '500',
-    marginTop: 3,
-    lineHeight: 16,
-  },
-  rejectedEditBtn: {
-    alignSelf: 'flex-end',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: '#DC2626',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-    marginTop: 8,
-  },
-  rejectedEditBtnText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  // 3. SEGMENTED TABS CONTAINER
-  tabBarContainer: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 30,
-    padding: 4,
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    marginBottom: 14,
-    shadowColor: '#000',
+    paddingVertical: 14,
+    marginBottom: 12,
+    shadowColor: '#0B1E36',
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 3,
+    shadowOpacity: 0.03,
+    shadowRadius: 6,
     elevation: 1,
   },
-  tabBtn: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 10,
-    borderRadius: 24,
-  },
-  tabBtnActive: {
-    backgroundColor: '#0047BA',
-    shadowColor: '#0047BA',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  tabBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#64748B',
-  },
-  tabBtnTextActive: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-  },
-  // 4. DETAILS CARD
-  detailsCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    padding: 16,
-    marginBottom: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  detailsCardHeader: {
-    backgroundColor: '#EFF6FF',
-    borderRadius: 14,
-    padding: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  detailsCardIconBox: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: '#0047BA',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 10,
-  },
-  detailsCardTitle: {
-    fontSize: 15.5,
-    fontWeight: '700',
-    color: '#0047BA',
-    letterSpacing: -0.2,
-  },
-  // DETAIL ROW TABLE ITEMS
-  detailRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 13,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
-  },
-  detailRowLabelGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    flex: 1,
-  },
-  detailRowLabel: {
-    fontSize: 13.5,
-    fontWeight: '600',
-    color: '#475569',
-  },
-  detailRowValue: {
-    fontSize: 13.5,
-    fontWeight: '700',
-    color: '#0F172A',
-    textAlign: 'right',
-    marginLeft: 12,
-  },
-  // Staff fallback card
-  staffCard: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 16,
-    padding: 16,
-    marginTop: 14,
-    gap: 10,
-  },
-  staffHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
-    paddingBottom: 8,
-  },
-  staffTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#1E293B',
-  },
-  staffRow: {
-    gap: 2,
-  },
-  staffLabel: {
-    fontSize: 11,
-    color: '#64748B',
-    fontWeight: '600',
-  },
-  staffVal: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  // Biometric Security Card
-  biometricCard: {
-    marginTop: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 2,
-    gap: 12,
-  },
-  biometricIconBox: {
+  certIconBox: {
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#FEF3C7',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  biometricTextBox: {
-    flex: 1,
+  quickLinkTitle: {
+    fontSize: 15,
+    fontFamily: FontFamily.bold,
+    color: '#0B1E36',
+    marginBottom: 2,
   },
-  biometricCardTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  biometricCardSub: {
-    fontSize: 12,
+  quickLinkSub: {
+    fontSize: 12.5,
+    fontFamily: FontFamily.regular,
     color: '#64748B',
-    marginTop: 2,
   },
-  // Bottom Logout Button
-  logoutContainer: {
-    marginTop: 20,
-    alignItems: 'center',
+
+  // My Details Card
+  detailsCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 18,
+    marginBottom: 14,
+    shadowColor: '#0B1E36',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
   },
-  logoutButton: {
-    width: '100%',
+  detailsHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
     gap: 8,
-    backgroundColor: '#DC2626',
-    paddingVertical: 13,
-    borderRadius: 16,
-    shadowColor: '#DC2626',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 4,
+    marginBottom: 14,
   },
-  logoutButtonText: {
-    color: '#FFFFFF',
+  tealAccentBar: {
+    width: 4,
+    height: 18,
+    borderRadius: 2,
+    backgroundColor: '#14B8A6',
+  },
+  detailsTitle: {
+    fontSize: 17,
+    fontFamily: FontFamily.bold,
+    color: '#0B1E36',
+  },
+  detailsTabsTrack: {
+    flexDirection: 'row',
+    backgroundColor: '#E2E8F0',
+    borderRadius: 14,
+    padding: 4,
+    marginBottom: 16,
+  },
+  detailsTabPill: {
+    flex: 1,
+    paddingVertical: 9,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  detailsTabPillActive: {
+    backgroundColor: '#FFFFFF',
+  },
+  detailsTabText: {
+    fontSize: 12,
+    fontFamily: FontFamily.semiBold,
+    color: '#475569',
+  },
+  detailsTabTextActive: {
+    color: '#0B1E36',
+    fontFamily: FontFamily.bold,
+  },
+  subSectionKicker: {
+    fontSize: 11,
+    fontFamily: FontFamily.bold,
+    color: '#0D9488',
+    letterSpacing: 0.6,
+    marginBottom: 4,
+  },
+  detailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 11,
+  },
+  rowDivider: {
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  detailLabel: {
+    fontSize: 12,
+    fontFamily: FontFamily.regular,
+    color: '#64748B',
+    marginBottom: 2,
+  },
+  detailValue: {
+    fontSize: 14.5,
+    fontFamily: FontFamily.semiBold,
+    color: '#0B1E36',
+    lineHeight: 20,
+  },
+  pencilBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: '#E6FBF6',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  detailsHelperNote: {
+    marginTop: 12,
+    fontSize: 12,
+    fontFamily: FontFamily.regular,
+    color: '#64748B',
+    lineHeight: 17,
+  },
+
+  // Change Requests Card
+  changeReqHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  changeReqCount: {
+    fontSize: 13.5,
+    fontFamily: FontFamily.bold,
+    color: '#0D9488',
+  },
+  changeReqItem: {
+    paddingVertical: 12,
+  },
+  changeReqTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  changeReqKicker: {
+    fontSize: 10.5,
+    fontFamily: FontFamily.bold,
+    color: '#0D9488',
+    letterSpacing: 0.5,
+  },
+  statusPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 10,
+  },
+  statusPillApproved: {
+    backgroundColor: '#CCFBF1',
+  },
+  statusPillRejected: {
+    backgroundColor: '#FEE2E2',
+  },
+  statusPillPending: {
+    backgroundColor: '#FEF3C7',
+  },
+  statusPillText: {
+    fontSize: 10.5,
+    fontFamily: FontFamily.bold,
+  },
+  changeReqField: {
+    fontSize: 14.5,
+    fontFamily: FontFamily.bold,
+    color: '#0B1E36',
+    textTransform: 'capitalize',
+    marginBottom: 6,
+  },
+  diffBox: {
+    backgroundColor: '#F1F5F9',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 6,
+  },
+  diffNewVal: {
     fontSize: 13,
-    fontWeight: '700',
-    letterSpacing: 0.8,
+    fontFamily: FontFamily.semiBold,
+    color: '#0B1E36',
   },
+  changeReqDate: {
+    fontSize: 12,
+    fontFamily: FontFamily.regular,
+    color: '#64748B',
+  },
+  officeNote: {
+    marginTop: 4,
+    fontSize: 12.5,
+    fontFamily: FontFamily.medium,
+  },
+
+  // Modules & Security List Card
+  modulesListCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    marginBottom: 14,
+    shadowColor: '#0B1E36',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  moduleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 13,
+  },
+  moduleCodeBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  moduleCodeText: {
+    fontSize: 13,
+    fontFamily: FontFamily.bold,
+  },
+  moduleRowLabel: {
+    flex: 1,
+    fontSize: 14.5,
+    fontFamily: FontFamily.semiBold,
+    color: '#0B1E36',
+  },
+  moduleRowSub: {
+    fontSize: 11.5,
+    fontFamily: FontFamily.regular,
+    color: '#64748B',
+    marginTop: 1,
+  },
+
+  // Sign out & Footer
+  signOutCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    paddingHorizontal: 18,
+    paddingVertical: 16,
+    marginBottom: 18,
+    shadowColor: '#0B1E36',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.03,
+    shadowRadius: 6,
+    elevation: 1,
+  },
+  signOutText: {
+    fontSize: 15,
+    fontFamily: FontFamily.bold,
+    color: '#DC2626',
+  },
+  footer: {
+    alignItems: 'center',
+    gap: 2,
+    paddingBottom: 12,
+  },
+  footerText: {
+    fontSize: 12.5,
+    fontFamily: FontFamily.medium,
+    color: '#64748B',
+    textAlign: 'center',
+  },
+  footerSubText: {
+    fontSize: 11.5,
+    fontFamily: FontFamily.regular,
+    color: '#94A3B8',
+    textAlign: 'center',
+  },
+
   // Modals
   modalBackdrop: {
     flex: 1,
+    backgroundColor: 'rgba(11, 30, 54, 0.55)',
     justifyContent: 'center',
-    padding: 16,
-    backgroundColor: 'rgba(15, 23, 42, 0.65)',
+    alignItems: 'center',
+    padding: 20,
   },
   modalCard: {
+    width: '100%',
+    maxWidth: 400,
     backgroundColor: '#FFFFFF',
-    borderRadius: 20,
+    borderRadius: 22,
     padding: 20,
-    position: 'relative',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.2,
-    shadowRadius: 20,
-    elevation: 8,
   },
   modalCloseBtn: {
     position: 'absolute',
-    top: 14,
-    right: 14,
-    padding: 6,
-    borderRadius: 14,
-    backgroundColor: '#F1F5F9',
+    right: 16,
+    top: 16,
     zIndex: 10,
+    padding: 4,
   },
   modalHeaderCenter: {
     alignItems: 'center',
     marginBottom: 16,
   },
   modalIconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#EFF6FF',
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+    backgroundColor: '#E6FBF6',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 8,
+    marginBottom: 10,
   },
   modalTitle: {
-    color: '#0F172A',
-    fontSize: 17,
-    fontWeight: '700',
+    fontSize: 18,
+    fontFamily: FontFamily.bold,
+    color: '#0B1E36',
     textAlign: 'center',
+    marginBottom: 4,
   },
   modalSubtitle: {
+    fontSize: 12.5,
+    fontFamily: FontFamily.regular,
     color: '#64748B',
-    fontSize: 12,
-    marginTop: 3,
     textAlign: 'center',
-    lineHeight: 17,
   },
   inputGroup: {
     marginBottom: 12,
@@ -2337,59 +1966,58 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   inputLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#475569',
-    textTransform: 'uppercase',
-    letterSpacing: 0.3,
+    fontSize: 12.5,
+    fontFamily: FontFamily.semiBold,
+    color: '#334155',
     marginBottom: 6,
   },
   inputWrapper: {
-    position: 'relative',
-    justifyContent: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F1F5F9',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
   },
   modalTextInput: {
-    minHeight: 46,
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
+    flex: 1,
+    backgroundColor: '#F1F5F9',
     borderRadius: 12,
-    paddingHorizontal: 12,
-    fontSize: 13.5,
-    color: '#0F172A',
-    backgroundColor: '#F8FAFC',
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    fontSize: 14,
+    fontFamily: FontFamily.medium,
+    color: '#0B1E36',
   },
   eyeBtn: {
-    position: 'absolute',
-    right: 12,
-    padding: 6,
+    paddingHorizontal: 12,
   },
   modalButtonsRow: {
     flexDirection: 'row',
     gap: 10,
-    marginTop: 14,
+    marginTop: 8,
   },
   modalBtn: {
     flex: 1,
-    minHeight: 44,
+    height: 46,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 10,
   },
   modalBtnCancel: {
     backgroundColor: '#F1F5F9',
   },
-  modalBtnSubmit: {
-    backgroundColor: '#1E3A8A',
-  },
   modalBtnCancelText: {
     color: '#475569',
-    fontSize: 13,
-    fontWeight: '700',
+    fontSize: 14,
+    fontFamily: FontFamily.bold,
+  },
+  modalBtnSubmit: {
+    backgroundColor: '#0B1E36',
   },
   modalBtnSubmitText: {
     color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '700',
+    fontSize: 14,
+    fontFamily: FontFamily.bold,
   },
 });

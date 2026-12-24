@@ -204,6 +204,28 @@ export interface StudentFeeDetails {
 }
 
 // Announcement Type from SDMS /api/announcements/student
+export interface AnnouncementAchievementStudent {
+  id?: number | string;
+  student_name: string;
+  branch?: string;
+  year_sem?: string;
+  roll_no?: string;
+  student_photo?: string;
+}
+
+export interface AnnouncementAchievementData {
+  id?: number | string;
+  hackathon_name?: string;
+  rank_title?: string;
+  topper_prize?: string;
+  student_name?: string;
+  branch?: string;
+  year_sem?: string;
+  roll_no?: string;
+  student_photo?: string;
+  students?: AnnouncementAchievementStudent[];
+}
+
 export interface Announcement {
   id: number;
   title: string;
@@ -211,6 +233,8 @@ export interface Announcement {
   priority: 'low' | 'medium' | 'high' | 'urgent';
   createdAt: string;
   category?: string;
+  announcement_type?: string;
+  achievement_data?: AnnouncementAchievementData;
   imageUrl?: string;
   attachmentUrl?: string;
 }

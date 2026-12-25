@@ -42,6 +42,11 @@ export interface ParentVerifyResponse {
   students?: any[];
 }
 
+export interface CollegeLookupResult {
+  college: string;
+  collegeCode?: string;
+}
+
 export interface ForgotPasswordVerifyResult {
   studentName: string;
   pinNumber: string;
@@ -350,6 +355,41 @@ export const authService = {
       newPassword,
     });
     return response.data;
+  },
+
+  /**
+   * Look up a student's college name by PIN / roll number for login screen branding.
+   * Silently returns null if not found or if the endpoint is unavailable.
+   */
+  async lookupCollegeByPin(pinNumber: string): Promise<CollegeLookupResult | null> {
+    const cleanPin = pinNumber.trim();
+    if (cleanPin.length < 4) return null;
+
+    const endpoints: Array<{ method: 'post' | 'get'; path: string }> = [
+      { method: 'post', path: '/students/college-lookup' },
+      { method: 'post', path: '/students/forgot-password/lookup' },
+    ];
+
+    for (const ep of endpoints) {
+      try {
+        const response =
+          ep.method === 'post'
+            ? await api.post(ep.path, { pinNumber: cleanPin })
+            : await api.get(ep.path, { params: { pinNumber: cleanPin } });
+        const raw = response?.data?.data || response?.data?.student || response?.data || {};
+        const college = String(raw.college || raw.college_name || raw.collegeName || '').trim();
+        const collegeCode = String(raw.collegeCode || raw.college_code || '').trim();
+        if (college) {
+          return { college, collegeCode: collegeCode || undefined };
+        }
+        return null;
+      } catch (err: any) {
+        if (!isMissingRouteError(err)) {
+          return null;
+        }
+      }
+    }
+    return null;
   },
 
   /**

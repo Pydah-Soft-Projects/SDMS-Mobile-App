@@ -1394,7 +1394,7 @@ function StudentDashboardView() {
               <View style={styles.heroActionsRight}>
                 <TouchableOpacity
                   style={styles.heroIconBtn}
-                  onPress={() => setShowIdModal(true)}
+                  onPress={() => navigateGuarded('/id-card')}
                   activeOpacity={0.8}
                 >
                   <Contact2 size={20} color="#FFFFFF" />

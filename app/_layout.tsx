@@ -244,7 +244,8 @@ function RootNavigation() {
       segments[0] === 'notice-detail' ||
       segments[0] === 'startup-factory' ||
       segments[0] === 'clubs' ||
-      segments[0] === 'club-detail';
+      segments[0] === 'club-detail' ||
+      segments[0] === 'id-card';
     const inAllowed = inTabsGroup || inOperation || inPayment || inHighlights;
 
     if (!isAuthenticated && !inAuthGroup) {
@@ -441,6 +442,7 @@ function RootNavigation() {
         <Stack.Screen name="startup-factory" options={{ headerShown: false }} />
         <Stack.Screen name="clubs" options={{ headerShown: false }} />
         <Stack.Screen name="club-detail" options={{ headerShown: false }} />
+        <Stack.Screen name="id-card" options={{ headerShown: false }} />
         <Stack.Screen name="payment/webview" options={{ headerShown: false }} />
         <Stack.Screen name="payment/receipt" options={{ headerShown: false }} />
       </Stack>

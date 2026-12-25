@@ -1114,9 +1114,10 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
             setTimeout(function() { isProgrammaticMove = false; }, 500);
           };
 
-          // Free OpenStreetMap tiles (no API key required) with Esri fallback
-          window.osmTileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            maxZoom: 19,
+          // Fast Carto Voyager tiles (WebView-friendly, no 403 referer blocks)
+          window.osmTileLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png', {
+            subdomains: 'abcd',
+            maxZoom: 18,
             keepBuffer: 2,
             updateWhenIdle: true,
             updateWhenZooming: false
@@ -1125,8 +1126,8 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
           window.osmTileLayer.on('tileerror', function() {
             if (!tileFallbackAdded) {
               tileFallbackAdded = true;
-              L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
-                maxZoom: 19,
+              L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                maxZoom: 18,
                 keepBuffer: 2,
                 updateWhenIdle: true,
                 updateWhenZooming: false

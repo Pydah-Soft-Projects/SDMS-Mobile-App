@@ -15,12 +15,15 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.pydahsoft.campobuddyy",
-      "buildNumber": "1"
+      "buildNumber": "1",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#FFFFFF"
+        "backgroundColor": "#1B2447"
       },
       "package": "com.pydahsoft.campobuddy",
       "googleServicesFile": "./google-services.json",
@@ -49,7 +52,9 @@
         "POST_NOTIFICATIONS",
         "WAKE_LOCK",
         "USE_BIOMETRIC",
-        "USE_FINGERPRINT"
+        "USE_FINGERPRINT",
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT"
       ]
     },
     "web": {

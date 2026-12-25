@@ -162,32 +162,34 @@ export const studentService = {
   async getAnnouncements(): Promise<Announcement[]> {
     logger.info('STUDENT_SERVICE', 'Fetching student announcements');
     try {
-      const response = await api.get('/announcements/student');
+      const response = await api.get('/announcements/student', { params: { limit: 100 } });
       const list = response.data?.data || response.data?.announcements || response.data || [];
 
       if (!Array.isArray(list)) return [];
 
-      return list
-        .filter((item: any) => !isExamRelated(item))
-        .map((item: any) => {
-          const rawImg =
-            item.image_url ||
-            item.imageUrl ||
-            (item.has_image ? `/api/announcements/${item.id}/image` : null) ||
-            item.attachment_url;
-          return {
-            id: item.id,
-            title: item.title,
-            content: item.content || item.description || '',
-            priority: item.priority || 'medium',
-            createdAt: item.created_at || item.createdAt || new Date().toISOString(),
-            category: item.category || 'General',
-            announcement_type: item.announcement_type || item.type || 'announcement',
-            achievement_data: item.achievement_data || undefined,
-            imageUrl: rawImg ? getStaticFileUrl(rawImg) : undefined,
-            attachmentUrl: item.attachment_url ? getStaticFileUrl(item.attachment_url) : undefined,
-          };
-        });
+      return list.map((item: any) => {
+        const rawImg =
+          item.image_url ||
+          item.imageUrl ||
+          (item.has_image ? `/api/announcements/${item.id}/image` : null) ||
+          item.attachment_url;
+        const rawFile = item.file_url || item.attachment_url || null;
+        return {
+          id: item.id,
+          title: item.title,
+          content: item.content || item.description || '',
+          priority: item.priority || 'medium',
+          createdAt: item.created_at || item.createdAt || new Date().toISOString(),
+          category: item.category || 'General',
+          announcement_type: item.announcement_type || item.type || 'announcement',
+          achievement_data: item.achievement_data || undefined,
+          circular_numbers: item.circular_numbers || undefined,
+          circular_signatory: item.circular_signatory || undefined,
+          circular_designation: item.circular_designation || undefined,
+          imageUrl: rawImg ? getStaticFileUrl(rawImg) : undefined,
+          attachmentUrl: rawFile ? getStaticFileUrl(rawFile) : undefined,
+        };
+      });
     } catch (e: any) {
       logger.warn('STUDENT_SERVICE', 'Failed to fetch announcements', e.message);
       return [];

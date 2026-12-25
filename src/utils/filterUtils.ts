@@ -59,7 +59,97 @@ export const isExamRelated = (item: any): boolean => {
   return false;
 };
 
+export const hasCircularNumber = (item: any): boolean => {
+  const nums = item?.circular_numbers;
+  if (!nums) return false;
+  if (typeof nums === 'string') {
+    const trimmed = nums.trim();
+    if (!trimmed) return false;
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (parsed && typeof parsed === 'object') {
+        return Object.values(parsed).some(Boolean);
+      }
+      return true;
+    } catch {
+      return true;
+    }
+  }
+  if (typeof nums === 'object') {
+    return Object.values(nums).some(Boolean);
+  }
+  return false;
+};
+
+/**
+ * Single source of truth for classifying announcement records:
+ * - 'notice'     -> Notice board (notices & circulars)
+ * - 'leaderboard'-> Leaderboard / Achievements
+ * - 'event'      -> Campus highlights (events)
+ * - 'announcement' -> Campus highlights (announcements)
+ * - 'other'      -> Polls, forms, etc.
+ */
+export type ClassifiedAnnouncementType =
+  | 'notice'
+  | 'leaderboard'
+  | 'event'
+  | 'announcement'
+  | 'other';
+
+export const classifyAnnouncement = (item: any): ClassifiedAnnouncementType => {
+  if (!item) return 'other';
+  const type = String(item.announcement_type || item.announcementType || '')
+    .trim()
+    .toLowerCase();
+
+  if (
+    type === 'achievement' ||
+    type === 'leaderboard' ||
+    type === 'leader_board' ||
+    type === 'leader board'
+  ) {
+    return 'leaderboard';
+  }
+
+  if (type === 'poll' || type === 'polls' || type === 'form' || type === 'forms') {
+    return 'other';
+  }
+
+  if (type === 'event' || type === 'events') {
+    return 'event';
+  }
+
+  if (
+    type === 'circular' ||
+    type === 'circulars' ||
+    type === 'notice' ||
+    type === 'notices' ||
+    type === 'announcement' ||
+    type === 'announcements' ||
+    hasCircularNumber(item)
+  ) {
+    return 'notice';
+  }
+
+  return 'notice';
+};
+
+export const isCircularItem = (item: any): boolean => {
+  if (!item) return false;
+  const type = String(item.announcement_type || item.announcementType || '')
+    .trim()
+    .toLowerCase();
+  if (type === 'circular' || type === 'circulars' || hasCircularNumber(item)) {
+    return true;
+  }
+  const title = String(item.title || '').trim();
+  return /\bcircular\b/i.test(title);
+};
+
 export default {
   isExamRelated,
+  hasCircularNumber,
+  classifyAnnouncement,
+  isCircularItem,
 };
 

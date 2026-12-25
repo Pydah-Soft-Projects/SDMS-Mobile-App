@@ -655,19 +655,20 @@ export default function StudentFeesView({
     setPaymentModalOpen(true);
   };
 
-  // Open Payment Modal for whole Year with editable per-head breakdown
+  // Open Payment Modal for whole Year with editable per-head breakdown (ACTIVE bills only)
   const openYearPaymentModal = (yr: number, yrTotals: any, yrInvoices: any[]) => {
-    const pendingInvoices = yrInvoices.filter((i: any) => i.balance > 0);
-    const firstPending = pendingInvoices[0];
+    const activeInvoices = yrInvoices.filter((i: any) => Number(i.activeDue) > 0);
+    if (activeInvoices.length === 0) return;
+    const firstActive = activeInvoices[0];
 
-    const headBreakdown = pendingInvoices.map((inv: any, idx: number) => ({
+    const headBreakdown = activeInvoices.map((inv: any, idx: number) => ({
       key: String(inv.id || inv._id || `${inv.feeHead?._id || inv.feeHead || inv.headTitle}-${idx}`),
       feeHeadId: inv.feeHead?._id || inv.feeHead,
       title: inv.headTitle || 'Fee Head',
       semester: inv.semester || 1,
       totalFee: Number(inv.totalFee) || 0,
       paid: Number(inv.paid) || 0,
-      balance: Number(inv.balance) || 0,
+      balance: Number(inv.activeDue) || 0,
     }));
 
     const initialAmounts: Record<string, string> = {};
@@ -677,28 +678,28 @@ export default function StudentFeesView({
       totalDue += h.balance;
     });
 
-    const headNames = pendingInvoices.map((i: any) => i.headTitle).filter(Boolean);
+    const headNames = activeInvoices.map((i: any) => i.headTitle).filter(Boolean);
     const feeDescriptionHeads =
       headNames.length > 3
         ? 'multiple feeheads'
-        : headNames.join(', ') || 'Academic Fees';
+        : headNames.join(', ') || 'Active Fees';
 
     setHeadPayAmounts(initialAmounts);
     setPaymentTarget({
-      title: `Year ${yr} Dues (${feeDescriptionHeads})`,
-      feeHeadId: firstPending?.feeHead?._id || firstPending?.feeHead,
+      title: `Year ${yr} Active Dues (${feeDescriptionHeads})`,
+      feeHeadId: firstActive?.feeHead?._id || firstActive?.feeHead,
       studentYear: yr,
-      semester: firstPending?.semester || 1,
+      semester: firstActive?.semester || 1,
       totalFee: yrTotals.totalFee,
       paid: yrTotals.paid,
-      balance: yrTotals.balance,
+      balance: totalDue,
       t1DueNum: 0,
       t2DueNum: 0,
-      remarks: `Year ${yr} Fee Payment`,
+      remarks: `Year ${yr} Active Fee Payment`,
       serviceRequestId: null,
       headBreakdown,
     });
-    setPayAmountInput(String(totalDue || yrTotals.balance));
+    setPayAmountInput(String(totalDue));
     setPaymentModalOpen(true);
   };
 
@@ -998,7 +999,7 @@ export default function StudentFeesView({
           ₹{formatNumber(activeYearTotals.paid)} of ₹{formatNumber(activeYearTotals.totalFee)} paid • {pt('Total due')}: ₹{formatNumber(activeYearTotals.balance)}
         </AppText>
 
-        {activeYearTotals.balance > 0 ? (
+        {activeYearTotals.activeDue > 0 ? (
           <>
             <TouchableOpacity
               style={styles.heroPayNowBtn}
@@ -1014,7 +1015,9 @@ export default function StudentFeesView({
         ) : (
           <View style={styles.heroClearedPill}>
             <CheckCircle2 size={14} color="#0B1E36" />
-            <AppText style={styles.heroClearedText}>{pt('All dues cleared')}</AppText>
+            <AppText style={styles.heroClearedText}>
+              {activeYearTotals.balance > 0 ? pt('No active dues') : pt('All dues cleared')}
+            </AppText>
           </View>
         )}
       </View>
@@ -1029,59 +1032,126 @@ export default function StudentFeesView({
           <AppText style={styles.breakdownYearLabel}>Year {activeBreakdownYear}</AppText>
         </View>
 
-        {activeYearInvoices.length > 0 ? (
-          <View style={styles.breakdownList}>
-            {activeYearInvoices.map((row: any, idx: number) => {
-              const isRowDue = row.balance > 0;
-              return (
-                <TouchableOpacity
-                  key={row.rowKey}
-                  style={[
-                    styles.breakdownRow,
-                    idx < activeYearInvoices.length - 1 && styles.breakdownRowDivider,
-                  ]}
-                  onPress={() => setSelectedFeeHead(row)}
-                  activeOpacity={0.78}
-                >
-                  <View style={{ flex: 1, paddingRight: 10 }}>
-                    <AppText style={styles.breakdownHeadName} numberOfLines={1}>
-                      {row.headTitle}
-                    </AppText>
-                    <AppText style={styles.breakdownHeadSub} numberOfLines={1}>
-                      Semester {row.semester || 1}
-                      {row.paid > 0 ? ` • Paid ₹${formatNumber(row.paid)}` : ''}
-                    </AppText>
-                    {Boolean(row.remarks && row.remarks !== 'Fee Structure') && (
-                      <AppText
-                        style={[styles.breakdownHeadSub, { color: '#475569', marginTop: 2 }]}
-                        numberOfLines={2}
-                      >
-                        {row.remarks}
-                      </AppText>
-                    )}
+        {activeYearInvoices.length > 0 ? (() => {
+          const activeRows = activeYearInvoices.filter((r: any) => Number(r.activeDue) > 0);
+          const upcomingRows = activeYearInvoices.filter(
+            (r: any) => Number(r.activeDue) <= 0 && Number(r.balance) > 0
+          );
+          const paidRows = activeYearInvoices.filter((r: any) => Number(r.balance) <= 0);
+          const activeSubtotal = activeRows.reduce(
+            (sum: number, r: any) => sum + (Number(r.activeDue) || 0),
+            0
+          );
+          const upcomingSubtotal = upcomingRows.reduce(
+            (sum: number, r: any) => sum + (Number(r.balance) || 0),
+            0
+          );
+
+          const renderBreakdownGroup = (
+            title: string,
+            dotColor: string,
+            subtotal: number | null,
+            rows: any[],
+            mode: 'active' | 'upcoming' | 'paid'
+          ) => {
+            if (rows.length === 0) return null;
+            return (
+              <View style={styles.breakdownGroup}>
+                <View style={styles.breakdownGroupHeader}>
+                  <View style={styles.breakdownGroupTitleWrap}>
+                    <View style={[styles.breakdownGroupDot, { backgroundColor: dotColor }]} />
+                    <AppText style={styles.breakdownGroupTitle}>{title}</AppText>
                   </View>
-                  <View style={{ alignItems: 'flex-end' }}>
-                    <AppText style={styles.breakdownAmount}>
-                      ₹{formatNumber(isRowDue ? row.balance : row.totalFee)}
+                  {subtotal !== null && (
+                    <AppText style={[styles.breakdownGroupSubtotal, { color: dotColor }]}>
+                      ₹{formatNumber(subtotal)}
                     </AppText>
-                    <AppText
+                  )}
+                </View>
+                {rows.map((row: any, idx: number) => {
+                  const displayAmt =
+                    mode === 'active'
+                      ? row.activeDue
+                      : mode === 'upcoming'
+                      ? row.balance
+                      : row.totalFee;
+                  return (
+                    <TouchableOpacity
+                      key={row.rowKey}
                       style={[
-                        styles.breakdownStatus,
-                        { color: row.activeDue > 0 ? '#C2410C' : isRowDue ? '#D97706' : '#0D9488' },
+                        styles.breakdownRow,
+                        idx < rows.length - 1 && styles.breakdownRowDivider,
                       ]}
+                      onPress={() => setSelectedFeeHead(row)}
+                      activeOpacity={0.78}
                     >
-                      {row.activeDue > 0
-                        ? `${pt('ACTIVE')}: ₹${formatNumber(row.activeDue)}`
-                        : isRowDue
-                        ? pt('UPCOMING')
-                        : pt('PAID')}
-                    </AppText>
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        ) : (
+                      <View style={{ flex: 1, paddingRight: 10 }}>
+                        <AppText style={styles.breakdownHeadName} numberOfLines={1}>
+                          {row.headTitle}
+                        </AppText>
+                        <AppText style={styles.breakdownHeadSub} numberOfLines={1}>
+                          Semester {row.semester || 1}
+                          {row.paid > 0 ? ` • Paid ₹${formatNumber(row.paid)}` : ''}
+                        </AppText>
+                        {Boolean(row.remarks && row.remarks !== 'Fee Structure') && (
+                          <AppText
+                            style={[styles.breakdownHeadSub, { color: '#475569', marginTop: 2 }]}
+                            numberOfLines={2}
+                          >
+                            {row.remarks}
+                          </AppText>
+                        )}
+                      </View>
+                      <View style={{ alignItems: 'flex-end' }}>
+                        <AppText style={styles.breakdownAmount}>
+                          ₹{formatNumber(displayAmt)}
+                        </AppText>
+                        <AppText
+                          style={[
+                            styles.breakdownStatus,
+                            { color: dotColor },
+                          ]}
+                        >
+                          {mode === 'active'
+                            ? pt('ACTIVE')
+                            : mode === 'upcoming'
+                            ? pt('UPCOMING')
+                            : pt('PAID')}
+                        </AppText>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            );
+          };
+
+          return (
+            <View style={styles.breakdownList}>
+              {renderBreakdownGroup(
+                pt('Active fees'),
+                '#C2410C',
+                activeSubtotal,
+                activeRows,
+                'active'
+              )}
+              {renderBreakdownGroup(
+                pt('Upcoming fees'),
+                '#D97706',
+                upcomingSubtotal,
+                upcomingRows,
+                'upcoming'
+              )}
+              {renderBreakdownGroup(
+                pt('Paid'),
+                '#0D9488',
+                null,
+                paidRows,
+                'paid'
+              )}
+            </View>
+          );
+        })() : (
           <AppText style={styles.emptyAccordionText}>
             {isParentTelugu
               ? `${activeBreakdownYear}వ సంవత్సరానికి ఫీజు వివరాలు లేవు.`
@@ -2093,7 +2163,45 @@ const styles = StyleSheet.create({
     color: '#0D9488',
   },
   breakdownList: {
-    gap: 2,
+    gap: 14,
+  },
+  breakdownGroup: {
+    borderRadius: 14,
+    backgroundColor: '#F8FAFC',
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    paddingBottom: 2,
+    borderWidth: 1,
+    borderColor: '#EEF2F7',
+  },
+  breakdownGroupHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+    paddingBottom: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+  },
+  breakdownGroupTitleWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  breakdownGroupDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  breakdownGroupTitle: {
+    fontSize: 12.5,
+    fontFamily: FontFamily.bold,
+    color: '#0B1E36',
+    letterSpacing: 0.2,
+  },
+  breakdownGroupSubtotal: {
+    fontSize: 12.5,
+    fontFamily: FontFamily.bold,
   },
   breakdownRow: {
     flexDirection: 'row',

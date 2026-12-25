@@ -1000,12 +1000,18 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
     initialBusPosRef.current = busCoords;
   }
 
-  // HTML content for Leaflet map inside WebView - Opens directly at the live bus location
+  // HTML content for Leaflet map inside WebView - Opens immediately at live bus or route stop/campus
   const leafletMapHtml = useMemo(() => {
-    const startBus = initialBusPosRef.current || busCoords;
-    if (!startBus) return '';
-    const busLat = startBus.lat;
-    const busLng = startBus.lng;
+    const startBus = initialBusPosRef.current || busCoords || stopCoords || originCoords || campusCoords;
+    if (
+      !startBus ||
+      !Number.isFinite(Number(startBus.lat)) ||
+      !Number.isFinite(Number(startBus.lng))
+    ) {
+      return '';
+    }
+    const busLat = Number(startBus.lat);
+    const busLng = Number(startBus.lng);
     const stopLat = stopCoords ? stopCoords.lat : busLat;
     const stopLng = stopCoords ? stopCoords.lng : busLng;
     const campusLat = campusCoords.lat;
@@ -1026,8 +1032,14 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
       <html>
       <head>
         <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-        <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-        <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+        <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+        <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+        <script>
+          if (typeof L === 'undefined') {
+            document.write('<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />');
+            document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"><\\/script>');
+          }
+        </script>
         <style>
           * { margin: 0; padding: 0; box-sizing: border-box; }
           html, body, #map { width: 100%; height: 100%; background: #f8fafc; touch-action: none; overscroll-behavior: none; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
@@ -1048,6 +1060,11 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
       <body>
         <div id="map"></div>
         <script>
+          window.onerror = function(msg, src, line) {
+            if (window.ReactNativeWebView) {
+              window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'map_error', msg: String(msg), line: line }));
+            }
+          };
           var stagePoints = ${JSON.stringify(routePoints)};
           var routePoints = stagePoints.slice();
           var currentBusPos = [${busLat}, ${busLng}];
@@ -1060,12 +1077,12 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
           var map = L.map('map', {
             zoomControl: false,
             attributionControl: false,
-            preferCanvas: false,
+            preferCanvas: true,
             inertia: true,
             inertiaDeceleration: 2400,
             inertiaMaxSpeed: 1500,
             zoomAnimation: true,
-            fadeAnimation: true
+            fadeAnimation: false
           }).setView([${busLat}, ${busLng}], 16);
 
           var mapEl = document.getElementById('map');
@@ -1097,12 +1114,25 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
             setTimeout(function() { isProgrammaticMove = false; }, 500);
           };
 
+          // Free OpenStreetMap tiles (no API key required) with Esri fallback
           window.osmTileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 19,
-            keepBuffer: 8,
-            updateWhenIdle: false,
+            keepBuffer: 2,
+            updateWhenIdle: true,
             updateWhenZooming: false
           }).addTo(map);
+          var tileFallbackAdded = false;
+          window.osmTileLayer.on('tileerror', function() {
+            if (!tileFallbackAdded) {
+              tileFallbackAdded = true;
+              L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+                maxZoom: 19,
+                keepBuffer: 2,
+                updateWhenIdle: true,
+                updateWhenZooming: false
+              }).addTo(map);
+            }
+          });
 
           // Load road-snapped path silently for smooth bus animation (without drawing a route line)
           if (stagePoints.length >= 2) {
@@ -1536,7 +1566,17 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
       </body>
       </html>
     `;
-  }, [stopCoords, campusCoords, originCoords, allRouteStages, activePass?.routeId, activePass?.stopName]);
+  }, [
+    stopCoords?.lat,
+    stopCoords?.lng,
+    campusCoords.lat,
+    campusCoords.lng,
+    originCoords?.lat,
+    originCoords?.lng,
+    allRouteStages.length,
+    activePass?.routeId,
+    activePass?.stopName,
+  ]);
 
   // Open Phone call
   const handleCallDriver = (phone?: string) => {
@@ -1795,17 +1835,20 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
             <RNWebView
               ref={webViewRef}
               originWhitelist={['*']}
-              source={{ html: leafletMapHtml }}
+              source={{ html: leafletMapHtml, baseUrl: 'https://sdms.pydah.edu.in' }}
               style={styles.webViewMap}
               javaScriptEnabled={true}
               domStorageEnabled={true}
+              cacheEnabled={true}
+              mixedContentMode="always"
               scrollEnabled={false}
               nestedScrollEnabled={true}
-              androidLayerType="hardware"
               onMessage={(event: any) => {
                 try {
                   const payload = JSON.parse(event?.nativeEvent?.data || '{}');
-                  if (payload.type === 'manual_map_move') {
+                  if (payload.type === 'map_error') {
+                    console.warn('Leaflet map JS error:', payload.msg, 'line:', payload.line);
+                  } else if (payload.type === 'manual_map_move') {
                     isManualMapMoveRef.current = true;
                     setIsManualMapMove(true);
                   } else if (payload.type === 'map_touch') {

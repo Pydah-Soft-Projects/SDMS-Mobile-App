@@ -44,6 +44,7 @@ import CustomInput from '../../src/components/CustomInput';
 import CustomButton from '../../src/components/CustomButton';
 import SweetAlert from '../../src/components/SweetAlert';
 import AuthLanguageSelector from '../../src/components/AuthLanguageSelector';
+import CampoAuroraBackground from '../../src/components/CampoAuroraBackground';
 import { useLoginLanguage, AUTH_TRANSLATIONS, AuthTextKey } from '../../src/utils/loginLanguage';
 import { FontFamily } from '../../src/theme/typography';
 
@@ -453,7 +454,7 @@ export default function LoginScreen() {
           showsVerticalScrollIndicator={false}
           bounces={false}
         >
-          {/* Top Navy Hero Branding (50% idle height, hidden while typing so card touches full top) */}
+          {/* Top Animated Aurora Hero Branding (50% idle height, hidden while typing so card touches full top) */}
           {!isKeyboardVisible && (
             <View
               style={[
@@ -462,9 +463,11 @@ export default function LoginScreen() {
                   height: idleHeroHeight,
                   paddingTop: Math.max(insets.top, 20),
                   paddingBottom: 16,
+                  overflow: 'hidden',
                 },
               ]}
             >
+              <CampoAuroraBackground />
               <View style={styles.heroBrandingInner}>
                 <Image
                   source={require('../../assets/campo-logo-white.png')}

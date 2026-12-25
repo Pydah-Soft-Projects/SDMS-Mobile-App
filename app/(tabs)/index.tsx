@@ -82,7 +82,11 @@ import {
 import logger from '../../src/utils/logger';
 import { getStaticFileUrl } from '../../src/config/api';
 import api from '../../src/config/api';
-import { isExamRelated } from '../../src/utils/filterUtils';
+import {
+  classifyAnnouncement,
+  isCircularItem,
+  isExamRelated,
+} from '../../src/utils/filterUtils';
 import { FontFamily } from '../../src/theme/typography';
 
 function parseTimeToMinutes(t?: string | null): number | null {
@@ -106,6 +110,85 @@ function formatShortTime(t?: string | null): string {
   const m = mins % 60;
   const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
   return `${h12}:${m < 10 ? '0' : ''}${m}`;
+}
+
+function examGradeToPoints(gradeRaw: any, totalMarksRaw: any): number | null {
+  const g = String(gradeRaw || '').trim().toUpperCase();
+  const map: Record<string, number> = {
+    O: 10,
+    S: 10,
+    'A+': 9,
+    A: 8,
+    'B+': 7,
+    B: 6,
+    C: 5,
+    D: 4,
+    P: 5,
+    F: 0,
+    AB: 0,
+  };
+  if (g in map) return map[g];
+  const m = Number(totalMarksRaw);
+  if (!Number.isFinite(m)) return null;
+  if (m >= 90) return 10;
+  if (m >= 80) return 9;
+  if (m >= 70) return 8;
+  if (m >= 60) return 7;
+  if (m >= 50) return 6;
+  if (m >= 40) return 5;
+  return 0;
+}
+
+function computeExamSgpa(rows: any[]): string | null {
+  let weighted = 0;
+  let totalCredits = 0;
+  for (const r of rows) {
+    const pts = examGradeToPoints(r.grade || r.result, r.totalMarks ?? r.marksObtained);
+    const cr = Number(r.subCredits ?? r.credits ?? 0);
+    if (pts != null && cr > 0) {
+      weighted += pts * cr;
+      totalCredits += cr;
+    }
+  }
+  if (totalCredits === 0) return null;
+  return (weighted / totalCredits).toFixed(2);
+}
+
+function parseExamDeskDate(value: any, endOfDay = false): Date | null {
+  if (!value) return null;
+  const raw = String(value).trim();
+  if (!raw || /^(TBD|TBA|NULL|UNDEFINED|—)$/i.test(raw)) return null;
+  const dateOnly = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const date = dateOnly
+    ? new Date(
+        Number(dateOnly[1]),
+        Number(dateOnly[2]) - 1,
+        Number(dateOnly[3]),
+        endOfDay ? 23 : 0,
+        endOfDay ? 59 : 0,
+        endOfDay ? 59 : 0
+      )
+    : new Date(raw);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function formatExamDeskDate(value: any, includeWeekday = false): string {
+  const d = parseExamDeskDate(value);
+  if (!d) return '';
+  return d.toLocaleDateString('en-IN', {
+    ...(includeWeekday ? { weekday: 'short' } : {}),
+    day: 'numeric',
+    month: 'short',
+  });
+}
+
+function getExamDaysFromToday(value: any): number | null {
+  const target = parseExamDeskDate(value);
+  if (!target) return null;
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const targetStart = new Date(target.getFullYear(), target.getMonth(), target.getDate()).getTime();
+  return Math.round((targetStart - todayStart) / (1000 * 60 * 60 * 24));
 }
 
 export default function DashboardScreen() {
@@ -149,6 +232,11 @@ function StudentDashboardView() {
   const [hasHostelAccount, setHasHostelAccount] = useState(false);
   const [timetableEntries, setTimetableEntries] = useState<any[]>([]);
   const [internalMarks, setInternalMarks] = useState<any[]>([]);
+  const [emsExams, setEmsExams] = useState<any[]>([]);
+  const [emsMarks, setEmsMarks] = useState<any[]>([]);
+  const [assignments, setAssignments] = useState<any[]>([]);
+  const [polls, setPolls] = useState<any[]>([]);
+  const [feedbackPublications, setFeedbackPublications] = useState<any[]>([]);
   const [timeTick, setTimeTick] = useState(0);
   const [classBirthdays, setClassBirthdays] = useState<
     Array<{ id: number; studentName: string; pinNo?: string; alreadyWished?: boolean }>
@@ -167,6 +255,7 @@ function StudentDashboardView() {
   const [searchQuery, setSearchQuery] = useState('');
   const [showRestrictionModal, setShowRestrictionModal] = useState(false);
   const [activeHighlightIdx, setActiveHighlightIdx] = useState(0);
+  const [activeSpotlightIdx, setActiveSpotlightIdx] = useState(0);
   const [failedEventImages, setFailedEventImages] = useState<Record<string, boolean>>({});
   const [activeAchievementId, setActiveAchievementId] = useState<number | null>(null);
 
@@ -202,6 +291,11 @@ function StudentDashboardView() {
         ttRes,
         bdayRes,
         marksRes,
+        emsExamsRes,
+        emsMarksRes,
+        assignmentsRes,
+        pollsRes,
+        feedbackRes,
       ] = await Promise.allSettled([
         admissionNo ? studentService.getProfile(admissionNo) : Promise.resolve(null),
         studentService.getAttendance(),
@@ -226,6 +320,11 @@ function StudentDashboardView() {
           .catch(() => null),
         api.get('/students/class-birthdays').catch(() => null),
         api.get('/internal-marks/student/me').catch(() => null),
+        api.get('/examinations/my-exams-and-fees').catch(() => null),
+        api.get('/examinations/my-marks').catch(() => null),
+        api.get('/academic-content', { params: { type: 'assignment' } }).catch(() => null),
+        api.get('/polls/student').catch(() => null),
+        api.get('/student-feedback/publications').catch(() => null),
       ]);
 
       if (profRes.status === 'fulfilled' && profRes.value) {
@@ -304,6 +403,40 @@ function StudentDashboardView() {
       } else {
         setInternalMarks([]);
       }
+      if (emsExamsRes.status === 'fulfilled' && emsExamsRes.value?.data) {
+        const eList = emsExamsRes.value.data?.exams || [];
+        setEmsExams(Array.isArray(eList) ? eList : []);
+      } else {
+        setEmsExams([]);
+      }
+      if (emsMarksRes.status === 'fulfilled' && emsMarksRes.value?.data) {
+        const emList = emsMarksRes.value.data?.data || [];
+        setEmsMarks(Array.isArray(emList) ? emList : []);
+      } else {
+        setEmsMarks([]);
+      }
+      if (assignmentsRes.status === 'fulfilled' && assignmentsRes.value?.data) {
+        const aList = assignmentsRes.value.data?.data || [];
+        setAssignments(Array.isArray(aList) ? aList : []);
+      } else {
+        setAssignments([]);
+      }
+      if (pollsRes.status === 'fulfilled' && pollsRes.value?.data) {
+        const pList = pollsRes.value.data?.data || [];
+        setPolls(Array.isArray(pList) ? pList : []);
+      } else {
+        setPolls([]);
+      }
+      if (feedbackRes.status === 'fulfilled' && feedbackRes.value?.data) {
+        const fbList =
+          feedbackRes.value.data?.data ||
+          feedbackRes.value.data?.publications ||
+          feedbackRes.value.data ||
+          [];
+        setFeedbackPublications(Array.isArray(fbList) ? fbList : []);
+      } else {
+        setFeedbackPublications([]);
+      }
     } catch (e: any) {
       logger.error('STUDENT_DASHBOARD', 'Failed to load SDMS student data', e.message);
     } finally {
@@ -325,6 +458,23 @@ function StudentDashboardView() {
         .getFeeDetails(admissionNo)
         .then((res) => {
           if (!cancelled && res) setFeeDetails(res);
+        })
+        .catch(() => { });
+      api
+        .get('/polls/student')
+        .then((res) => {
+          if (!cancelled && Array.isArray(res?.data?.data)) {
+            setPolls(res.data.data);
+          }
+        })
+        .catch(() => { });
+      api
+        .get('/student-feedback/publications')
+        .then((res) => {
+          const fbList = res?.data?.data || res?.data?.publications || res?.data || [];
+          if (!cancelled && Array.isArray(fbList)) {
+            setFeedbackPublications(fbList);
+          }
         })
         .catch(() => { });
       return () => {
@@ -462,21 +612,22 @@ function StudentDashboardView() {
 
   const noticeItems = useMemo(() => {
     return (announcements || [])
-      .filter(
-        (a) =>
-          !isExamRelated(a) &&
-          String(a.announcement_type || '').toLowerCase() !== 'achievement'
-      )
+      .filter((a) => classifyAnnouncement(a) === 'notice')
       .slice(0, 3)
-      .map((a) => ({
-        id: a.id,
-        title: a.title,
-        subtitle: `${a.category || 'Notice'} • ${a.createdAt
-          ? new Date(a.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-          : 'Recent'
-          }`,
-        raw: a,
-      }));
+      .map((a) => {
+        const isCircular = isCircularItem(a);
+        const typeLabel = isCircular ? 'Circular' : 'Notice';
+        return {
+          id: a.id,
+          badge: isCircular ? 'PDF' : 'NEW',
+          title: a.title,
+          subtitle: `${(a as any).circular_designation || a.category || typeLabel} • ${a.createdAt
+            ? new Date(a.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+            : 'Recent'
+            }`,
+          raw: a,
+        };
+      });
   }, [announcements]);
 
   const todayAnnouncement = useMemo(() => {
@@ -502,21 +653,58 @@ function StudentDashboardView() {
     );
   }, [announcements]);
 
+  const isEnabled = (key: string) => {
+    if (!layoutSettings || Object.keys(layoutSettings).length === 0) return true;
+    if (key === 'fees') return layoutSettings.pay !== false && layoutSettings.fees !== false;
+    return layoutSettings[key] !== false;
+  };
+
   const eventItems = useMemo(() => {
-    return (events || [])
-      .filter((e) => !isExamRelated(e))
-      .slice(0, 6)
-      .map((e) => ({
-        id: e.id,
-        title: e.title,
-        category: String(e.event_type || 'EVENT').toUpperCase(),
-        dateText: e.event_date
-          ? new Date(e.event_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-          : 'Upcoming',
-        venue: e.venue || e.location || 'Campus',
-        raw: e,
-      }));
-  }, [events]);
+    const mappedEvents = isEnabled('events')
+      ? (events || [])
+          .filter((e) => !isExamRelated(e))
+          .map((e) => {
+            const rawCat = String(e.event_type || 'EVENT').toUpperCase();
+            return {
+              id: `event-${e.id}`,
+              itemId: String(e.id),
+              kind: 'event' as const,
+              title: e.title,
+              category: rawCat === 'EVENT' ? 'EVENT' : `EVENT · ${rawCat}`,
+              dateText: e.event_date
+                ? new Date(e.event_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+                : 'Upcoming',
+              venue: e.venue || e.location || 'Campus',
+              cta: 'Register',
+              sortTime: new Date(e.event_date || e.createdAt || 0).getTime(),
+              raw: e,
+            };
+          })
+      : [];
+
+    const mappedAnnouncements = isEnabled('events')
+      ? (announcements || [])
+          .filter((a) => !isExamRelated(a) && classifyAnnouncement(a) === 'event')
+          .map((a) => ({
+            id: `announcement-${a.id}`,
+            itemId: String(a.id),
+            kind: 'event' as const,
+            title: a.title,
+            category: 'EVENT',
+            dateText: a.createdAt
+              ? new Date(a.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+              : 'Upcoming',
+            venue: a.category || 'Campus',
+            cta: 'View',
+            sortTime: new Date(a.createdAt || 0).getTime(),
+            raw: a,
+          }))
+      : [];
+
+    return [...mappedEvents, ...mappedAnnouncements]
+      .sort((a, b) => b.sortTime - a.sortTime)
+      .slice(0, 6);
+  }, [events, announcements, layoutSettings]);
 
   const achievementItems = useMemo(() => {
     const items: Array<{
@@ -527,7 +715,13 @@ function StudentDashboardView() {
 
     announcements.forEach((announcement) => {
       const data = announcement.achievement_data;
-      if (String(announcement.announcement_type || '').toLowerCase() !== 'achievement' || !data) return;
+      const type = String(announcement.announcement_type || '').trim().toLowerCase();
+      const isLeaderboardType =
+        type === 'achievement' ||
+        type === 'leaderboard' ||
+        type === 'leader_board' ||
+        type === 'leader board';
+      if (!isLeaderboardType || !data) return;
 
       const students = data.students?.length
         ? data.students
@@ -584,11 +778,326 @@ function StudentDashboardView() {
     return Boolean(student?.email && (student?.phone || student?.student_mobile));
   }, [student]);
 
-  const isEnabled = (key: string) => {
-    if (!layoutSettings || Object.keys(layoutSettings).length === 0) return true;
-    if (key === 'fees') return layoutSettings.pay !== false && layoutSettings.fees !== false;
-    return layoutSettings[key] !== false;
-  };
+  const examDesk = useMemo(() => {
+    type ExamDeskRow = {
+      key: string;
+      tag: string;
+      tagBg: string;
+      tagColor: string;
+      meta?: string;
+      metaColor?: string;
+      title: string;
+      subtitle: string;
+      ctaLabel: string;
+      ctaVariant: 'mint' | 'navy';
+      route: any;
+    };
+
+    const rows: ExamDeskRow[] = [];
+
+    // 1. Countdown Banner: prioritize real upcoming exam subject date -> open registration close -> pending assignment due -> academicSummary.upcomingExam
+    let countdown: { num: string; label: string } | null = null;
+    const now = new Date();
+    const upcomingExamDates: Array<{ days: number; label: string }> = [];
+
+    for (const exam of emsExams) {
+      const subjects = Array.isArray(exam?.subjects) ? exam.subjects : [];
+      const examLabel = String(exam?.name || exam?.title || exam?.type || 'exams').trim();
+      for (const sub of subjects) {
+        const d = getExamDaysFromToday(sub?.examDate);
+        if (d !== null && d >= 0) {
+          upcomingExamDates.push({ days: d, label: examLabel });
+        }
+      }
+    }
+
+    if (upcomingExamDates.length > 0) {
+      upcomingExamDates.sort((a, b) => a.days - b.days);
+      const next = upcomingExamDates[0];
+      countdown = {
+        num: String(next.days),
+        label:
+          next.days === 0
+            ? `${next.label} starts today`
+            : `${next.days === 1 ? 'day' : 'days'} to ${next.label}`,
+      };
+    }
+
+    if (!countdown) {
+      const openRegDates: Array<{ days: number; label: string }> = [];
+      for (const exam of emsExams) {
+        if (exam?.alreadyApplied) continue;
+        const start = parseExamDeskDate(exam?.applicationStartDate);
+        const end = parseExamDeskDate(exam?.applicationEndDate, true);
+        if (start && now < start) continue;
+        if (!end || now > end) continue;
+        const d = getExamDaysFromToday(exam?.applicationEndDate);
+        if (d !== null && d >= 0) {
+          openRegDates.push({
+            days: d,
+            label: String(exam?.name || exam?.title || 'exam registration').trim(),
+          });
+        }
+      }
+      if (openRegDates.length > 0) {
+        openRegDates.sort((a, b) => a.days - b.days);
+        const next = openRegDates[0];
+        countdown = {
+          num: String(next.days),
+          label:
+            next.days === 0
+              ? `Last day · ${next.label}`
+              : `${next.days === 1 ? 'day' : 'days'} left for ${next.label}`,
+        };
+      }
+    }
+
+    if (!countdown) {
+      const upcomingAssignments: Array<{ days: number; title: string }> = [];
+      for (const a of assignments) {
+        const submitted = Boolean(a?.submission?.submitted_at || a?.submission?.file_url);
+        if (submitted) continue;
+        const d = getExamDaysFromToday(a?.due_date);
+        if (d !== null && d >= 0) {
+          upcomingAssignments.push({
+            days: d,
+            title: String(a?.title || 'assignment').trim(),
+          });
+        }
+      }
+      if (upcomingAssignments.length > 0) {
+        upcomingAssignments.sort((a, b) => a.days - b.days);
+        const next = upcomingAssignments[0];
+        countdown = {
+          num: String(next.days),
+          label:
+            next.days === 0
+              ? `${next.title} due today`
+              : `${next.days === 1 ? 'day' : 'days'} to ${next.title}`,
+        };
+      }
+    }
+
+    if (!countdown && academicSummary?.upcomingExam) {
+      countdown = {
+        num: student?.current_semester ? String(student.current_semester) : '—',
+        label: String(academicSummary.upcomingExam),
+      };
+    }
+
+    // 2. RESULTS row (latest published semester from EMS marks)
+    if (emsMarks.length > 0) {
+      const seenMarks = new Set<string>();
+      const grouped = new Map<string, { label: string; sortKey: string; rows: any[] }>();
+      for (const m of emsMarks) {
+        const code = String(m?.subjectCode || m?.subName || m?.subjectName || '')
+          .trim()
+          .toUpperCase();
+        const yr = Number(m?.subYear ?? m?.yearOfStudy ?? 0);
+        const sem = Number(m?.subSem ?? m?.semester ?? 0);
+        const dedupeKey = `${yr}::${sem}::${code}`;
+        if (code && seenMarks.has(dedupeKey)) continue;
+        if (code) seenMarks.add(dedupeKey);
+
+        const groupKey = yr && sem ? `Y${yr}-S${sem}` : sem ? `S${sem}` : 'All';
+        const label = sem
+          ? `Semester ${sem} results published`
+          : 'Latest results published';
+        const sortKey = `${String(yr).padStart(2, '0')}-${String(sem).padStart(2, '0')}`;
+        const existing = grouped.get(groupKey);
+        if (existing) {
+          existing.rows.push(m);
+        } else {
+          grouped.set(groupKey, { label, sortKey, rows: [m] });
+        }
+      }
+
+      const latest = Array.from(grouped.values()).sort((a, b) =>
+        b.sortKey.localeCompare(a.sortKey)
+      )[0];
+
+      if (latest && latest.rows.length > 0) {
+        const sgpa = computeExamSgpa(latest.rows);
+        const passedCount = latest.rows.filter((m) => {
+          const res = String(m?.result || m?.status || '').toUpperCase();
+          return (
+            res === 'PASS' ||
+            res === 'P' ||
+            (examGradeToPoints(m?.grade, m?.totalMarks ?? m?.marksObtained) ?? 0) > 0
+          );
+        }).length;
+
+        const latestDateRaw = latest.rows
+          .map((m) => m?.publishedAt || m?.published_at || m?.declaredAt || m?.updatedAt || m?.createdAt)
+          .find(Boolean);
+        const latestDateText = latestDateRaw ? formatExamDeskDate(latestDateRaw) : '';
+        const daysSincePublished = latestDateRaw ? getExamDaysFromToday(latestDateRaw) : null;
+        const isRecent =
+          daysSincePublished !== null && daysSincePublished <= 0 && daysSincePublished >= -14;
+
+        const subParts: string[] = [];
+        if (sgpa) subParts.push(`SGPA ${sgpa}`);
+        else subParts.push(`${passedCount}/${latest.rows.length} passed`);
+        if (latestDateText) subParts.push(`published ${latestDateText}`);
+
+        rows.push({
+          key: 'ems-latest-result',
+          tag: 'RESULTS',
+          tagBg: '#CCFBF1',
+          tagColor: '#0F766E',
+          meta: isRecent ? 'New' : undefined,
+          metaColor: '#0F766E',
+          title: latest.label,
+          subtitle: subParts.join(' · '),
+          ctaLabel: 'View',
+          ctaVariant: 'mint',
+          route: '/(tabs)/exams',
+        });
+      }
+    }
+
+    // 3. ASSIGNMENT rows (up to 2 soonest pending assignments)
+    if (isEnabled('assignments') && assignments.length > 0) {
+      const pending = assignments
+        .filter((a) => !(a?.submission?.submitted_at || a?.submission?.file_url))
+        .map((a) => ({
+          item: a,
+          days: getExamDaysFromToday(a?.due_date),
+        }))
+        .sort((a, b) => {
+          if (a.days === null && b.days === null) return 0;
+          if (a.days === null) return 1;
+          if (b.days === null) return -1;
+          return a.days - b.days;
+        })
+        .slice(0, 2);
+
+      for (const { item, days } of pending) {
+        let meta = '';
+        let metaColor = '#64748B';
+        if (days === 0) {
+          meta = 'Today';
+          metaColor = '#B91C1C';
+        } else if (days === 1) {
+          meta = 'Tomorrow';
+          metaColor = '#B91C1C';
+        } else if (days !== null && days < 0) {
+          meta = 'Overdue';
+          metaColor = '#B91C1C';
+        } else if (item?.due_date) {
+          meta = formatExamDeskDate(item.due_date, true);
+        }
+
+        const facultyName =
+          item?.faculty_name ||
+          item?.created_by_name ||
+          item?.teacher_name ||
+          item?.uploaded_by_name ||
+          '';
+        const subText = [item?.subject_name || 'Course assignment', facultyName]
+          .filter(Boolean)
+          .join(' · ');
+
+        rows.push({
+          key: `assignment-${item?.id}`,
+          tag: 'ASSIGNMENT',
+          tagBg: '#FCE7F3',
+          tagColor: '#BE185D',
+          meta: meta || undefined,
+          metaColor,
+          title: item?.title || 'Assignment',
+          subtitle: subText,
+          ctaLabel: 'Submit',
+          ctaVariant: 'navy',
+          route: '/student-module/assignments',
+        });
+      }
+    }
+
+    // 4. REGISTRATION rows (open, not-yet-applied exams from EMS)
+    const openExams = emsExams
+      .filter((exam) => {
+        if (!exam || exam.alreadyApplied) return false;
+        const start = parseExamDeskDate(exam.applicationStartDate);
+        const end = parseExamDeskDate(exam.applicationEndDate, true);
+        if (start && now < start) return false;
+        if (end && now > end) return false;
+        return Boolean(end || exam.hasPendingApplication || exam.canApply);
+      })
+      .slice(0, 2);
+
+    for (const exam of openExams) {
+      const endText = exam.applicationEndDate
+        ? `By ${formatExamDeskDate(exam.applicationEndDate)}`
+        : undefined;
+      const examTypeRaw = String(
+        exam?.openTypes?.[0] || exam?.allowedTypes?.[0] || exam?.type || 'Regular'
+      )
+        .replace(/_/g, ' ')
+        .toLowerCase();
+      const examTypeLabel = examTypeRaw.charAt(0).toUpperCase() + examTypeRaw.slice(1);
+      const lateFeeText = exam.lateFeeStartDate
+        ? `late fee from ${formatExamDeskDate(exam.lateFeeStartDate)}`
+        : '';
+      const subParts = [examTypeLabel, lateFeeText].filter(Boolean);
+
+      rows.push({
+        key: `exam-reg-${exam.id}`,
+        tag: 'REGISTRATION',
+        tagBg: '#FFEDD5',
+        tagColor: '#C2410C',
+        meta: endText,
+        metaColor: '#64748B',
+        title: exam.name || exam.title || 'Exam registration',
+        subtitle: subParts.join(' · '),
+        ctaLabel: 'Register',
+        ctaVariant: 'navy',
+        route: '/(tabs)/exams',
+      });
+    }
+
+    // 5. Fallback to internal marks / exam notices only when primary sections have no rows
+    if (rows.length === 0) {
+      internalMarks.slice(0, 2).forEach((mark: any, idx: number) => {
+        const obtained = Number(mark.marks_obtained ?? mark.marks ?? 0);
+        const max = Number(mark.max_marks ?? mark.total_marks ?? 100);
+        rows.push({
+          key: `internal-${mark.id || idx}`,
+          tag: (mark.exam_type || mark.exam_name || 'CIE').toUpperCase(),
+          tagBg: '#CCFBF1',
+          tagColor: '#0F766E',
+          meta: mark.semester ? `Sem ${mark.semester}` : undefined,
+          metaColor: '#64748B',
+          title: mark.subject_name || mark.subject || 'Subject',
+          subtitle: `Score: ${obtained} / ${max}`,
+          ctaLabel: 'View',
+          ctaVariant: 'mint',
+          route: '/(tabs)/exams',
+        });
+      });
+
+      announcements
+        .filter((a) => isExamRelated(a))
+        .slice(0, 2)
+        .forEach((ex: any, idx: number) => {
+          rows.push({
+            key: `exam-notice-${ex.id || idx}`,
+            tag: 'EXAM',
+            tagBg: '#FFEDD5',
+            tagColor: '#C2410C',
+            meta: ex.createdAt ? formatExamDeskDate(ex.createdAt) : undefined,
+            metaColor: '#64748B',
+            title: ex.title,
+            subtitle: ex.category || 'Examination notice',
+            ctaLabel: 'View',
+            ctaVariant: 'navy',
+            route: '/(tabs)/exams',
+          });
+        });
+    }
+
+    return { countdown, rows };
+  }, [emsExams, emsMarks, assignments, academicSummary, internalMarks, announcements, student?.current_semester, layoutSettings]);
   const attentionItems = useMemo(() => {
     const items: Array<{ key: string; title: string; subtitle: string; cta: string; route: any }> = [];
     if (!isRegistrationCompleted && isEnabled('semester-registration')) {
@@ -618,8 +1127,65 @@ function StudentDashboardView() {
         route: '/(tabs)/profile',
       });
     }
-    return items.slice(0, 4);
-  }, [isRegistrationCompleted, feeDueAmount, isProfileVerified, layoutSettings]);
+    if (isEnabled('polls') && Array.isArray(polls) && polls.length > 0) {
+      polls
+        .filter((p) => p && !p.has_voted)
+        .forEach((p) => {
+          const endText = p.end_time ? formatExamDeskDate(p.end_time) : '';
+          items.push({
+            key: `poll-${p.id}`,
+            title: p.question || p.title || 'New campus poll',
+            subtitle: endText ? `Campus poll • Closes ${endText}` : 'Campus poll • Cast your vote',
+            cta: 'Vote',
+            route: {
+              pathname: '/(tabs)/announcements',
+              params: { tab: 'polls', id: String(p.id), type: 'poll' },
+            },
+          });
+        });
+    }
+    if (isEnabled('feedback') && Array.isArray(feedbackPublications) && feedbackPublications.length > 0) {
+      feedbackPublications
+        .filter((pub) => pub && pub.status !== 'closed' && pub.status !== 'scheduled')
+        .forEach((pub) => {
+          const subjects: any[] = Array.isArray(pub.subjects) ? pub.subjects : [];
+          const submittedNames = new Set(
+            (Array.isArray(pub.submittedSubjects) ? pub.submittedSubjects : []).map((s: any) =>
+              String(s || '').trim().toLowerCase()
+            )
+          );
+          const pendingCount =
+            subjects.length > 0
+              ? subjects.filter(
+                  (s: any) =>
+                    !submittedNames.has(
+                      String(typeof s === 'string' ? s : s?.name || s?.subjectName || '')
+                        .trim()
+                        .toLowerCase()
+                    )
+                ).length
+              : submittedNames.size === 0
+              ? 1
+              : 0;
+          if (pendingCount <= 0) return;
+          const endText = pub.endDate ? formatExamDeskDate(pub.endDate) : '';
+          const subParts: string[] = [
+            subjects.length > 0
+              ? `${pendingCount} subject${pendingCount === 1 ? '' : 's'} pending`
+              : 'Feedback pending',
+          ];
+          if (endText) subParts.push(`Closes ${endText}`);
+          items.push({
+            key: `feedback-${pub.id}`,
+            title: pub.title || pub.name || 'Student feedback open',
+            subtitle: subParts.join(' • '),
+            cta: 'Start',
+            route: '/student-module/feedback',
+          });
+        });
+    }
+    return items.slice(0, 8);
+  }, [isRegistrationCompleted, feeDueAmount, isProfileVerified, polls, feedbackPublications, layoutSettings]);
 
   const menuActions = useMemo(() => {
     const iconPalette = [
@@ -640,6 +1206,7 @@ function StudentDashboardView() {
     return SDMS_STUDENT_SECTIONS.flatMap((section) => section.items)
       .filter((item) => {
         if (!STUDENT_MODULE_ALLOWLIST.has(item.id)) return false;
+        if (item.id === 'events') return false;
         if (!isEnabled(item.layoutKey)) return false;
         if (item.id === 'transport' && !hasTransportPass) return false;
         if (item.id === 'hostel' && !hasHostelAccount) return false;
@@ -907,7 +1474,7 @@ function StudentDashboardView() {
                 numberOfLines={1}
                 ellipsizeMode="tail"
               >
-                Ask Campo AI or search modules...
+                Ask Campo Anything...
               </Text>
               <Search size={screenWidth < 360 ? 16 : 17} color="#94A3B8" style={{ flexShrink: 0 }} />
             </TouchableOpacity>
@@ -1114,7 +1681,7 @@ function StudentDashboardView() {
                     <Text style={styles.sectionTitleDark}>Notice board</Text>
                   </View>
                   <TouchableOpacity
-                    onPress={() => navigateGuarded('/(tabs)/announcements')}
+                    onPress={() => navigateGuarded('/notice-board')}
                     activeOpacity={0.75}
                   >
                     <Text style={styles.sectionCountTeal}>See all ›</Text>
@@ -1123,41 +1690,63 @@ function StudentDashboardView() {
 
                 {noticeItems.length > 0 ? (
                   <View style={styles.noticeList}>
-                    {noticeItems.map((n, idx) => (
-                      <TouchableOpacity
-                        key={n.id}
-                        style={[
-                          styles.noticeRow,
-                          idx < noticeItems.length - 1 && styles.rowDivider,
-                        ]}
-                        onPress={() =>
-                          navigateGuarded({
-                            pathname: '/(tabs)/announcements',
-                            params: {
-                              tab: 'announcements',
-                              id: String(n.id),
-                              type: 'announcement',
-                              _t: String(Date.now()),
-                            },
-                          })
-                        }
-                        activeOpacity={0.8}
-                      >
-                        <View style={styles.pdfBadge}>
-                          <Text style={styles.pdfBadgeText}>NEW</Text>
-                          <View style={styles.pdfBadgeDot} />
-                        </View>
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.noticeTitle} numberOfLines={1}>
-                            {n.title}
-                          </Text>
-                          <Text style={styles.noticeSub} numberOfLines={1}>
-                            {n.subtitle}
-                          </Text>
-                        </View>
-                        <ChevronRight size={17} color="#64748B" />
-                      </TouchableOpacity>
-                    ))}
+                    {noticeItems.map((n, idx) => {
+                      const rawNoticeImg = String(
+                        (n.raw as any)?.imageUrl || (n.raw as any)?.image_url || ''
+                      ).trim();
+                      const hasNoticeImg =
+                        rawNoticeImg.length > 0 &&
+                        !/\.pdf(\?|$)/i.test(rawNoticeImg) &&
+                        !failedEventImages[`notice:${n.id}`];
+
+                      return (
+                        <TouchableOpacity
+                          key={n.id}
+                          style={[
+                            styles.noticeRow,
+                            idx < noticeItems.length - 1 && styles.rowDivider,
+                          ]}
+                          onPress={() =>
+                            navigateGuarded({
+                              pathname: '/notice-detail',
+                              params: { id: String(n.id) },
+                            })
+                          }
+                          activeOpacity={0.8}
+                        >
+                          {hasNoticeImg ? (
+                            <Image
+                              source={{ uri: getStaticFileUrl(rawNoticeImg) }}
+                              style={[
+                                styles.pdfBadge,
+                                { backgroundColor: '#F1F5F9', overflow: 'hidden' },
+                              ]}
+                              resizeMode="cover"
+                              onError={() =>
+                                setFailedEventImages((prev) => ({
+                                  ...prev,
+                                  [`notice:${n.id}`]: true,
+                                }))
+                              }
+                            />
+                          ) : (
+                            <View style={styles.pdfBadge}>
+                              <Text style={styles.pdfBadgeText}>{n.badge}</Text>
+                              <View style={styles.pdfBadgeDot} />
+                            </View>
+                          )}
+                          <View style={{ flex: 1 }}>
+                            <Text style={styles.noticeTitle} numberOfLines={1}>
+                              {n.title}
+                            </Text>
+                            <Text style={styles.noticeSub} numberOfLines={1}>
+                              {n.subtitle}
+                            </Text>
+                          </View>
+                          <ChevronRight size={17} color="#64748B" />
+                        </TouchableOpacity>
+                      );
+                    })}
                   </View>
                 ) : (
                   <Text style={styles.emptyCardNote}>No recent notices posted.</Text>
@@ -1165,11 +1754,9 @@ function StudentDashboardView() {
               </View>
             )}
 
-            {/* 6. EXAM DESK CARD (only shown when real exam or marks data exists & enabled) */}
-            {isEnabled('internal-marks') &&
-              (Boolean(academicSummary?.upcomingExam) ||
-                internalMarks.length > 0 ||
-                announcements.some((a) => isExamRelated(a))) && (
+            {/* 6. EXAM DESK CARD (real EMS results, assignments, and exam registrations) */}
+            {(isEnabled('internal-marks') || isEnabled('exams') || isEnabled('assignments')) &&
+              (Boolean(examDesk.countdown) || examDesk.rows.length > 0) && (
                 <View style={styles.sectionCard}>
                   <View style={styles.sectionCardHeader}>
                     <View style={styles.sectionTitleGroup}>
@@ -1184,100 +1771,79 @@ function StudentDashboardView() {
                     </TouchableOpacity>
                   </View>
 
-                  {academicSummary?.upcomingExam ? (
+                  {examDesk.countdown ? (
                     <View style={styles.examBanner}>
-                      <Text style={styles.examBannerNum}>{semester || '—'}</Text>
-                      <Text style={styles.examBannerText}>
-                        {academicSummary.upcomingExam}
+                      <Text style={styles.examBannerNum}>{examDesk.countdown.num}</Text>
+                      <Text style={styles.examBannerText} numberOfLines={2}>
+                        {examDesk.countdown.label}
                       </Text>
                     </View>
                   ) : null}
 
                   <View style={styles.examRows}>
-                    {internalMarks.slice(0, 3).map((mark: any, idx: number) => {
-                      const obtained = Number(mark.marks_obtained ?? mark.marks ?? 0);
-                      const max = Number(mark.max_marks ?? mark.total_marks ?? 100);
-                      return (
-                        <View
-                          key={mark.id || idx}
-                          style={[
-                            styles.examRow,
-                            idx < Math.min(internalMarks.length, 3) - 1 && styles.rowDivider,
-                          ]}
-                        >
-                          <View style={{ flex: 1, paddingRight: 10 }}>
-                            <View style={styles.examTagRow}>
-                              <View style={[styles.examTagPill, { backgroundColor: '#CCFBF1' }]}>
-                                <Text style={[styles.examTagText, { color: '#0F766E' }]}>
-                                  {(mark.exam_type || mark.exam_name || 'CIE').toUpperCase()}
-                                </Text>
-                              </View>
-                              {mark.semester ? (
-                                <Text style={styles.examMetaText}>Sem {mark.semester}</Text>
-                              ) : null}
+                    {examDesk.rows.map((row, idx) => (
+                      <View
+                        key={row.key}
+                        style={[
+                          styles.examRow,
+                          idx < examDesk.rows.length - 1 && styles.rowDivider,
+                        ]}
+                      >
+                        <View style={{ flex: 1, paddingRight: 12 }}>
+                          <View style={styles.examTagRow}>
+                            <View style={[styles.examTagPill, { backgroundColor: row.tagBg }]}>
+                              <Text style={[styles.examTagText, { color: row.tagColor }]}>
+                                {row.tag}
+                              </Text>
                             </View>
-                            <Text style={styles.examRowTitle} numberOfLines={1}>
-                              {mark.subject_name || mark.subject || 'Subject'}
-                            </Text>
-                            <Text style={styles.examRowSub}>
-                              Score: {obtained} / {max}
-                            </Text>
-                          </View>
-                          <TouchableOpacity
-                            style={styles.mintActionPill}
-                            onPress={() => navigateGuarded('/(tabs)/exams')}
-                            activeOpacity={0.85}
-                          >
-                            <Text style={styles.mintActionPillText}>View</Text>
-                          </TouchableOpacity>
-                        </View>
-                      );
-                    })}
-
-                    {announcements
-                      .filter((a) => isExamRelated(a))
-                      .slice(0, 2)
-                      .map((ex: any, idx: number, arr: any[]) => (
-                        <View
-                          key={ex.id || idx}
-                          style={[
-                            styles.examRow,
-                            idx < arr.length - 1 && styles.rowDivider,
-                          ]}
-                        >
-                          <View style={{ flex: 1, paddingRight: 10 }}>
-                            <View style={styles.examTagRow}>
-                              <View style={[styles.examTagPill, { backgroundColor: '#FFEDD5' }]}>
-                                <Text style={[styles.examTagText, { color: '#C2410C' }]}>EXAM</Text>
-                              </View>
-                            </View>
-                            <Text style={styles.examRowTitle} numberOfLines={1}>
-                              {ex.title}
-                            </Text>
-                            {ex.createdAt ? (
-                              <Text style={styles.examRowSub}>
-                                {new Date(ex.createdAt).toLocaleDateString('en-IN', {
-                                  day: 'numeric',
-                                  month: 'short',
-                                })}
+                            {row.meta ? (
+                              <Text
+                                style={[
+                                  styles.examMetaText,
+                                  row.metaColor ? { color: row.metaColor } : undefined,
+                                ]}
+                                numberOfLines={1}
+                              >
+                                {row.meta}
                               </Text>
                             ) : null}
                           </View>
-                          <TouchableOpacity
-                            style={styles.navyActionPill}
-                            onPress={() => navigateGuarded('/(tabs)/exams')}
-                            activeOpacity={0.85}
-                          >
-                            <Text style={styles.navyActionPillText}>View</Text>
-                          </TouchableOpacity>
+                          <Text style={styles.examRowTitle} numberOfLines={2}>
+                            {row.title}
+                          </Text>
+                          {row.subtitle ? (
+                            <Text style={styles.examRowSub} numberOfLines={1}>
+                              {row.subtitle}
+                            </Text>
+                          ) : null}
                         </View>
-                      ))}
+                        <TouchableOpacity
+                          style={
+                            row.ctaVariant === 'mint'
+                              ? styles.mintActionPill
+                              : styles.navyActionPill
+                          }
+                          onPress={() => navigateGuarded(row.route)}
+                          activeOpacity={0.85}
+                        >
+                          <Text
+                            style={
+                              row.ctaVariant === 'mint'
+                                ? styles.mintActionPillText
+                                : styles.navyActionPillText
+                            }
+                          >
+                            {row.ctaLabel}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    ))}
                   </View>
                 </View>
               )}
 
-            {/* 7. CAMPUS HIGHLIGHTS CAROUSEL (only shown when events exist & enabled) */}
-            {isEnabled('events') && eventItems.length > 0 && (
+            {/* 7. CAMPUS HIGHLIGHTS CAROUSEL (events and announcements) */}
+            {(isEnabled('events') || isEnabled('announcements')) && eventItems.length > 0 && (
               <View style={styles.highlightsSection}>
                 <View style={styles.sectionPlainHeader}>
                   <View style={styles.sectionTitleGroup}>
@@ -1285,7 +1851,7 @@ function StudentDashboardView() {
                     <Text style={styles.sectionTitleDark}>Campus highlights</Text>
                   </View>
                   <TouchableOpacity
-                    onPress={() => navigateGuarded({ pathname: '/(tabs)/announcements', params: { tab: 'events' } })}
+                    onPress={() => navigateGuarded('/campus-highlights')}
                     activeOpacity={0.75}
                   >
                     <Text style={styles.sectionCountTeal}>See all ›</Text>
@@ -1305,7 +1871,11 @@ function StudentDashboardView() {
                 >
                   {eventItems.map((ev) => {
                     const rawImg = String(
-                      ev.raw?.banner_image || ev.raw?.image_url || ev.raw?.poster_url || ''
+                      ev.raw?.image_url ||
+                        ev.raw?.imageUrl ||
+                        ev.raw?.poster_url ||
+                        ev.raw?.banner_image ||
+                        ''
                     ).trim();
                     const isRenderableUrl =
                       rawImg.length > 0 &&
@@ -1324,9 +1894,9 @@ function StudentDashboardView() {
                           navigateGuarded({
                             pathname: '/(tabs)/announcements',
                             params: {
-                              tab: 'events',
-                              id: String(ev.id),
-                              type: 'event',
+                              tab: ev.kind === 'event' ? 'events' : 'announcements',
+                              id: ev.itemId,
+                              type: ev.kind,
                               _t: String(Date.now()),
                             },
                           })
@@ -1359,7 +1929,7 @@ function StudentDashboardView() {
                           )}
                           <View style={styles.highlightPill}>
                             <Text style={styles.highlightPillText} numberOfLines={1}>
-                              {ev.category === 'EVENT' ? 'EVENT' : `EVENT · ${ev.category}`}
+                              {ev.category}
                             </Text>
                           </View>
                         </View>
@@ -1371,7 +1941,7 @@ function StudentDashboardView() {
                             {ev.dateText} · {ev.venue}
                           </Text>
                           <View style={styles.highlightBtn}>
-                            <Text style={styles.highlightBtnText}>Register</Text>
+                            <Text style={styles.highlightBtnText}>{ev.cta}</Text>
                           </View>
                         </View>
                       </TouchableOpacity>
@@ -1395,37 +1965,136 @@ function StudentDashboardView() {
               </View>
             )}
 
-            {/* 8. SPOTLIGHT CAROUSEL */}
-            {isEnabled('maker-space') && (
-              <View style={styles.spotlightSection}>
-                <View style={styles.sectionPlainHeader}>
-                  <View style={styles.sectionTitleGroup}>
-                    <View style={styles.tealAccentBar} />
-                    <Text style={styles.sectionTitleDark}>Spotlight</Text>
-                  </View>
+            {/* 8. SPOTLIGHT CAROUSEL (Maker Space, Startup Factory, Clubs) */}
+            <View style={styles.spotlightSection}>
+              <View style={styles.sectionPlainHeader}>
+                <View style={styles.sectionTitleGroup}>
+                  <View style={styles.tealAccentBar} />
+                  <Text style={styles.sectionTitleDark}>Spotlight</Text>
                 </View>
+              </View>
+
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                snapToInterval={contentMaxWidth - horizontalPadding * 2 + 12}
+                decelerationRate="fast"
+                onMomentumScrollEnd={(e) => {
+                  const cardW = contentMaxWidth - horizontalPadding * 2 + 12;
+                  setActiveSpotlightIdx(
+                    Math.round(e.nativeEvent.contentOffset.x / cardW)
+                  );
+                }}
+                contentContainerStyle={{ gap: 12, paddingRight: 4 }}
+              >
+                {/* Slide 1: Maker Space */}
+                {isEnabled('maker-space') && (
+                  <TouchableOpacity
+                    style={[
+                      styles.makerSpaceSpotlightCard,
+                      { width: contentMaxWidth - horizontalPadding * 2 },
+                    ]}
+                    onPress={() => navigateGuarded('/student-module/maker-space')}
+                    activeOpacity={0.9}
+                  >
+                    <View style={styles.makerSpaceSpotlightCopy}>
+                      <Text style={styles.makerSpaceSpotlightKicker}>✦ MAKER SPACE</Text>
+                      <Text style={styles.makerSpaceSpotlightTitle}>Build anything</Text>
+                      <Text style={styles.makerSpaceSpotlightDesc} numberOfLines={2}>
+                        3D printers, laser cutter, IoT kits and mentors. Open to all.
+                      </Text>
+                      <View style={styles.makerSpaceExploreButton}>
+                        <Text style={styles.makerSpaceExploreText}>Explore</Text>
+                        <ArrowRight size={13} color="#0D806F" />
+                      </View>
+                    </View>
+                    <View style={styles.makerSpaceSpotlightArtwork} pointerEvents="none">
+                      <MakerSpaceArtwork />
+                    </View>
+                  </TouchableOpacity>
+                )}
+
+                {/* Slide 2: Startup Factory */}
                 <TouchableOpacity
-                  style={styles.makerSpaceSpotlightCard}
-                  onPress={() => navigateGuarded('/student-module/maker-space')}
+                  style={[
+                    styles.spotlightPromoCard,
+                    {
+                      width: contentMaxWidth - horizontalPadding * 2,
+                      backgroundColor: '#4F3CC9',
+                    },
+                  ]}
+                  onPress={() => navigateGuarded('/startup-factory')}
                   activeOpacity={0.9}
                 >
-                  <View style={styles.makerSpaceSpotlightCopy}>
-                    <Text style={styles.makerSpaceSpotlightKicker}>✦ MAKER SPACE</Text>
-                    <Text style={styles.makerSpaceSpotlightTitle}>Build anything</Text>
-                    <Text style={styles.makerSpaceSpotlightDesc} numberOfLines={2}>
-                      3D printers, laser cutter, IoT kits and mentors. Open to all.
+                  <View style={styles.spotlightPromoCopy}>
+                    <Text style={styles.spotlightPromoKicker}>✦ STARTUP FACTORY</Text>
+                    <Text style={styles.spotlightPromoTitle}>Got an idea?</Text>
+                    <Text style={styles.spotlightPromoDesc} numberOfLines={2}>
+                      Turn it into a startup. Mentors, workspace and seed support...
                     </Text>
-                    <View style={styles.makerSpaceExploreButton}>
-                      <Text style={styles.makerSpaceExploreText}>Explore</Text>
-                      <ArrowRight size={13} color="#0D806F" />
+                    <View style={styles.spotlightPromoBtn}>
+                      <Text style={[styles.spotlightPromoBtnText, { color: '#4F3CC9' }]}>
+                        Apply for internship
+                      </Text>
+                      <ArrowRight size={13} color="#4F3CC9" />
                     </View>
                   </View>
-                  <View style={styles.makerSpaceSpotlightArtwork} pointerEvents="none">
-                    <MakerSpaceArtwork />
+                  <View style={styles.spotlightArtworkCircle} pointerEvents="none">
+                    <Image
+                      source={require('../../assets/startup-factory-spotlight.jpg')}
+                      style={styles.spotlightArtworkImg}
+                      resizeMode="cover"
+                    />
                   </View>
                 </TouchableOpacity>
+
+                {/* Slide 3: Clubs */}
+                <TouchableOpacity
+                  style={[
+                    styles.spotlightPromoCard,
+                    {
+                      width: contentMaxWidth - horizontalPadding * 2,
+                      backgroundColor: '#D15B3E',
+                    },
+                  ]}
+                  onPress={() => navigateGuarded('/clubs')}
+                  activeOpacity={0.9}
+                >
+                  <View style={styles.spotlightPromoCopy}>
+                    <Text style={styles.spotlightPromoKicker}>✦ CLUBS</Text>
+                    <Text style={styles.spotlightPromoTitle}>Find your tribe</Text>
+                    <Text style={styles.spotlightPromoDesc} numberOfLines={2}>
+                      Join student clubs, build projects and meet your peers.
+                    </Text>
+                    <View style={styles.spotlightPromoBtn}>
+                      <Text style={[styles.spotlightPromoBtnText, { color: '#D15B3E' }]}>
+                        Explore clubs
+                      </Text>
+                      <ArrowRight size={13} color="#D15B3E" />
+                    </View>
+                  </View>
+                  <View style={styles.spotlightArtworkCircle} pointerEvents="none">
+                    <Image
+                      source={require('../../assets/clubs-spotlight.jpg')}
+                      style={styles.spotlightArtworkImg}
+                      resizeMode="cover"
+                    />
+                  </View>
+                </TouchableOpacity>
+              </ScrollView>
+
+              <View style={styles.dotsRow}>
+                {[0, 1, 2].map((i) => (
+                  <View
+                    key={i}
+                    style={[
+                      styles.dotIndicator,
+                      i === activeSpotlightIdx ? styles.dotActive : styles.dotInactive,
+                    ]}
+                  />
+                ))}
               </View>
-            )}
+            </View>
 
             {/* 9. ACHIEVEMENT LEADERBOARD */}
             {isEnabled('achievements') && (
@@ -2280,11 +2949,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#EEF2FF',
     borderRadius: 14,
     paddingHorizontal: 14,
-    paddingVertical: 11,
-    marginBottom: 10,
+    paddingVertical: 12,
+    marginBottom: 8,
   },
   examBannerNum: {
-    fontSize: 19,
+    fontSize: 22,
     fontFamily: FontFamily.bold,
     color: '#3730A3',
   },
@@ -2292,15 +2961,15 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 13.5,
     fontFamily: FontFamily.semiBold,
-    color: '#4338CA',
+    color: '#312E81',
   },
   examRows: {
-    gap: 2,
+    gap: 0,
   },
   examRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 12,
+    paddingVertical: 13,
   },
   examTagRow: {
     flexDirection: 'row',
@@ -2435,6 +3104,65 @@ const styles = StyleSheet.create({
   // Spotlight & Clubs Cards
   spotlightSection: {
     marginBottom: 8,
+  },
+  spotlightPromoCard: {
+    height: 135,
+    borderRadius: 22,
+    overflow: 'hidden',
+    justifyContent: 'center',
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+  },
+  spotlightPromoCopy: {
+    width: '62%',
+    gap: 4,
+    zIndex: 2,
+  },
+  spotlightArtworkCircle: {
+    position: 'absolute',
+    right: -24,
+    top: -18,
+    width: 170,
+    height: 170,
+    borderRadius: 85,
+    overflow: 'hidden',
+    backgroundColor: 'rgba(255,255,255,0.12)',
+  },
+  spotlightArtworkImg: {
+    width: '100%',
+    height: '100%',
+  },
+  spotlightPromoKicker: {
+    fontSize: 10.5,
+    fontFamily: FontFamily.bold,
+    letterSpacing: 0.8,
+    color: 'rgba(255,255,255,0.88)',
+  },
+  spotlightPromoTitle: {
+    fontSize: 20,
+    fontFamily: FontFamily.bold,
+    color: '#FFFFFF',
+  },
+  spotlightPromoDesc: {
+    fontSize: 12,
+    fontFamily: FontFamily.regular,
+    color: 'rgba(255,255,255,0.88)',
+    lineHeight: 16,
+    marginBottom: 6,
+  },
+  spotlightPromoBtn: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 16,
+  },
+  spotlightPromoBtnText: {
+    fontSize: 12,
+    fontFamily: FontFamily.bold,
   },
   makerSpaceSpotlightCard: {
     width: '100%',

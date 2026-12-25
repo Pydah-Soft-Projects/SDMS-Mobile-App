@@ -97,7 +97,7 @@ export default function AnimatedSplashScreen({
             key={fontsReady ? 'tagline-ready' : 'tagline-loading'}
             style={styles.taglineText}
           >
-            SMART CAMPUS COMPANION
+            Your campus, in your pocket
           </AppText>
           <View style={styles.taglineDot} />
         </Animated.View>
@@ -136,10 +136,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#2DD4BF',
   },
   taglineText: {
-    fontSize: 10.5,
-    fontFamily: FontFamily.bold,
-    letterSpacing: 2.6,
-    color: 'rgba(226, 232, 240, 0.88)',
-    textTransform: 'uppercase',
+    fontSize: 13,
+    fontFamily: FontFamily.medium,
+    letterSpacing: 0.2,
+    color: 'rgba(226, 232, 240, 0.9)',
   },
 });

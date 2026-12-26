@@ -127,7 +127,7 @@ export const studentService = {
         receiptNumber: t.receiptNumber || t.receipt_number || t.receiptNo || `REC-${t.id || t._id}`,
         amount: Number(t.amount || 0),
         date: t.paymentDate || t.created_at || t.payment_date || new Date().toISOString(),
-        paymentMode: t.paymentMode || t.payment_mode || t.method || 'ONLINE',
+        paymentMode: t.paymentMode || t.payment_mode || t.method || 'Payment Gateway',
         rawStatus: t.status,
         status:
           t.status === 'success' || t.status === 'captured' || t.status === 'active'

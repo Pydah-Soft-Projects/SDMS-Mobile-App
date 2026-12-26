@@ -34,7 +34,7 @@ export const feeService = {
         receiptNumber: t.receipt_number || t.receiptNo || `REC-${t.id}`,
         amount: Number(t.amount || 0),
         date: t.created_at || t.payment_date || new Date().toISOString(),
-        paymentMode: t.payment_mode || t.method || 'ONLINE',
+        paymentMode: t.paymentMode || t.payment_mode || t.method || 'Payment Gateway',
         status: t.status === 'success' || t.status === 'captured' ? 'SUCCESS' : t.status || 'SUCCESS',
         semester: t.semester,
       })),

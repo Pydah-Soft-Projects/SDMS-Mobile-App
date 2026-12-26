@@ -1,17 +1,31 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
+  KeyboardAvoidingView,
   Linking,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { ChevronLeft, Users } from 'lucide-react-native';
+import {
+  BookOpen,
+  ChevronLeft,
+  Lock,
+  MessageSquare,
+  Send,
+  ShieldCheck,
+  Users,
+  Wallet,
+} from 'lucide-react-native';
+import api, { getStaticFileUrl } from '../src/config/api';
 import studentService from '../src/services/studentService';
 import SweetAlert from '../src/components/SweetAlert';
 import { isExamRelated } from '../src/utils/filterUtils';
@@ -38,19 +52,34 @@ export default function ClubDetailScreen() {
   const [clubEvents, setClubEvents] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [joining, setJoining] = useState(false);
+  const [detailTab, setDetailTab] = useState<'about' | 'activities' | 'chat'>('about');
+  const [heroImageFailed, setHeroImageFailed] = useState(false);
+
+  // Club Chat state
+  const [clubChannel, setClubChannel] = useState<any | null>(null);
+  const [clubMessages, setClubMessages] = useState<any[]>([]);
+  const [chatLoading, setChatLoading] = useState(false);
+  const [studentsCanSend, setStudentsCanSend] = useState(true);
+  const [newMessage, setNewMessage] = useState('');
+  const [sendingMsg, setSendingMsg] = useState(false);
 
   const loadClub = useCallback(async () => {
     try {
-      const [clubsRes, eventsRes] = await Promise.allSettled([
+      const [clubsRes, detailRes, eventsRes] = await Promise.allSettled([
         studentService.getClubs(),
+        params.id ? api.get(`/clubs/${params.id}`) : Promise.resolve(null),
         studentService.getEvents(),
       ]);
 
       let found: any = null;
       if (clubsRes.status === 'fulfilled' && Array.isArray(clubsRes.value)) {
         found = clubsRes.value.find((c: any) => String(c.id) === String(params.id)) || null;
-        setClub(found);
       }
+      if (detailRes.status === 'fulfilled' && detailRes.value?.data?.data) {
+        const detail = detailRes.value.data.data;
+        found = found ? { ...detail, ...found, clubAdmins: found.clubAdmins?.length ? found.clubAdmins : detail.clubAdmins } : detail;
+      }
+      setClub(found);
 
       if (eventsRes.status === 'fulfilled' && Array.isArray(eventsRes.value) && found) {
         const clubNameLower = String(found.name || found.title || '').trim().toLowerCase();
@@ -80,8 +109,89 @@ export default function ClubDetailScreen() {
   }, [loadClub]);
 
   const isJoined = Boolean(
-    club?.is_member || club?.isMember || club?.joined || club?.membership_status === 'active'
+    club?.userStatus === 'approved' ||
+    club?.is_member ||
+    club?.isMember ||
+    club?.joined ||
+    club?.membership_status === 'active'
   );
+  const isPending = club?.userStatus === 'pending';
+  const isPaymentDue = club?.payment_status === 'payment_due';
+
+  const loadClubChat = useCallback(async (targetClub: any) => {
+    if (!targetClub?.id) return;
+    setChatLoading(true);
+    try {
+      let chan: any = null;
+      try {
+        const byClubRes = await api.get(`/chat/channels/by-club/${targetClub.id}`);
+        if (byClubRes.data?.success && byClubRes.data?.data) {
+          chan = byClubRes.data.data;
+        }
+      } catch {}
+
+      if (!chan) {
+        const listRes = await api.get('/chat/channels');
+        const channels = listRes.data?.data || [];
+        chan = channels.find(
+          (c: any) => String(c.club_id) === String(targetClub.id)
+        ) || null;
+      }
+
+      if (chan?.id) {
+        setClubChannel(chan);
+        const [msgRes, setRes] = await Promise.allSettled([
+          api.get(`/chat/channels/${chan.id}/messages`),
+          api.get(`/chat/channels/${chan.id}/settings`),
+        ]);
+        if (msgRes.status === 'fulfilled' && msgRes.value?.data?.success) {
+          setClubMessages(Array.isArray(msgRes.value.data.data) ? msgRes.value.data.data : []);
+        }
+        if (
+          setRes.status === 'fulfilled' &&
+          setRes.value?.data?.success &&
+          setRes.value.data.data?.students_can_send === false
+        ) {
+          setStudentsCanSend(false);
+        } else {
+          setStudentsCanSend(true);
+        }
+      } else {
+        setClubChannel(null);
+        setClubMessages([]);
+      }
+    } catch {
+      setClubChannel(null);
+    } finally {
+      setChatLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (detailTab === 'chat' && club?.id && isJoined && !isPaymentDue) {
+      loadClubChat(club);
+    }
+  }, [detailTab, club, isJoined, isPaymentDue, loadClubChat]);
+
+  const handleSendMessage = async () => {
+    if (!clubChannel?.id || !newMessage.trim() || sendingMsg) return;
+    setSendingMsg(true);
+    try {
+      await api.post(`/chat/channels/${clubChannel.id}/messages`, {
+        content: newMessage.trim(),
+        message: newMessage.trim(),
+      });
+      setNewMessage('');
+      await loadClubChat(club);
+    } catch (err: any) {
+      SweetAlert.error(
+        'Message Failed',
+        err?.response?.data?.message || 'Unable to send message.'
+      );
+    } finally {
+      setSendingMsg(false);
+    }
+  };
 
   const handleJoin = async () => {
     if (!club?.id || isJoined) return;
@@ -155,7 +265,7 @@ export default function ClubDetailScreen() {
 
   const name = String(club.name || club.title || 'Club');
   const category = String(club.category || club.club_type || 'CLUB').toUpperCase();
-  const memberCount = Number(club.member_count ?? club.members_count ?? 0);
+  const memberCount = Number(club.memberCount ?? club.member_count ?? club.members_count ?? 0);
   const joinMode =
     club.join_mode || (club.requires_approval ? 'Selection based' : 'Open to all');
   const metaLine = [memberCount > 0 ? `${memberCount} members` : '', joinMode]
@@ -168,15 +278,49 @@ export default function ClubDetailScreen() {
     .filter(Boolean)
     .join(' · ');
 
+  const clubImageUrl = club.image_url && !heroImageFailed ? getStaticFileUrl(club.image_url) : '';
+  const activitiesList: any[] = Array.isArray(club.activities) ? [...club.activities].reverse() : [];
+  const feeAmount = Number(club.membership_fee || 0);
+  const parsedAudience = (() => {
+    if (!club.target_audience) return null;
+    if (typeof club.target_audience === 'object') return club.target_audience;
+    try {
+      return JSON.parse(club.target_audience);
+    } catch {
+      return null;
+    }
+  })();
+
   const highlights: string[] = Array.isArray(club.achievements)
     ? club.achievements
     : club.achievement
     ? [String(club.achievement)]
     : [];
 
-  const leaders: Array<{ name: string; role: string; phone?: string; email?: string }> = [];
+  const leaders: Array<{ name: string; role: string; empNo?: string; phone?: string; email?: string }> = [];
+  const rawAdminsList =
+    Array.isArray(club.clubAdmins) && club.clubAdmins.length > 0
+      ? club.clubAdmins
+      : Array.isArray(club.admin_roles)
+      ? club.admin_roles
+      : [];
+  for (const adm of rawAdminsList) {
+    if (!adm) continue;
+    const displayName = adm.name || adm.fullName || adm.displayName || adm.username || adm.empNo || adm.email;
+    if (!displayName) continue;
+    const roleLabel = [adm.roleName || adm.roleLabel || adm.role || adm.roleCode || 'Club Admin', adm.designation]
+      .filter(Boolean)
+      .join(' · ');
+    leaders.push({
+      name: String(displayName),
+      role: roleLabel,
+      empNo: adm.empNo ? String(adm.empNo) : undefined,
+      phone: adm.phone || adm.mobile ? String(adm.phone || adm.mobile) : undefined,
+      email: adm.email ? String(adm.email) : undefined,
+    });
+  }
   const facultyName = club.faculty_coordinator || club.coordinator_name || club.advisor_name;
-  if (facultyName) {
+  if (facultyName && !leaders.some((l) => l.name.toLowerCase() === String(facultyName).toLowerCase())) {
     leaders.push({
       name: String(facultyName),
       role: 'Faculty coordinator',
@@ -185,7 +329,7 @@ export default function ClubDetailScreen() {
     });
   }
   const leadName = club.student_lead || club.president_name || club.lead_name;
-  if (leadName) {
+  if (leadName && !leaders.some((l) => l.name.toLowerCase() === String(leadName).toLowerCase())) {
     leaders.push({
       name: String(leadName),
       role: club.lead_role || 'Student lead',
@@ -195,7 +339,10 @@ export default function ClubDetailScreen() {
   }
 
   return (
-    <View style={[styles.screen, { paddingTop: insets.top }]}>
+    <KeyboardAvoidingView
+      style={[styles.screen, { paddingTop: insets.top }]}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
       <StatusBar style="dark" />
 
       {/* Header */}
@@ -221,12 +368,34 @@ export default function ClubDetailScreen() {
           { paddingBottom: Math.max(insets.bottom, 20) + 28 },
         ]}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
-        {/* Colored Club Hero Card */}
-        <View style={[styles.heroCard, { backgroundColor: accentColor }]}>
+        {/* Colored Club Hero Card with Cover Image */}
+        <View style={[styles.heroCard, { backgroundColor: accentColor, overflow: 'hidden' }]}>
+          {clubImageUrl ? (
+            <>
+              <Image
+                source={{ uri: clubImageUrl }}
+                style={styles.heroCoverImg}
+                resizeMode="cover"
+                onError={() => setHeroImageFailed(true)}
+              />
+              <View style={styles.heroCoverScrim} />
+            </>
+          ) : null}
+
           <View style={styles.heroTopRow}>
-            <View style={styles.heroBadge}>
-              <Text style={styles.heroBadgeText}>{getInitials(name)}</Text>
+            <View style={[styles.heroBadge, { overflow: 'hidden' }]}>
+              {clubImageUrl ? (
+                <Image
+                  source={{ uri: clubImageUrl }}
+                  style={{ width: '100%', height: '100%' }}
+                  resizeMode="cover"
+                  onError={() => setHeroImageFailed(true)}
+                />
+              ) : (
+                <Text style={styles.heroBadgeText}>{getInitials(name)}</Text>
+              )}
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.heroCategory}>{category}</Text>
@@ -240,17 +409,21 @@ export default function ClubDetailScreen() {
           {scheduleLine ? <Text style={styles.heroSchedule}>{scheduleLine}</Text> : null}
 
           <TouchableOpacity
-            style={[styles.heroCtaBtn, isJoined && styles.heroCtaBtnJoined]}
+            style={[styles.heroCtaBtn, (isJoined || isPending) && styles.heroCtaBtnJoined]}
             onPress={handleJoin}
-            disabled={joining || isJoined}
+            disabled={joining || isJoined || isPending}
             activeOpacity={0.85}
           >
             {joining ? (
               <ActivityIndicator size="small" color="#FFFFFF" />
             ) : (
-              <Text style={[styles.heroCtaText, isJoined && { color: '#0F766E' }]}>
+              <Text style={[styles.heroCtaText, (isJoined || isPending) && { color: '#0F766E' }]}>
                 {isJoined
-                  ? 'Member ✓'
+                  ? 'Active Member ✓'
+                  : isPending
+                  ? isPaymentDue
+                    ? 'Payment Pending'
+                    : 'Request Pending'
                   : club.requires_approval
                   ? 'Request to join'
                   : 'Join club'}
@@ -259,116 +432,376 @@ export default function ClubDetailScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* About Card */}
-        {(club.description || highlights.length > 0) && (
-          <View style={styles.sectionCard}>
-            <View style={styles.sectionHeader}>
-              <View style={styles.tealAccentBar} />
-              <Text style={styles.sectionTitle}>About</Text>
-            </View>
-            {club.description ? (
-              <Text style={styles.aboutText}>{club.description}</Text>
-            ) : null}
-            {highlights.map((item, idx) => (
-              <View key={idx} style={styles.highlightRow}>
-                <View style={styles.highlightDot} />
-                <Text style={styles.highlightText}>{item}</Text>
-              </View>
-            ))}
+        {/* Membership Fee Card */}
+        <View style={styles.sectionCard}>
+          <View style={styles.sectionHeader}>
+            <Wallet size={17} color="#0D9488" />
+            <Text style={styles.sectionTitle}>Membership Fee</Text>
           </View>
-        )}
-
-        {/* Who runs it Card */}
-        {leaders.length > 0 && (
-          <View style={styles.sectionCard}>
-            <View style={styles.sectionHeader}>
-              <View style={styles.tealAccentBar} />
-              <Text style={styles.sectionTitle}>Who runs it</Text>
+          <Text style={styles.feeAmountText}>
+            {feeAmount > 0
+              ? `₹${feeAmount.toLocaleString('en-IN')} / ${club.fee_type === 'Semesterly' ? 'Semester' : 'Year'}`
+              : 'Free Membership'}
+          </Text>
+          <Text style={styles.aboutText}>
+            {feeAmount > 0
+              ? `A membership fee of ₹${feeAmount.toLocaleString('en-IN')} is billed under Student Fee Management upon registration.`
+              : 'No membership fee is required for this club. All eligible students are welcome.'}
+          </Text>
+          {isPaymentDue && (
+            <View style={styles.warningNote}>
+              <Text style={styles.warningNoteText}>
+                Fee pending: ₹{Number(club.balance_due || feeAmount).toLocaleString('en-IN')}
+              </Text>
             </View>
-            <View style={styles.leadersList}>
-              {leaders.map((leader, idx) => {
-                const canContact = Boolean(leader.phone || leader.email);
-                return (
-                  <View key={idx} style={styles.leaderRow}>
-                    <View style={styles.leaderAvatar}>
-                      <Text style={styles.leaderInitial}>
-                        {leader.name.replace(/^(Mr\.|Ms\.|Mrs\.|Dr\.)\s*/i, '').charAt(0).toUpperCase() || 'L'}
-                      </Text>
+          )}
+        </View>
+
+        {/* 3-Tab Pill Bar: Overview | Activities | Chat */}
+        <View style={styles.tabsTrack}>
+          {(
+            [
+              { id: 'about', label: 'Overview', icon: Users },
+              { id: 'activities', label: `Activities${activitiesList.length ? ` (${activitiesList.length})` : ''}`, icon: BookOpen },
+              { id: 'chat', label: 'Chat', icon: MessageSquare },
+            ] as const
+          ).map((tab) => {
+            const active = detailTab === tab.id;
+            const TabIcon = tab.icon;
+            return (
+              <TouchableOpacity
+                key={tab.id}
+                style={[styles.tabPill, active && styles.tabPillActive]}
+                onPress={() => setDetailTab(tab.id)}
+                activeOpacity={0.85}
+              >
+                <TabIcon size={14} color={active ? '#0B1E36' : '#64748B'} />
+                <Text style={[styles.tabPillText, active && styles.tabPillTextActive]} numberOfLines={1}>
+                  {tab.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {detailTab === 'about' && (
+          <>
+            {/* About Card */}
+            {(club.description || highlights.length > 0) && (
+              <View style={styles.sectionCard}>
+                <View style={styles.sectionHeader}>
+                  <View style={styles.tealAccentBar} />
+                  <Text style={styles.sectionTitle}>About</Text>
+                </View>
+                {club.description ? (
+                  <Text style={styles.aboutText}>{club.description}</Text>
+                ) : null}
+                {highlights.map((item, idx) => (
+                  <View key={idx} style={styles.highlightRow}>
+                    <View style={styles.highlightDot} />
+                    <Text style={styles.highlightText}>{item}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
+
+            {/* Who Runs It */}
+            {leaders.length > 0 && (
+              <View style={styles.sectionCard}>
+                <View style={styles.sectionHeader}>
+                  <ShieldCheck size={17} color="#0D9488" />
+                  <Text style={styles.sectionTitle}>Who Runs It </Text>
+                </View>
+                <View style={styles.leadersList}>
+                  {leaders.map((leader, idx) => (
+                    <View key={idx} style={styles.officerCard}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.officerRoleTitle}>{leader.role}</Text>
+                        <Text style={styles.leaderName}>
+                          {leader.name || leader.empNo || 'Assigned Officer'}
+                        </Text>
+                      </View>
                     </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.leaderName}>{leader.name}</Text>
-                      <Text style={styles.leaderRole}>{leader.role}</Text>
-                      {leader.phone ? (
-                        <Text style={styles.leaderPhone}>{leader.phone}</Text>
-                      ) : leader.email ? (
-                        <Text style={styles.leaderPhone}>{leader.email}</Text>
-                      ) : null}
-                    </View>
-                    {canContact && (
+                  ))}
+                </View>
+              </View>
+            )}
+
+            {/* Eligibility & Target Audience */}
+            <View style={styles.sectionCard}>
+              <View style={styles.sectionHeader}>
+                <ShieldCheck size={17} color="#0D9488" />
+                <Text style={styles.sectionTitle}>Eligibility</Text>
+              </View>
+              {parsedAudience &&
+              (parsedAudience.courses?.length > 0 ||
+                parsedAudience.branches?.length > 0 ||
+                parsedAudience.years?.length > 0) ? (
+                <View style={{ gap: 6 }}>
+                  {parsedAudience.courses?.length > 0 && (
+                    <Text style={styles.aboutText}>
+                      Courses: {parsedAudience.courses.join(', ')}
+                    </Text>
+                  )}
+                  {parsedAudience.branches?.length > 0 && (
+                    <Text style={styles.aboutText}>
+                      Branches: {parsedAudience.branches.join(', ')}
+                    </Text>
+                  )}
+                  {parsedAudience.years?.length > 0 && (
+                    <Text style={styles.aboutText}>
+                      Years: {parsedAudience.years.map((y: any) => `Year ${y}`).join(', ')}
+                    </Text>
+                  )}
+                </View>
+              ) : (
+                <Text style={styles.aboutText}>
+                  Open to all enrolled students across all departments and years.
+                </Text>
+              )}
+            </View>
+
+            {/* Upcoming events Card */}
+            {clubEvents.length > 0 && (
+              <View style={styles.sectionCard}>
+                <View style={styles.sectionHeader}>
+                  <View style={styles.tealAccentBar} />
+                  <Text style={styles.sectionTitle}>Upcoming events</Text>
+                </View>
+                <View style={styles.eventsList}>
+                  {clubEvents.map((ev, idx) => {
+                    const evDate = ev.event_date ? new Date(ev.event_date) : null;
+                    const hasDate = Boolean(evDate && !Number.isNaN(evDate.getTime()));
+                    const dayNum = hasDate ? String(evDate!.getDate()) : '—';
+                    const monStr = hasDate
+                      ? evDate!.toLocaleDateString('en-US', { month: 'short' })
+                      : 'Soon';
+                    const evMeta = [ev.start_time || '', ev.location || ev.venue || 'Campus']
+                      .filter(Boolean)
+                      .join(' · ');
+
+                    return (
                       <TouchableOpacity
-                        style={styles.contactBtn}
-                        onPress={() => handleContact(leader.phone, leader.email)}
+                        key={ev.id || idx}
+                        style={[
+                          styles.eventRow,
+                          idx < clubEvents.length - 1 && styles.eventDivider,
+                        ]}
+                        onPress={() => router.push('/campus-highlights' as any)}
                         activeOpacity={0.8}
                       >
-                        <Text style={styles.contactBtnText}>Contact</Text>
+                        <View style={styles.eventDateBox}>
+                          <Text style={styles.eventDateDay}>{dayNum}</Text>
+                          <Text style={styles.eventDateMon}>{monStr}</Text>
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.eventTitle} numberOfLines={1}>
+                            {ev.title}
+                          </Text>
+                          <Text style={styles.eventMeta} numberOfLines={1}>
+                            {evMeta}
+                          </Text>
+                        </View>
                       </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+            )}
+          </>
+        )}
+
+        {detailTab === 'activities' && (
+          <View style={{ gap: 14 }}>
+            {!isJoined ? (
+              <View style={styles.sectionCard}>
+                <View style={styles.lockedBanner}>
+                  <Lock size={20} color="#64748B" />
+                  <Text style={styles.emptyTitle}>Members Only</Text>
+                  <Text style={styles.emptySub}>
+                    Join this club and get coordinator approval to view club activities and uploaded photos.
+                  </Text>
+                </View>
+              </View>
+            ) : activitiesList.length === 0 ? (
+              <View style={styles.sectionCard}>
+                <View style={styles.lockedBanner}>
+                  <BookOpen size={24} color="#94A3B8" />
+                  <Text style={styles.emptyTitle}>No Activities Yet</Text>
+                  <Text style={styles.emptySub}>
+                    Club admins have not uploaded any activities for this club yet.
+                  </Text>
+                </View>
+              </View>
+            ) : (
+              activitiesList.map((activity, idx) => {
+                const imagesList: string[] =
+                  Array.isArray(activity.images) && activity.images.length > 0
+                    ? activity.images
+                    : activity.image_url
+                    ? [activity.image_url]
+                    : [];
+                const actDate = activity.date || activity.created_at;
+                return (
+                  <View key={activity.id || idx} style={styles.sectionCard}>
+                    <View style={styles.activityHeaderRow}>
+                      <View style={[styles.activityMiniAvatar, { backgroundColor: accentColor }]}>
+                        {clubImageUrl ? (
+                          <Image
+                            source={{ uri: clubImageUrl }}
+                            style={{ width: '100%', height: '100%' }}
+                            resizeMode="cover"
+                          />
+                        ) : (
+                          <Text style={styles.activityMiniAvatarText}>{getInitials(name)}</Text>
+                        )}
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.activityTitle}>
+                          {activity.title || 'Club Activity'}
+                        </Text>
+                        <Text style={styles.activityDate}>
+                          {actDate
+                            ? new Date(actDate).toLocaleDateString('en-IN', {
+                                day: 'numeric',
+                                month: 'short',
+                                year: 'numeric',
+                              })
+                            : name}
+                        </Text>
+                      </View>
+                    </View>
+
+                    {activity.description ? (
+                      <Text style={styles.aboutText}>{activity.description}</Text>
+                    ) : null}
+
+                    {imagesList.length > 0 && (
+                      <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        contentContainerStyle={{ gap: 10, paddingTop: 4 }}
+                      >
+                        {imagesList.map((imgPath, imgIdx) => (
+                          <Image
+                            key={imgIdx}
+                            source={{ uri: getStaticFileUrl(imgPath) }}
+                            style={styles.activityPhoto}
+                            resizeMode="cover"
+                          />
+                        ))}
+                      </ScrollView>
                     )}
                   </View>
                 );
-              })}
-            </View>
+              })
+            )}
           </View>
         )}
 
-        {/* Upcoming events Card */}
-        {clubEvents.length > 0 && (
+        {detailTab === 'chat' && (
           <View style={styles.sectionCard}>
-            <View style={styles.sectionHeader}>
-              <View style={styles.tealAccentBar} />
-              <Text style={styles.sectionTitle}>Upcoming events</Text>
-            </View>
-            <View style={styles.eventsList}>
-              {clubEvents.map((ev, idx) => {
-                const evDate = ev.event_date ? new Date(ev.event_date) : null;
-                const hasDate = Boolean(evDate && !Number.isNaN(evDate.getTime()));
-                const dayNum = hasDate ? String(evDate!.getDate()) : '—';
-                const monStr = hasDate
-                  ? evDate!.toLocaleDateString('en-US', { month: 'short' })
-                  : 'Soon';
-                const evMeta = [ev.start_time || '', ev.location || ev.venue || 'Campus']
-                  .filter(Boolean)
-                  .join(' · ');
+            {!isJoined || isPaymentDue ? (
+              <View style={styles.lockedBanner}>
+                <Lock size={20} color="#D97706" />
+                <Text style={styles.emptyTitle}>Chat Locked</Text>
+                <Text style={styles.emptySub}>
+                  {isPaymentDue
+                    ? 'Please complete your membership fee payment to unlock club chat.'
+                    : 'Only approved club members can access the club chat.'}
+                </Text>
+              </View>
+            ) : chatLoading ? (
+              <View style={{ paddingVertical: 28, alignItems: 'center' }}>
+                <ActivityIndicator size="small" color="#0B1E36" />
+              </View>
+            ) : !clubChannel ? (
+              <View style={styles.lockedBanner}>
+                <MessageSquare size={22} color="#94A3B8" />
+                <Text style={styles.emptyTitle}>No Chat Channel</Text>
+                <Text style={styles.emptySub}>
+                  A chat channel has not been created for this club yet.
+                </Text>
+              </View>
+            ) : (
+              <View style={{ gap: 12 }}>
+                <View style={styles.sectionHeader}>
+                  <View style={styles.tealAccentBar} />
+                  <Text style={styles.sectionTitle}>
+                    {clubChannel.name || `${name} Chat`}
+                  </Text>
+                </View>
 
-                return (
-                  <TouchableOpacity
-                    key={ev.id || idx}
-                    style={[
-                      styles.eventRow,
-                      idx < clubEvents.length - 1 && styles.eventDivider,
-                    ]}
-                    onPress={() => router.push('/campus-highlights' as any)}
-                    activeOpacity={0.8}
-                  >
-                    <View style={styles.eventDateBox}>
-                      <Text style={styles.eventDateDay}>{dayNum}</Text>
-                      <Text style={styles.eventDateMon}>{monStr}</Text>
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.eventTitle} numberOfLines={1}>
-                        {ev.title}
-                      </Text>
-                      <Text style={styles.eventMeta} numberOfLines={1}>
-                        {evMeta}
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
+                {clubMessages.length === 0 ? (
+                  <Text style={styles.emptySub}>No messages yet. Say hello!</Text>
+                ) : (
+                  <View style={{ gap: 10 }}>
+                    {clubMessages.map((msg, idx) => (
+                      <View key={msg.id || idx} style={styles.chatMsgBubble}>
+                        <View style={styles.chatMsgHeader}>
+                          <Text style={styles.chatSender}>
+                            {msg.sender_name || msg.senderName || 'Member'}
+                          </Text>
+                          {msg.created_at ? (
+                            <Text style={styles.chatTime}>
+                              {new Date(msg.created_at).toLocaleTimeString([], {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </Text>
+                          ) : null}
+                        </View>
+                        {msg.content || msg.message ? (
+                          <Text style={styles.chatBody}>{msg.content || msg.message}</Text>
+                        ) : null}
+                        {msg.attachment_url ? (
+                          <Image
+                            source={{ uri: getStaticFileUrl(msg.attachment_url) }}
+                            style={styles.chatAttachmentImg}
+                            resizeMode="cover"
+                          />
+                        ) : null}
+                      </View>
+                    ))}
+                  </View>
+                )}
+
+                {studentsCanSend ? (
+                  <View style={styles.chatInputRow}>
+                    <TextInput
+                      style={styles.chatInput}
+                      value={newMessage}
+                      onChangeText={setNewMessage}
+                      placeholder="Write a message..."
+                      placeholderTextColor="#94A3B8"
+                      multiline
+                    />
+                    <TouchableOpacity
+                      style={[
+                        styles.chatSendBtn,
+                        (!newMessage.trim() || sendingMsg) && { opacity: 0.5 },
+                      ]}
+                      onPress={handleSendMessage}
+                      disabled={!newMessage.trim() || sendingMsg}
+                    >
+                      {sendingMsg ? (
+                        <ActivityIndicator size="small" color="#FFFFFF" />
+                      ) : (
+                        <Send size={16} color="#FFFFFF" />
+                      )}
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  <Text style={styles.chatReadOnlyText}>
+                    Only admins can send messages in this chat.
+                  </Text>
+                )}
+              </View>
+            )}
           </View>
         )}
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -577,6 +1010,29 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.bold,
     color: '#0B1E36',
   },
+  officerCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  officerRoleTitle: {
+    fontSize: 12,
+    fontFamily: FontFamily.bold,
+    color: '#0F766E',
+    marginBottom: 2,
+  },
+  officerMeta: {
+    fontSize: 12,
+    fontFamily: FontFamily.regular,
+    color: '#64748B',
+    marginTop: 2,
+  },
   leaderRole: {
     fontSize: 12,
     fontFamily: FontFamily.regular,
@@ -644,5 +1100,172 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.regular,
     color: '#64748B',
     marginTop: 2,
+  },
+  tabsTrack: {
+    flexDirection: 'row',
+    marginBottom: 4,
+    backgroundColor: '#E2E8F0',
+    borderRadius: 14,
+    padding: 4,
+    gap: 4,
+  },
+  tabPill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: 9,
+    borderRadius: 11,
+  },
+  tabPillActive: {
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#0B1E36',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  tabPillText: {
+    fontSize: 12.5,
+    fontFamily: FontFamily.semiBold,
+    color: '#64748B',
+  },
+  tabPillTextActive: {
+    color: '#0B1E36',
+  },
+  heroCoverImg: {
+    ...StyleSheet.absoluteFillObject,
+    opacity: 0.35,
+  },
+  heroCoverScrim: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(11, 30, 54, 0.42)',
+  },
+  feeAmountText: {
+    fontSize: 20,
+    fontFamily: FontFamily.bold,
+    color: '#0B1E36',
+    marginBottom: 4,
+  },
+  warningNote: {
+    marginTop: 8,
+    backgroundColor: '#FEE2E2',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  warningNoteText: {
+    fontSize: 12.5,
+    fontFamily: FontFamily.semiBold,
+    color: '#DC2626',
+  },
+  lockedBanner: {
+    alignItems: 'center',
+    paddingVertical: 18,
+    gap: 6,
+  },
+  activityHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 8,
+  },
+  activityMiniAvatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  activityMiniAvatarText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontFamily: FontFamily.bold,
+  },
+  activityTitle: {
+    fontSize: 15,
+    fontFamily: FontFamily.bold,
+    color: '#0B1E36',
+  },
+  activityDate: {
+    fontSize: 12,
+    fontFamily: FontFamily.regular,
+    color: '#64748B',
+  },
+  activityPhoto: {
+    width: 220,
+    height: 150,
+    borderRadius: 14,
+    backgroundColor: '#F1F5F9',
+  },
+  chatMsgBubble: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    gap: 4,
+  },
+  chatMsgHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  chatSender: {
+    fontSize: 12.5,
+    fontFamily: FontFamily.bold,
+    color: '#0B1E36',
+  },
+  chatTime: {
+    fontSize: 11,
+    fontFamily: FontFamily.regular,
+    color: '#94A3B8',
+  },
+  chatBody: {
+    fontSize: 13.5,
+    fontFamily: FontFamily.regular,
+    color: '#334155',
+    lineHeight: 19,
+  },
+  chatAttachmentImg: {
+    width: '100%',
+    height: 160,
+    borderRadius: 10,
+    marginTop: 6,
+    backgroundColor: '#E2E8F0',
+  },
+  chatInputRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 8,
+    marginTop: 6,
+  },
+  chatInput: {
+    flex: 1,
+    backgroundColor: '#F1F5F9',
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    fontSize: 14,
+    fontFamily: FontFamily.regular,
+    color: '#0B1E36',
+    maxHeight: 100,
+  },
+  chatSendBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    backgroundColor: '#0B1E36',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chatReadOnlyText: {
+    fontSize: 12,
+    fontFamily: FontFamily.medium,
+    color: '#64748B',
+    textAlign: 'center',
+    paddingVertical: 6,
   },
 });

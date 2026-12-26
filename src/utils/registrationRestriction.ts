@@ -30,8 +30,12 @@ export const isRegistrationPendingForUser = (
 const EXACT_ALLOWED_PENDING_PATHS = [
   'index',
   'dashboard',
+  'profile',
+  'me',
   '/(tabs)',
   '/(tabs)/index',
+  '/(tabs)/profile',
+  '/student/profile',
 ];
 
 const PREFIX_ALLOWED_PENDING_PATHS = [

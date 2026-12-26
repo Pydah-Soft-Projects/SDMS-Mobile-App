@@ -1571,11 +1571,21 @@ function StudentDashboardView() {
               </View>
 
               {classBirthdays.length > 0 && (
-                <View style={styles.birthdayRow}>
+                <TouchableOpacity
+                  style={styles.birthdayRow}
+                  onPress={() => {
+                    if (classBirthdays.length > 1) {
+                      setShowWishListModal(true);
+                    }
+                  }}
+                  activeOpacity={classBirthdays.length > 1 ? 0.8 : 1}
+                >
                   <View style={styles.birthdayLeft}>
                     <Cake size={18} color="#FBBF24" />
                     <Text style={styles.birthdayText} numberOfLines={1} ellipsizeMode="tail">
-                      <Text style={{ color: '#94A3B8' }}>Birthdays: </Text>
+                      <Text style={{ color: '#94A3B8' }}>
+                        {classBirthdays.length > 1 ? `${classBirthdays.length} Birthdays: ` : 'Birthdays: '}
+                      </Text>
                       <Text style={{ color: '#F9A8D4', fontFamily: FontFamily.semiBold }}>
                         {classBirthdays.map((b) => b.studentName).join(', ')}
                       </Text>
@@ -1607,10 +1617,14 @@ function StudentDashboardView() {
                     activeOpacity={0.8}
                   >
                     <Text style={styles.birthdayWishBtnText}>
-                      {classBirthdays.every((b) => b.alreadyWished) ? 'Wished ✓' : 'Wish'}
+                      {classBirthdays.every((b) => b.alreadyWished)
+                        ? 'Wished ✓'
+                        : classBirthdays.length > 1
+                        ? 'Wish All'
+                        : 'Wish'}
                     </Text>
                   </TouchableOpacity>
-                </View>
+                </TouchableOpacity>
               )}
             </View>
 
@@ -2572,12 +2586,39 @@ function StudentDashboardView() {
             <View style={styles.bdayModalHeader}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <Cake size={20} color="#F59E0B" />
-                <Text style={styles.bdayModalTitle}>Classmate Birthdays</Text>
+                <Text style={styles.bdayModalTitle}>
+                  Classmate Birthdays ({classBirthdays.length})
+                </Text>
               </View>
               <TouchableOpacity onPress={() => setShowWishListModal(false)} style={styles.searchCloseBtn}>
                 <X size={18} color="#475569" />
               </TouchableOpacity>
             </View>
+            {classBirthdays.filter((b) => !b.alreadyWished).length > 1 && (
+              <TouchableOpacity
+                style={[styles.bdaySendBtn, { alignSelf: 'stretch', alignItems: 'center', marginBottom: 10, paddingVertical: 10 }]}
+                disabled={wishingId !== null}
+                onPress={async () => {
+                  const unwished = classBirthdays.filter((b) => !b.alreadyWished);
+                  for (const mate of unwished) {
+                    try {
+                      setWishingId(mate.id);
+                      await api.post('/students/birthday-wish', { recipientId: mate.id });
+                      setClassBirthdays((prev) =>
+                        prev.map((b) => (b.id === mate.id ? { ...b, alreadyWished: true } : b))
+                      );
+                    } catch {
+                      // ignore individual error
+                    }
+                  }
+                  setWishingId(null);
+                }}
+              >
+                <Text style={styles.bdaySendBtnText}>
+                  {wishingId !== null ? 'Sending wishes...' : 'Wish Everyone'}
+                </Text>
+              </TouchableOpacity>
+            )}
             <ScrollView style={{ maxHeight: 300 }}>
               {classBirthdays.map((mate) => (
                 <View key={mate.id} style={styles.bdayMateRow}>

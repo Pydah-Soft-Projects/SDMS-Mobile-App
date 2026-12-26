@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -13,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { ChevronLeft, Search, Users, X } from 'lucide-react-native';
+import { getStaticFileUrl } from '../src/config/api';
 import studentService from '../src/services/studentService';
 import SweetAlert from '../src/components/SweetAlert';
 import { FontFamily } from '../src/theme/typography';
@@ -47,6 +49,8 @@ export default function ClubsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
+  const [listTab, setListTab] = useState<'all' | 'my'>('all');
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [joiningId, setJoiningId] = useState<string | number | null>(null);
 
   const loadClubs = useCallback(async () => {
@@ -69,9 +73,17 @@ export default function ClubsScreen() {
   }, [loadClubs]);
 
   const isJoined = (club: any) =>
-    Boolean(club?.is_member || club?.isMember || club?.joined || club?.membership_status === 'active');
+    Boolean(
+      club?.userStatus === 'approved' ||
+      club?.is_member ||
+      club?.isMember ||
+      club?.joined ||
+      club?.membership_status === 'active'
+    );
 
-  const myClubs = useMemo(() => clubs.filter(isJoined), [clubs]);
+  const isPending = (club: any) => club?.userStatus === 'pending';
+
+  const myClubs = useMemo(() => clubs.filter((c) => isJoined(c) || isPending(c)), [clubs]);
 
   const categories = useMemo(() => {
     const seen = new Set<string>();
@@ -88,7 +100,8 @@ export default function ClubsScreen() {
 
   const filteredClubs = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return clubs.filter((c) => {
+    const base = listTab === 'my' ? myClubs : clubs;
+    return base.filter((c) => {
       if (selectedCategory !== 'All') {
         const cat = String(c?.category || c?.club_type || '').trim().toLowerCase();
         if (cat !== selectedCategory.toLowerCase()) return false;
@@ -100,7 +113,7 @@ export default function ClubsScreen() {
         .toLowerCase();
       return hay.includes(q);
     });
-  }, [clubs, searchQuery, selectedCategory]);
+  }, [clubs, myClubs, listTab, searchQuery, selectedCategory]);
 
   const handleJoin = async (club: any) => {
     const clubId = club?.id;
@@ -176,6 +189,8 @@ export default function ClubsScreen() {
               {myClubs.map((club, idx) => {
                 const name = String(club?.name || club?.title || 'Club');
                 const color = CLUB_BADGE_COLORS[idx % CLUB_BADGE_COLORS.length];
+                const rawImg = club?.image_url ? getStaticFileUrl(club.image_url) : '';
+                const hasImg = Boolean(rawImg) && !failedImages[`my_${club.id}`];
                 return (
                   <TouchableOpacity
                     key={club.id || idx}
@@ -188,14 +203,27 @@ export default function ClubsScreen() {
                       } as any)
                     }
                   >
-                    <View style={[styles.myClubIcon, { backgroundColor: color }]}>
-                      <Text style={styles.myClubIconText}>{getClubInitials(name)}</Text>
+                    <View style={[styles.myClubIcon, { backgroundColor: color, overflow: 'hidden' }]}>
+                      {hasImg ? (
+                        <Image
+                          source={{ uri: rawImg }}
+                          style={{ width: '100%', height: '100%' }}
+                          resizeMode="cover"
+                          onError={() =>
+                            setFailedImages((prev) => ({ ...prev, [`my_${club.id}`]: true }))
+                          }
+                        />
+                      ) : (
+                        <Text style={styles.myClubIconText}>{getClubInitials(name)}</Text>
+                      )}
                     </View>
                     <View>
                       <Text style={styles.myClubName} numberOfLines={1}>
                         {name}
                       </Text>
-                      <Text style={styles.myClubRole}>Member</Text>
+                      <Text style={styles.myClubRole}>
+                        {isPending(club) ? 'Pending' : 'Member'}
+                      </Text>
                     </View>
                   </TouchableOpacity>
                 );
@@ -245,11 +273,35 @@ export default function ClubsScreen() {
           </ScrollView>
         )}
 
+        {/* Club Tabs: All Clubs | My Clubs */}
+        <View style={styles.listTabsTrack}>
+          <TouchableOpacity
+            style={[styles.listTabPill, listTab === 'all' && styles.listTabPillActive]}
+            onPress={() => setListTab('all')}
+            activeOpacity={0.85}
+          >
+            <Text style={[styles.listTabText, listTab === 'all' && styles.listTabTextActive]}>
+              All Clubs ({clubs.length})
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.listTabPill, listTab === 'my' && styles.listTabPillActive]}
+            onPress={() => setListTab('my')}
+            activeOpacity={0.85}
+          >
+            <Text style={[styles.listTabText, listTab === 'my' && styles.listTabTextActive]}>
+              My Clubs ({myClubs.length})
+            </Text>
+          </TouchableOpacity>
+        </View>
+
         {/* All Clubs Header */}
         <View style={styles.sectionHeader}>
           <View style={styles.sectionTitleGroup}>
             <View style={styles.tealAccentBar} />
-            <Text style={styles.sectionTitle}>All clubs ({filteredClubs.length})</Text>
+            <Text style={styles.sectionTitle}>
+              {listTab === 'my' ? `My clubs (${filteredClubs.length})` : `All clubs (${filteredClubs.length})`}
+            </Text>
           </View>
         </View>
 
@@ -262,12 +314,16 @@ export default function ClubsScreen() {
             {filteredClubs.map((club, idx) => {
               const name = String(club?.name || club?.title || 'Club');
               const joined = isJoined(club);
-              const memberCount = Number(club?.member_count ?? club?.members_count ?? 0);
+              const pending = isPending(club);
+              const memberCount = Number(club?.memberCount ?? club?.member_count ?? club?.members_count ?? 0);
               const color = CLUB_BADGE_COLORS[idx % CLUB_BADGE_COLORS.length];
+              const rawImg = club?.image_url ? getStaticFileUrl(club.image_url) : '';
+              const hasImg = Boolean(rawImg) && !failedImages[`card_${club.id}`];
+              const feeNum = Number(club?.membership_fee || 0);
               const metaParts = [
                 club?.category || club?.club_type || 'Club',
                 memberCount > 0 ? `${memberCount} members` : '',
-                club?.join_mode || (club?.requires_approval ? 'Selection' : 'Open to all'),
+                feeNum > 0 ? `₹${feeNum}` : 'Free',
               ].filter(Boolean);
               const scheduleText = [club?.meeting_schedule || club?.schedule, club?.venue || club?.location]
                 .filter(Boolean)
@@ -287,8 +343,19 @@ export default function ClubsScreen() {
                   }
                 >
                   <View style={styles.clubTop}>
-                    <View style={[styles.clubBadge, { backgroundColor: color }]}>
-                      <Text style={styles.clubBadgeText}>{getClubInitials(name)}</Text>
+                    <View style={[styles.clubBadge, { backgroundColor: color, overflow: 'hidden' }]}>
+                      {hasImg ? (
+                        <Image
+                          source={{ uri: rawImg }}
+                          style={{ width: '100%', height: '100%' }}
+                          resizeMode="cover"
+                          onError={() =>
+                            setFailedImages((prev) => ({ ...prev, [`card_${club.id}`]: true }))
+                          }
+                        />
+                      ) : (
+                        <Text style={styles.clubBadgeText}>{getClubInitials(name)}</Text>
+                      )}
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={styles.clubName} numberOfLines={1}>
@@ -307,6 +374,10 @@ export default function ClubsScreen() {
                     {joined ? (
                       <View style={styles.memberPill}>
                         <Text style={styles.memberPillText}>Member ✓</Text>
+                      </View>
+                    ) : pending ? (
+                      <View style={[styles.memberPill, { backgroundColor: '#FEF3C7' }]}>
+                        <Text style={[styles.memberPillText, { color: '#B45309' }]}>Pending</Text>
                       </View>
                     ) : (
                       <TouchableOpacity
@@ -476,6 +547,36 @@ const styles = StyleSheet.create({
   },
   chipsRow: {
     gap: 8,
+  },
+  listTabsTrack: {
+    flexDirection: 'row',
+    backgroundColor: '#E2E8F0',
+    borderRadius: 14,
+    padding: 4,
+    marginBottom: 16,
+  },
+  listTabPill: {
+    flex: 1,
+    paddingVertical: 9,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  listTabPillActive: {
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#0B1E36',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  listTabText: {
+    fontSize: 13,
+    fontFamily: FontFamily.semiBold,
+    color: '#64748B',
+  },
+  listTabTextActive: {
+    color: '#0B1E36',
   },
   chip: {
     paddingHorizontal: 16,

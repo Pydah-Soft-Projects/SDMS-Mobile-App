@@ -190,8 +190,7 @@ export default function AttendanceScreen() {
         setAttendanceModuleEnabled(attOn);
         setTimetableModuleEnabled(ttOn);
         setMainTab((prev) => {
-          if (prev === 'timetable' && !ttOn && attOn) return 'subjects';
-          if (prev === 'subjects' && !attOn && ttOn) return 'timetable';
+          if (prev === 'timetable' && !ttOn) return 'subjects';
           return prev;
         });
       }
@@ -208,8 +207,11 @@ export default function AttendanceScreen() {
         const pubs = fbRes.value.data.data || [];
         const pendingSet = new Set<string>();
         for (const pub of pubs) {
-          const startMs = pub.start_date ? new Date(pub.start_date).getTime() : 0;
-          const endMs = pub.end_date ? new Date(pub.end_date).getTime() : Infinity;
+          if (pub.status && pub.status !== 'active') continue;
+          const rawStart = pub.startDate || pub.start_date;
+          const rawEnd = pub.endDate || pub.end_date;
+          const startMs = rawStart ? new Date(rawStart).getTime() : 0;
+          const endMs = rawEnd ? new Date(rawEnd).getTime() : Infinity;
           if (pub.is_active === 0 || pub.is_active === false) continue;
           if (startMs && nowMs < startMs) continue;
           if (endMs && nowMs > endMs) continue;
@@ -646,9 +648,13 @@ export default function AttendanceScreen() {
           </Text>
         </View>
 
-        {/* 4-Tab Pill Bar */}
+        {/* 4-Tab Pill Bar (3 tabs if Attendance module is disabled) */}
         <View style={styles.detailTabsTrack}>
-          {(['attendance', 'topics', 'materials', 'about'] as const).map((tabKey) => {
+          {(
+            attendanceModuleEnabled
+              ? (['attendance', 'topics', 'materials', 'about'] as const)
+              : (['topics', 'materials', 'about'] as const)
+          ).map((tabKey) => {
             const isActive = detailTab === tabKey;
             const label = tabKey.charAt(0).toUpperCase() + tabKey.slice(1);
             return (
@@ -946,44 +952,40 @@ export default function AttendanceScreen() {
       <View style={[styles.screenHeader, { paddingTop: Math.max(insets.top, 16) + 8 }]}>
         <Text style={styles.screenTitle}>Classes</Text>
 
-        {/* Segmented Control: Timetable | Subjects • X% */}
-        {(timetableModuleEnabled || attendanceModuleEnabled) ? (
-          <View style={styles.segmentedTrack}>
-            {timetableModuleEnabled && (
-              <TouchableOpacity
-                style={[styles.segmentedPill, mainTab === 'timetable' && styles.segmentedPillActive]}
-                onPress={() => setMainTab('timetable')}
-                activeOpacity={0.85}
+        {/* Segmented Control: Timetable | Subjects */}
+        <View style={styles.segmentedTrack}>
+          {timetableModuleEnabled && (
+            <TouchableOpacity
+              style={[styles.segmentedPill, mainTab === 'timetable' && styles.segmentedPillActive]}
+              onPress={() => setMainTab('timetable')}
+              activeOpacity={0.85}
+            >
+              <Text
+                style={[
+                  styles.segmentedText,
+                  mainTab === 'timetable' && styles.segmentedTextActive,
+                ]}
               >
-                <Text
-                  style={[
-                    styles.segmentedText,
-                    mainTab === 'timetable' && styles.segmentedTextActive,
-                  ]}
-                >
-                  Timetable
-                </Text>
-              </TouchableOpacity>
-            )}
+                Timetable
+              </Text>
+            </TouchableOpacity>
+          )}
 
-            {attendanceModuleEnabled && (
-              <TouchableOpacity
-                style={[styles.segmentedPill, mainTab === 'subjects' && styles.segmentedPillActive]}
-                onPress={() => setMainTab('subjects')}
-                activeOpacity={0.85}
-              >
-                <Text
-                  style={[
-                    styles.segmentedText,
-                    mainTab === 'subjects' && styles.segmentedTextActive,
-                  ]}
-                >
-                  Subjects • {overallTotals.percentage}%
-                </Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        ) : null}
+          <TouchableOpacity
+            style={[styles.segmentedPill, mainTab === 'subjects' && styles.segmentedPillActive]}
+            onPress={() => setMainTab('subjects')}
+            activeOpacity={0.85}
+          >
+            <Text
+              style={[
+                styles.segmentedText,
+                mainTab === 'subjects' && styles.segmentedTextActive,
+              ]}
+            >
+              {attendanceModuleEnabled ? `Subjects • ${overallTotals.percentage}%` : 'Subjects'}
+            </Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {loading ? (
@@ -997,14 +999,12 @@ export default function AttendanceScreen() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#0B1E36" />}
           showsVerticalScrollIndicator={false}
         >
-          {feedbackModuleEnabled && (
+          {feedbackModuleEnabled && pendingFeedbackSubjects.size > 0 && (
             <View style={styles.feedbackBanner}>
               <View style={{ flex: 1, paddingRight: 10 }}>
                 <Text style={styles.feedbackBannerTitle}>Faculty Feedback</Text>
                 <Text style={styles.feedbackBannerSub}>
-                  {pendingFeedbackSubjects.size > 0
-                    ? `${pendingFeedbackSubjects.size} ${pendingFeedbackSubjects.size === 1 ? 'subject' : 'subjects'} pending`
-                    : 'View feedback surveys and previous rounds'}
+                  {`${pendingFeedbackSubjects.size} ${pendingFeedbackSubjects.size === 1 ? 'subject' : 'subjects'} pending`}
                 </Text>
               </View>
               <TouchableOpacity
@@ -1012,20 +1012,8 @@ export default function AttendanceScreen() {
                 onPress={() => router.push('/student-module/feedback' as any)}
                 activeOpacity={0.85}
               >
-                <Text style={styles.feedbackGiveBtnText}>
-                  {pendingFeedbackSubjects.size > 0 ? 'Give now' : 'View'}
-                </Text>
+                <Text style={styles.feedbackGiveBtnText}>Give now</Text>
               </TouchableOpacity>
-            </View>
-          )}
-
-          {/* EMPTY STATE IF BOTH MODULES DISABLED */}
-          {!timetableModuleEnabled && !attendanceModuleEnabled && (
-            <View style={styles.subjectsCard}>
-              <Text style={styles.subjectsTitle}>Modules Disabled</Text>
-              <Text style={[styles.subjectsHint, { marginTop: 6, marginBottom: 0 }]}>
-                Timetable and Attendance modules are currently turned off by your institution.
-              </Text>
             </View>
           )}
 
@@ -1147,24 +1135,10 @@ export default function AttendanceScreen() {
           )}
 
           {/* TAB 2: SUBJECTS */}
-          {attendanceModuleEnabled && mainTab === 'subjects' && (
+          {mainTab === 'subjects' && (
             <>
-              {/* Dark Navy Overall Attendance Card */}
-              <View style={styles.overallCard}>
-                <View style={styles.overallRingOuter}>
-                  <View style={styles.overallRingInner} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.overallLabel}>Overall attendance</Text>
-                  <Text style={styles.overallPct}>{overallTotals.percentage}%</Text>
-                  <Text style={styles.overallSub}>
-                    {overallTotals.present} of {overallTotals.workingDays} classes • minimum 75% in every subject
-                  </Text>
-                </View>
-              </View>
-
               {/* Low Attendance Warning Banner */}
-              {lowSubjects.length > 0 && (
+              {attendanceModuleEnabled && lowSubjects.length > 0 && (
                 <View style={styles.warningCard}>
                   <Text style={styles.warningTitle}>
                     {lowSubjects.length} {lowSubjects.length === 1 ? 'subject is' : 'subjects are'} below 75%
@@ -1183,73 +1157,91 @@ export default function AttendanceScreen() {
                     <View style={styles.tealAccentBar} />
                     <Text style={styles.subjectsTitle}>Subjects</Text>
                   </View>
-                  <Text style={styles.min75Text}>Min 75%</Text>
+                  {attendanceModuleEnabled && <Text style={styles.min75Text}>Min 75%</Text>}
                 </View>
                 <Text style={styles.subjectsHint}>
-                  Tap a subject for attendance, study materials and details.
+                  {subjectSummaries.length > 0
+                    ? attendanceModuleEnabled
+                      ? 'Tap a subject for attendance, study materials and details.'
+                      : 'Tap a subject for topics, study materials and details.'
+                    : 'Subjects will appear here once classes or timetable are posted.'}
                 </Text>
 
-                <View style={styles.subjectList}>
-                  {subjectSummaries.map((sub, idx) => {
-                    const hasPosted = sub.total > 0;
-                    const isLow = hasPosted && sub.percentage < 75;
-                    const barColor = !hasPosted ? '#CBD5E1' : isLow ? '#F97316' : '#14B8A6';
-                    const pctColor = !hasPosted ? '#64748B' : isLow ? '#C2410C' : '#0D9488';
-                    return (
-                      <TouchableOpacity
-                        key={sub.key}
-                        style={[
-                          styles.subjectRow,
-                          idx < subjectSummaries.length - 1 && styles.rowDivider,
-                        ]}
-                        onPress={() => {
-                          setSelectedSubject(sub);
-                          setDetailTab('attendance');
-                          setPeriodFilter('all');
-                        }}
-                        activeOpacity={0.8}
-                      >
-                        <View style={styles.subjectRowTop}>
-                          <Text style={styles.subjectName} numberOfLines={1}>
-                            {sub.name}
-                          </Text>
-                          <View style={styles.subjectPctGroup}>
-                            <Text style={[styles.subjectPctText, { color: pctColor }]}>
-                              {hasPosted ? `${sub.percentage}%` : '—'}
+                {subjectSummaries.length > 0 ? (
+                  <View style={styles.subjectList}>
+                    {subjectSummaries.map((sub, idx) => {
+                      const hasPosted = sub.total > 0;
+                      const isLow = hasPosted && sub.percentage < 75;
+                      const barColor = !hasPosted ? '#CBD5E1' : isLow ? '#F97316' : '#14B8A6';
+                      const pctColor = !hasPosted ? '#64748B' : isLow ? '#C2410C' : '#0D9488';
+                      return (
+                        <TouchableOpacity
+                          key={sub.key}
+                          style={[
+                            styles.subjectRow,
+                            idx < subjectSummaries.length - 1 && styles.rowDivider,
+                          ]}
+                          onPress={() => {
+                            setSelectedSubject(sub);
+                            setDetailTab(attendanceModuleEnabled ? 'attendance' : 'topics');
+                            setPeriodFilter('all');
+                          }}
+                          activeOpacity={0.8}
+                        >
+                          <View style={styles.subjectRowTop}>
+                            <Text style={styles.subjectName} numberOfLines={1}>
+                              {sub.name}
                             </Text>
-                            <ChevronRight size={16} color="#64748B" />
+                            <View style={styles.subjectPctGroup}>
+                              {attendanceModuleEnabled && (
+                                <Text style={[styles.subjectPctText, { color: pctColor }]}>
+                                  {hasPosted ? `${sub.percentage}%` : '—'}
+                                </Text>
+                              )}
+                              <ChevronRight size={16} color="#64748B" />
+                            </View>
                           </View>
-                        </View>
 
-                        {/* Progress bar with 75% tick */}
-                        <View style={styles.progressTrack}>
-                          <View
-                            style={[
-                              styles.progressFill,
-                              {
-                                width: hasPosted ? `${Math.min(100, Math.max(0, sub.percentage))}%` : '0%',
-                                backgroundColor: barColor,
-                              },
-                            ]}
-                          />
-                          <View style={styles.thresholdTick} />
-                        </View>
+                          {attendanceModuleEnabled ? (
+                            <>
+                              {/* Progress bar with 75% tick */}
+                              <View style={styles.progressTrack}>
+                                <View
+                                  style={[
+                                    styles.progressFill,
+                                    {
+                                      width: hasPosted ? `${Math.min(100, Math.max(0, sub.percentage))}%` : '0%',
+                                      backgroundColor: barColor,
+                                    },
+                                  ]}
+                                />
+                                <View style={styles.thresholdTick} />
+                              </View>
 
-                        <Text style={[styles.subjectSubText, isLow && { color: '#C2410C' }]}>
-                          {sub.total > 0
-                            ? `${sub.present} of ${sub.total} classes${
-                                isLow ? ` • attend next ${sub.classesNeededFor75} to reach 75%` : ''
-                              }`
-                            : 'Scheduled in timetable'}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
+                              <Text style={[styles.subjectSubText, isLow && { color: '#C2410C' }]}>
+                                {sub.total > 0
+                                  ? `${sub.present} of ${sub.total} classes${
+                                      isLow ? ` • attend next ${sub.classesNeededFor75} to reach 75%` : ''
+                                    }`
+                                  : 'Scheduled in timetable'}
+                              </Text>
+                            </>
+                          ) : (
+                            <Text style={styles.subjectSubText} numberOfLines={1}>
+                              {[sub.code, sub.faculty].filter(Boolean).join(' • ') || 'Tap for topics & materials'}
+                            </Text>
+                          )}
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                ) : (
+                  <Text style={styles.emptySub}>No subjects available yet.</Text>
+                )}
               </View>
 
               {/* Monthly Trend Card */}
-              {monthlyTrend.length > 0 && (
+              {attendanceModuleEnabled && monthlyTrend.length > 0 && (
                 <View style={styles.subjectsCard}>
                   <View style={styles.subjectsHeader}>
                     <View style={styles.subjectsTitleGroup}>
@@ -1291,7 +1283,8 @@ export default function AttendanceScreen() {
               )}
 
               {/* By Day of the Week Card */}
-              <View style={styles.subjectsCard}>
+              {attendanceModuleEnabled && (
+                <View style={styles.subjectsCard}>
                 <View style={styles.subjectsHeader}>
                   <View style={styles.subjectsTitleGroup}>
                     <View style={styles.tealAccentBar} />
@@ -1335,9 +1328,11 @@ export default function AttendanceScreen() {
                   </Text>
                 )}
               </View>
+              )}
 
               {/* Monthly Calendar Card */}
-              <View style={styles.subjectsCard}>
+              {attendanceModuleEnabled && (
+                <View style={styles.subjectsCard}>
                 <View style={styles.subjectsHeader}>
                   <View style={styles.subjectsTitleGroup}>
                     <View style={styles.tealAccentBar} />
@@ -1404,6 +1399,7 @@ export default function AttendanceScreen() {
                   ))}
                 </View>
               </View>
+              )}
             </>
           )}
         </ScrollView>

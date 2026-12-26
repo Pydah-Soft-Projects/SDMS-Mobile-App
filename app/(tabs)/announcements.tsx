@@ -601,58 +601,6 @@ export default function AnnouncementsScreen() {
         </Text>
       </View>
 
-      {/* Filter Pills Row */}
-      <View style={styles.tabBarContainer}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.tabBarPills}
-        >
-          <TouchableOpacity
-            style={[styles.filterChip, activeTab === 'announcements' && styles.filterChipActive]}
-            onPress={() => handleTabChange('announcements')}
-            activeOpacity={0.8}
-          >
-            <Text style={[styles.filterChipText, activeTab === 'announcements' && styles.filterChipTextActive]}>
-              {pt('Circulars')}
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.filterChip, activeTab === 'events' && styles.filterChipActive]}
-            onPress={() => handleTabChange('events')}
-            activeOpacity={0.8}
-          >
-            <Text style={[styles.filterChipText, activeTab === 'events' && styles.filterChipTextActive]}>
-              {pt('Events')}
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.filterChip, activeTab === 'polls' && styles.filterChipActive]}
-            onPress={() => handleTabChange('polls')}
-            activeOpacity={0.8}
-          >
-            <Text style={[styles.filterChipText, activeTab === 'polls' && styles.filterChipTextActive]}>
-              {pt('Polls')}
-            </Text>
-            {polls.some((p) => !p.has_voted) ? (
-              <View style={styles.tabUnvotedDot} />
-            ) : null}
-          </TouchableOpacity>
-        </ScrollView>
-
-        <View style={styles.notifMetaRow}>
-          <Text style={styles.notifMetaCount}>
-            {activeTab === 'announcements'
-              ? `${announcements.length} notices`
-              : activeTab === 'events'
-              ? `${events.length} events`
-              : `${polls.length} polls`}
-          </Text>
-        </View>
-      </View>
-
       {loadingMap[activeTab] ? (
         <AnnouncementsSkeleton />
       ) : (
@@ -746,50 +694,71 @@ export default function AnnouncementsScreen() {
                       </Text>
                     </View>
                     <Text style={styles.nlHeroTitle}>
-                      {activeIssue.label}
+                      {`${activeIssue.label} issue`}
                     </Text>
                     <Text style={styles.nlHeroMeta} numberOfLines={2}>
                       {activeIssue.items.length}{' '}
-                      {activeIssue.items.length === 1 ? 'story' : 'stories'} · Official SDMS circulars &amp; updates
+                      {activeIssue.items.length === 1 ? 'story' : 'stories'} · Edited by the student editorial team
                     </Text>
                   </View>
                 </TouchableOpacity>
 
-                {/* Primary Hero Action Buttons (Real actions only) */}
+                {/* Primary Hero Action Buttons */}
                 <View style={styles.nlHeroActionsRow}>
-                  {activeIssue.firstAttachmentUrl ? (
-                    <TouchableOpacity
-                      style={styles.nlPdfBtn}
-                      onPress={() => openAttachment(activeIssue.firstAttachmentUrl!)}
-                      activeOpacity={0.85}
-                    >
-                      <Download size={14} color="#0B1E36" />
-                      <Text style={styles.nlPdfBtnText}>{pt('Open PDF')}</Text>
-                    </TouchableOpacity>
-                  ) : null}
+                  <TouchableOpacity
+                    style={styles.nlPdfBtn}
+                    onPress={() => {
+                      if (activeIssue.firstAttachmentUrl) {
+                        openAttachment(activeIssue.firstAttachmentUrl);
+                      } else {
+                        setSelectedDetail({
+                          type: 'announcement',
+                          data: activeIssue.items[0],
+                        });
+                      }
+                    }}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={styles.nlPdfBtnText}>
+                      {activeIssue.firstAttachmentUrl ? pt('Download PDF') : pt('Read issue')}
+                    </Text>
+                  </TouchableOpacity>
                   <TouchableOpacity
                     style={styles.nlLeadBtn}
                     onPress={() =>
-                      setSelectedDetail({
-                        type: 'announcement',
-                        data: activeIssue.items[0],
-                      })
+                      SweetAlert.info(
+                        pt('Send your story'),
+                        pt(
+                          'Share achievements, events, club news, sports, or art (50–400 words). Please submit your draft to the campus editorial team or faculty in-charge for review.'
+                        )
+                      )
                     }
                     activeOpacity={0.85}
                   >
-                    <Text style={styles.nlLeadBtnText}>
-                      {activeIssue.firstAttachmentUrl
-                        ? pt('Read lead story')
-                        : pt('Read latest')}
-                    </Text>
+                    <Text style={styles.nlLeadBtnText}>{pt('Send your story')}</Text>
                   </TouchableOpacity>
                 </View>
 
-                {/* Current Month Section */}
+                {/* Editorial Callout Banner */}
+                <View style={styles.nlEditorialBanner}>
+                  <Text style={styles.nlEditorialTitle}>
+                    {`✍️ ${new Date().toLocaleDateString('en-US', {
+                      month: 'long',
+                      year: 'numeric',
+                    })} issue: submissions open`}
+                  </Text>
+                  <Text style={styles.nlEditorialBody}>
+                    {pt(
+                      'Achievements, events, club news, sports, art and more. 50–400 words, up to 5 photos. The editorial team reviews every story.'
+                    )}
+                  </Text>
+                </View>
+
+                {/* In this issue Section */}
                 <View style={styles.nlSectionHeader}>
                   <View style={styles.nlAccentBar} />
                   <Text style={styles.nlSectionTitle}>
-                    {pt('This month')}
+                    {pt('In this issue')}
                   </Text>
                   <Text style={styles.nlSectionCount}>
                     {activeIssue.items.length}
@@ -803,6 +772,11 @@ export default function AnnouncementsScreen() {
                       month: 'short',
                       year: 'numeric',
                     });
+                    const tagLabel = String(
+                      item.category && item.category !== 'General'
+                        ? item.category
+                        : item.announcement_type || 'STORY'
+                    ).toUpperCase();
 
                     return (
                       <TouchableOpacity
@@ -821,13 +795,17 @@ export default function AnnouncementsScreen() {
                           />
                         </View>
                         <View style={styles.nlStoryBody}>
+                          <Text style={styles.nlStoryTag} numberOfLines={1}>
+                            {tagLabel}
+                          </Text>
                           <Text style={styles.nlStoryTitle} numberOfLines={2}>
                             {item.title}
                           </Text>
                           <View style={styles.nlStoryTagRow}>
                             <Text style={styles.nlStorySub} numberOfLines={1}>
-                              {formattedDate}
-                              {(item as any).author ? ` · ${(item as any).author}` : ''}
+                              {(item as any).author
+                                ? `By ${(item as any).author}`
+                                : formattedDate}
                             </Text>
                             {item.attachmentUrl ? (
                               <ExternalLink size={12} color="#0D9488" />
@@ -2660,6 +2638,28 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.bold,
     fontSize: 13.5,
     color: '#042F2E',
+  },
+  nlEditorialBanner: {
+    backgroundColor: '#FFF4E8',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#FDE6CF',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    marginBottom: 18,
+    gap: 5,
+  },
+  nlEditorialTitle: {
+    fontFamily: FontFamily.bold,
+    fontSize: 14,
+    lineHeight: 19,
+    color: '#9A3412',
+  },
+  nlEditorialBody: {
+    fontFamily: FontFamily.regular,
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: '#475569',
   },
   nlSectionHeader: {
     flexDirection: 'row',

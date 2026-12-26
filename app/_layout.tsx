@@ -1,8 +1,8 @@
+import { initGlobalFont } from '../src/utils/customFont';
 import React, { useEffect, useState, useRef } from 'react';
 import { ActivityIndicator, Alert, AppState, AppStateStatus, Image, Platform, View, LogBox, Text, TouchableOpacity } from 'react-native';
-import { initGlobalFont } from '../src/utils/customFont';
 
-// Initialize global bundled font family before importing screen/component modules
+// Initialize global bundled font family & disable OS font scaling before importing screen/component modules
 initGlobalFont();
 
 import { Stack, useRouter, useSegments } from 'expo-router';
@@ -93,6 +93,15 @@ function RootNavigation() {
 
   // Splash Screen animation state
   const [splashAnimationDone, setSplashAnimationDone] = useState(false);
+  const prevAuthRef = useRef<boolean | null>(null);
+
+  useEffect(() => {
+    if (isLoading) return;
+    if (prevAuthRef.current === false && isAuthenticated) {
+      setSplashAnimationDone(false);
+    }
+    prevAuthRef.current = isAuthenticated;
+  }, [isAuthenticated, isLoading]);
 
   // Google Play In-App Immediate Update state
   const [playUpdateState, setPlayUpdateState] = useState<PlayUpdateState>({
@@ -229,7 +238,15 @@ function RootNavigation() {
     const inTabsGroup = segments[0] === '(tabs)';
     const inOperation = segments[0] === 'operation' || segments[0] === 'student-module';
     const inPayment = segments[0] === 'payment';
-    const inAllowed = inTabsGroup || inOperation || inPayment;
+    const inHighlights =
+      segments[0] === 'campus-highlights' ||
+      segments[0] === 'notice-board' ||
+      segments[0] === 'notice-detail' ||
+      segments[0] === 'startup-factory' ||
+      segments[0] === 'clubs' ||
+      segments[0] === 'club-detail' ||
+      segments[0] === 'id-card';
+    const inAllowed = inTabsGroup || inOperation || inPayment || inHighlights;
 
     if (!isAuthenticated && !inAuthGroup) {
       // Redirect unauthenticated user to login
@@ -330,8 +347,8 @@ function RootNavigation() {
   // The app strictly waits until the splash animation is completely finished before mounting navigation routes
   if (!splashAnimationDone) {
     return (
-      <View style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
-        <StatusBar style="dark" />
+      <View style={{ flex: 1, backgroundColor: '#0B1E36' }}>
+        <StatusBar style="light" />
         <AnimatedSplashScreen
           isAppReady={isAppReady}
           fontsReady={fontsLoaded || Boolean(fontError)}
@@ -419,6 +436,13 @@ function RootNavigation() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="operation/[key]" options={{ headerShown: false }} />
         <Stack.Screen name="student-module/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="campus-highlights" options={{ headerShown: false }} />
+        <Stack.Screen name="notice-board" options={{ headerShown: false }} />
+        <Stack.Screen name="notice-detail" options={{ headerShown: false }} />
+        <Stack.Screen name="startup-factory" options={{ headerShown: false }} />
+        <Stack.Screen name="clubs" options={{ headerShown: false }} />
+        <Stack.Screen name="club-detail" options={{ headerShown: false }} />
+        <Stack.Screen name="id-card" options={{ headerShown: false }} />
         <Stack.Screen name="payment/webview" options={{ headerShown: false }} />
         <Stack.Screen name="payment/receipt" options={{ headerShown: false }} />
       </Stack>

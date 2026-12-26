@@ -33,9 +33,10 @@ import {
   GraduationCap,
   Fingerprint,
   X,
+  Check,
 } from 'lucide-react-native';
 import { useAuth } from '../../src/context/AuthContext';
-import authService from '../../src/services/authService';
+import authService, { CollegeLookupResult } from '../../src/services/authService';
 import passwordManagerService from '../../src/services/passwordManagerService';
 import biometricAuthService, {
   BiometricAccountSummary,
@@ -44,6 +45,7 @@ import CustomInput from '../../src/components/CustomInput';
 import CustomButton from '../../src/components/CustomButton';
 import SweetAlert from '../../src/components/SweetAlert';
 import AuthLanguageSelector from '../../src/components/AuthLanguageSelector';
+import CampoAuroraBackground from '../../src/components/CampoAuroraBackground';
 import { useLoginLanguage, AUTH_TRANSLATIONS, AuthTextKey } from '../../src/utils/loginLanguage';
 import { FontFamily } from '../../src/theme/typography';
 
@@ -78,6 +80,7 @@ export default function LoginScreen() {
   const [fieldError, setFieldError] = useState<'identifier' | 'password' | 'both' | null>(null);
   const [loading, setLoading] = useState(false);
   const [isPasswordFocused, setIsPasswordFocused] = useState(false);
+  const [detectedCollege, setDetectedCollege] = useState<CollegeLookupResult | null>(null);
 
   // Biometric / Fingerprint Login State
   const [biometricAvailable, setBiometricAvailable] = useState(false);
@@ -118,6 +121,28 @@ export default function LoginScreen() {
       mounted = false;
     };
   }, []);
+
+  // Debounced college lookup when student enters PIN / roll number
+  useEffect(() => {
+    const cleanPin = identifier.trim();
+    if (activeRoleTab !== 'student' || cleanPin.length < 4) {
+      setDetectedCollege(null);
+      return;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      const result = await authService.lookupCollegeByPin(cleanPin);
+      if (!cancelled) {
+        setDetectedCollege(result);
+      }
+    }, 400);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [identifier, activeRoleTab]);
 
   // Collapse top hero completely while typing so login card touches full top
   useEffect(() => {
@@ -453,7 +478,7 @@ export default function LoginScreen() {
           showsVerticalScrollIndicator={false}
           bounces={false}
         >
-          {/* Top Navy Hero Branding (50% idle height, hidden while typing so card touches full top) */}
+          {/* Top Animated Aurora Hero Branding (50% idle height, hidden while typing so card touches full top) */}
           {!isKeyboardVisible && (
             <View
               style={[
@@ -462,16 +487,38 @@ export default function LoginScreen() {
                   height: idleHeroHeight,
                   paddingTop: Math.max(insets.top, 20),
                   paddingBottom: 16,
+                  overflow: 'hidden',
                 },
               ]}
             >
+              <CampoAuroraBackground />
               <View style={styles.heroBrandingInner}>
-                <Image
-                  source={require('../../assets/campo-logo-white.png')}
-                  style={styles.logo}
-                  resizeMode="contain"
-                />
-                <Text style={styles.brandTagline}>{t.brandTagline}</Text>
+                {activeRoleTab === 'student' && detectedCollege ? (
+                  <>
+                    <Text style={styles.detectedCollegeName} numberOfLines={2}>
+                      {detectedCollege.college}
+                    </Text>
+                    <View style={styles.campoPillBadge}>
+                      <Image
+                        source={require('../../assets/adaptive-icon.png')}
+                        style={styles.campoPillIcon}
+                        resizeMode="cover"
+                      />
+                      <Text style={styles.campoPillText}>
+                        Campo · {t.brandTagline}
+                      </Text>
+                    </View>
+                  </>
+                ) : (
+                  <>
+                    <Image
+                      source={require('../../assets/campo-logo-white.png')}
+                      style={styles.logo}
+                      resizeMode="contain"
+                    />
+                    <Text style={styles.brandTagline}>{t.brandTagline}</Text>
+                  </>
+                )}
               </View>
             </View>
           )}
@@ -491,7 +538,7 @@ export default function LoginScreen() {
                   : 20,
                 paddingBottom: isKeyboardVisible
                   ? 16
-                  : Math.max(insets.bottom, 12) + 8,
+                  : Math.max(insets.bottom, 20) + 12,
               },
             ]}
           >
@@ -581,6 +628,15 @@ export default function LoginScreen() {
                     (fieldError === 'identifier' || fieldError === 'both') && styles.inputErrorBorder,
                   ]}
                 />
+
+                {activeRoleTab === 'student' && detectedCollege && (
+                  <View style={styles.collegeFoundRow}>
+                    <Check size={14} color="#0F766E" strokeWidth={2.5} />
+                    <Text style={styles.collegeFoundText} numberOfLines={1}>
+                      College found: {detectedCollege.collegeCode || detectedCollege.college}
+                    </Text>
+                  </View>
+                )}
 
                 {/* Password Field */}
                 <CustomInput
@@ -844,12 +900,15 @@ export default function LoginScreen() {
               </>
             )}
 
-            {/* Footer / Support Notice */}
+            {/* Footer / Powered by Campo */}
             <View style={styles.footer}>
-              <Text style={styles.supportText}>{t.supportText}</Text>
-              <View style={styles.securityRow}>
-                <ShieldCheck size={13} color="#64748B" />
-                <Text style={styles.securityText}>{t.securedByText}</Text>
+              <View style={styles.poweredByRow}>
+                <Image
+                  source={require('../../assets/adaptive-icon.png')}
+                  style={styles.poweredByIcon}
+                  resizeMode="cover"
+                />
+                <Text style={styles.poweredByText}>Powered by Campo</Text>
               </View>
             </View>
           </View>
@@ -954,6 +1013,51 @@ const styles = StyleSheet.create({
     color: '#CBD5E1',
     textAlign: 'center',
     letterSpacing: 0.1,
+  },
+  detectedCollegeName: {
+    fontSize: 24,
+    fontFamily: FontFamily.bold,
+    color: '#FFFFFF',
+    textAlign: 'center',
+    lineHeight: 31,
+    letterSpacing: -0.3,
+    paddingHorizontal: 20,
+  },
+  campoPillBadge: {
+    marginTop: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.16)',
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+  },
+  campoPillIcon: {
+    width: 18,
+    height: 18,
+    borderRadius: 5,
+  },
+  campoPillText: {
+    fontSize: 12,
+    fontFamily: FontFamily.medium,
+    color: '#E2E8F0',
+  },
+  collegeFoundRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: -8,
+    marginBottom: 12,
+    paddingHorizontal: 4,
+  },
+  collegeFoundText: {
+    fontSize: 12.5,
+    fontFamily: FontFamily.medium,
+    color: '#0F766E',
+    flex: 1,
   },
   sheetCard: {
     flex: 1,
@@ -1311,5 +1415,22 @@ const styles = StyleSheet.create({
     color: '#94A3B8',
     fontFamily: FontFamily.regular,
     textAlign: 'center',
+  },
+  poweredByRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 8,
+  },
+  poweredByIcon: {
+    width: 18,
+    height: 18,
+    borderRadius: 4,
+  },
+  poweredByText: {
+    fontSize: 12,
+    color: '#475569',
+    fontFamily: FontFamily.medium,
   },
 });

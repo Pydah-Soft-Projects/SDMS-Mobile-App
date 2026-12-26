@@ -68,13 +68,13 @@ const parseExamDate = (value: any, endOfDay = false): Date | null => {
   const dateOnly = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   const date = dateOnly
     ? new Date(
-        Number(dateOnly[1]),
-        Number(dateOnly[2]) - 1,
-        Number(dateOnly[3]),
-        endOfDay ? 23 : 0,
-        endOfDay ? 59 : 0,
-        endOfDay ? 59 : 0,
-      )
+      Number(dateOnly[1]),
+      Number(dateOnly[2]) - 1,
+      Number(dateOnly[3]),
+      endOfDay ? 23 : 0,
+      endOfDay ? 59 : 0,
+      endOfDay ? 59 : 0,
+    )
     : new Date(value);
   return Number.isNaN(date.getTime()) ? null : date;
 };
@@ -120,21 +120,21 @@ const getAllowedExamTypes = (exam: any): string[] => {
   const rawType = String(exam?.type || '').trim().toUpperCase();
   const openTypes = Array.isArray(exam?.openTypes)
     ? Array.from(
-        new Set(
-          exam.openTypes
-            .map((t: any) => String(t || '').trim().toUpperCase())
-            .filter(Boolean),
-        ),
-      )
+      new Set(
+        exam.openTypes
+          .map((t: any) => String(t || '').trim().toUpperCase())
+          .filter(Boolean),
+      ),
+    )
     : [];
   const allowedTypes = Array.isArray(exam?.allowedTypes)
     ? Array.from(
-        new Set(
-          exam.allowedTypes
-            .map((t: any) => String(t || '').trim().toUpperCase())
-            .filter(Boolean),
-        ),
-      )
+      new Set(
+        exam.allowedTypes
+          .map((t: any) => String(t || '').trim().toUpperCase())
+          .filter(Boolean),
+      ),
+    )
     : [];
 
   // EMS returns these as the types this student may enroll in. `type` is only
@@ -276,8 +276,8 @@ export default function StudentExamsAndFeesView({
       } catch (err: any) {
         setError(
           err?.response?.data?.message ||
-            err?.message ||
-            'Failed to load exams from EMS.',
+          err?.message ||
+          'Failed to load exams from EMS.',
         );
         return null;
       } finally {
@@ -355,11 +355,11 @@ export default function StudentExamsAndFeesView({
       currentSemKey === 'All'
         ? marksData
         : marksData.filter((m) => {
-            const yr = m.subYear ?? m.yearOfStudy;
-            const sem = m.subSem ?? m.semester;
-            const key = yr && sem ? `Y${yr} S${sem}` : sem ? `Sem ${sem}` : 'All';
-            return key === currentSemKey;
-          });
+          const yr = m.subYear ?? m.yearOfStudy;
+          const sem = m.subSem ?? m.semester;
+          const key = yr && sem ? `Y${yr} S${sem}` : sem ? `Sem ${sem}` : 'All';
+          return key === currentSemKey;
+        });
     const seen = new Set<string>();
     return filtered.filter((m) => {
       const code = String(m.subjectCode || m.subName || m.subjectName || '').trim().toUpperCase();
@@ -578,10 +578,10 @@ export default function StudentExamsAndFeesView({
         Alert.alert(
           'Application Unavailable',
           refreshedExam?.applyBlockedReason ||
-            refreshedEligibility?.blockedReason ||
-            (refreshedExam
-              ? 'Your current EMS eligibility does not allow this application.'
-              : 'Unable to refresh your exam eligibility. Please try again.'),
+          refreshedEligibility?.blockedReason ||
+          (refreshedExam
+            ? 'Your current EMS eligibility does not allow this application.'
+            : 'Unable to refresh your exam eligibility. Please try again.'),
         );
         return;
       }
@@ -589,7 +589,7 @@ export default function StudentExamsAndFeesView({
       const endpoint = admissionNo
         ? `/examinations/student/${encodeURIComponent(admissionNo)}/exams/${exam.id}/apply`
         : `/examinations/my-exams/${exam.id}/apply`;
-      await api.post(endpoint, {
+      const applyRes = await api.post(endpoint, {
         examType: activeType,
         ...(isSupply ? { selectedSubjectIds: selectedIds } : {}),
         declarationAccepted,
@@ -600,18 +600,38 @@ export default function StudentExamsAndFeesView({
         delete copy[exam.id];
         return copy;
       });
-      await loadData(true);
+      const refreshedAfterApply = await loadData(true);
+      const returnedAppId =
+        applyRes?.data?.application?.id ??
+        applyRes?.data?.data?.id ??
+        applyRes?.data?.id ??
+        null;
+      const updatedExam =
+        (returnedAppId != null
+          ? (refreshedAfterApply?.exams || []).find(
+              (item: any) =>
+                Number(item.id) === Number(exam.id) &&
+                String(item.application?.id) === String(returnedAppId),
+            )
+          : null) ||
+        (refreshedAfterApply?.exams || []).find(
+          (item: any) =>
+            Number(item.id) === Number(exam.id) && item.application?.id != null,
+        ) ||
+        (refreshedAfterApply?.exams || []).find(
+          (item: any) => Number(item.id) === Number(exam.id),
+        );
       setEditingAppliedExamId(null);
-      Alert.alert(
-        'Application Submitted',
-        'Your exam application has been submitted. Please proceed to payment to complete registration.',
+      setSelectedExamId(exam.id);
+      setSelectedApplicationId(
+        updatedExam?.application?.id ?? returnedAppId ?? null,
       );
     } catch (err: any) {
       Alert.alert(
         'Application Failed',
         err?.response?.data?.message ||
-          err?.message ||
-          'Failed to submit exam application.',
+        err?.message ||
+        'Failed to submit exam application.',
       );
     } finally {
       setApplyingId(null);
@@ -655,8 +675,8 @@ export default function StudentExamsAndFeesView({
         Alert.alert(
           'Payment Unavailable',
           refreshedExam.applyBlockedReason ||
-            refreshedEligibility?.blockedReason ||
-            'Your current EMS eligibility does not allow exam payment.',
+          refreshedEligibility?.blockedReason ||
+          'Your current EMS eligibility does not allow exam payment.',
         );
         return;
       }
@@ -683,8 +703,8 @@ export default function StudentExamsAndFeesView({
         paymentPurpose: 'EXAM',
         examId: exam.id,
         examType: activeType,
-        collegeCode: (user as any)?.college_code || (user as any)?.college,
-        courseCode: (user as any)?.course_code || exam.course,
+        collegeCode: (user as any)?.college_code || undefined,
+        courseCode: (user as any)?.course_code || undefined,
         customerName: (user as any)?.student_name || (user as any)?.name,
         customerEmail: (user as any)?.student_email || (user as any)?.email,
         customerPhone: (user as any)?.student_mobile || (user as any)?.mobile,
@@ -703,23 +723,24 @@ export default function StudentExamsAndFeesView({
             title: `${exam.name} (${activeType})`,
             studentYear: String(exam.yearOfStudy || ''),
             studentId: String(studentAdmissionNo),
+            paymentPurpose: 'EXAM',
           },
         });
       } else {
         Alert.alert(
           'Payment Initialization Failed',
           order?.error ||
-            order?.message ||
-            'Failed to initialize exam fee payment.',
+          order?.message ||
+          'Failed to initialize exam fee payment.',
         );
       }
     } catch (err: any) {
       Alert.alert(
         'Payment Error',
         err?.response?.data?.error ||
-          err?.response?.data?.message ||
-          err?.message ||
-          'Failed to start exam fee payment.',
+        err?.response?.data?.message ||
+        err?.message ||
+        'Failed to start exam fee payment.',
       );
     } finally {
       setPayingId(null);
@@ -867,51 +888,51 @@ export default function StudentExamsAndFeesView({
                 );
                 const hasReleasedHallTicket = Boolean(
                   exam.hallTicketsReleasedAt ||
-                    exam.hallTicketReleasedAt ||
-                    exam.hallTicket?.releasedAt ||
-                    exam.application?.hallTicketsReleasedAt,
+                  exam.hallTicketReleasedAt ||
+                  exam.hallTicket?.releasedAt ||
+                  exam.application?.hallTicketsReleasedAt,
                 );
                 const ticketAvailable =
                   Boolean(exam.alreadyApplied) && hasReleasedHallTicket;
                 const status = hasPublishedResults
                   ? {
-                      label: 'Results Published',
-                      tone: 'published' as const,
-                      action: 'View Results',
-                      actionType: 'results' as const,
-                    }
+                    label: 'Results Published',
+                    tone: 'published' as const,
+                    action: 'View Results',
+                    actionType: 'results' as const,
+                  }
                   : ticketAvailable
                     ? {
-                        label: 'Hall Ticket Available',
-                        tone: 'published' as const,
-                        action: 'Download Hall Ticket',
-                        actionType: 'ticket' as const,
-                      }
+                      label: 'Hall Ticket Available',
+                      tone: 'published' as const,
+                      action: 'Download Hall Ticket',
+                      actionType: 'ticket' as const,
+                    }
                     : exam.alreadyApplied
                       ? {
-                          label: 'Payment Completed',
-                          tone: 'complete' as const,
-                          action: 'View Application',
-                          actionType: 'application' as const,
-                        }
+                        label: 'Payment Completed',
+                        tone: 'complete' as const,
+                        action: 'View Application',
+                        actionType: 'application' as const,
+                      }
                       : exam.hasPendingApplication
                         ? {
-                            label: 'Applied · Payment Pending',
-                            tone: 'pending' as const,
-                            action: 'Complete Payment',
-                            actionType: 'payment' as const,
-                          }
+                          label: 'Applied · Payment Pending',
+                          tone: 'pending' as const,
+                          action: 'Complete Payment',
+                          actionType: 'payment' as const,
+                        }
                         : {
-                            label: 'Not Applied',
-                            tone: 'open' as const,
-                            action: 'Apply Now',
-                            actionType: 'apply' as const,
-                          };
+                          label: 'Not Applied',
+                          tone: 'open' as const,
+                          action: 'Apply Now',
+                          actionType: 'apply' as const,
+                        };
                 const amount =
                   isSupply &&
-                  !exam.alreadyApplied &&
-                  !exam.hasPendingApplication &&
-                  startingFromFee != null
+                    !exam.alreadyApplied &&
+                    !exam.hasPendingApplication &&
+                    startingFromFee != null
                     ? `From ${formatMoney(startingFromFee)}`
                     : totalPayable != null
                       ? formatMoney(totalPayable)
@@ -965,9 +986,9 @@ export default function StudentExamsAndFeesView({
                     eligibilityLabel={
                       index === 0 && eligibilityOverride?.found
                         ? eligibilityOverride.eligibilityStatus ||
-                          (eligibilityOverride.isEligible
-                            ? 'Student eligible'
-                            : 'Student not eligible')
+                        (eligibilityOverride.isEligible
+                          ? 'Student eligible'
+                          : 'Student not eligible')
                         : undefined
                     }
                     isEligible={eligibilityOverride?.isEligible}
@@ -1148,10 +1169,10 @@ export default function StudentExamsAndFeesView({
                   const isLast = idx === currentSemMarks.length - 1;
                   const gradeText = String(
                     m.grade ||
-                      (String(m.result || '').toUpperCase() === 'PASS'
-                        ? 'P'
-                        : m.result) ||
-                      '—',
+                    (String(m.result || '').toUpperCase() === 'PASS'
+                      ? 'P'
+                      : m.result) ||
+                    '—',
                   ).toUpperCase();
                   const isFail =
                     gradeText === 'F' ||
@@ -1378,8 +1399,8 @@ export default function StudentExamsAndFeesView({
 
                     {/* Show notification type selector ONLY when this notification allows multiple types */}
                     {!isPaid &&
-                    (!isAppliedPendingPayment || isEditingSelection) &&
-                    allowedTypes.length > 1 ? (
+                      (!isAppliedPendingPayment || isEditingSelection) &&
+                      allowedTypes.length > 1 ? (
                       <View style={styles.typeSwitchRow}>
                         {allowedTypes.map((t: string) => (
                           <TouchableOpacity
@@ -1570,9 +1591,9 @@ export default function StudentExamsAndFeesView({
                         style={[
                           styles.applyBtn,
                           applyingId === selectedExam.id ||
-                          (isSupply && selectedIds.length === 0) ||
-                          !declarationAccepted ||
-                          !consentAccepted
+                            (isSupply && selectedIds.length === 0) ||
+                            !declarationAccepted ||
+                            !consentAccepted
                             ? { opacity: 0.5 }
                             : undefined,
                         ]}
@@ -1652,8 +1673,8 @@ export default function StudentExamsAndFeesView({
                             style={[
                               styles.payBtn,
                               payingId === selectedExam.id ||
-                              !declarationAccepted ||
-                              !consentAccepted
+                                !declarationAccepted ||
+                                !consentAccepted
                                 ? { opacity: 0.5 }
                                 : undefined,
                             ]}
@@ -1720,10 +1741,10 @@ export default function StudentExamsAndFeesView({
                             onPress={
                               canSelect
                                 ? () =>
-                                    void handleToggleSupplySubject(
-                                      selectedExam,
-                                      sub.subjectId,
-                                    )
+                                  void handleToggleSupplySubject(
+                                    selectedExam,
+                                    sub.subjectId,
+                                  )
                                 : undefined
                             }
                             activeOpacity={0.75}

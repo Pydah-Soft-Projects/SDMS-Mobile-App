@@ -294,8 +294,10 @@ export const StudentMakerSpaceView: React.FC<StudentMakerSpaceViewProps> = ({ re
     }
   };
 
-  const bookVisit = () => setActiveForm('visit');
-  const applyForInternship = () => setActiveForm('internship');
+  const bookVisit = () =>
+    Alert.alert('Coming Soon', 'Booking a visit to the Maker Space is coming soon. Stay tuned!');
+  const applyForInternship = () =>
+    Alert.alert('Coming Soon', 'Maker Space internship applications are coming soon. Stay tuned!');
 
   return (
     <View style={styles.container}>
@@ -312,10 +314,7 @@ export const StudentMakerSpaceView: React.FC<StudentMakerSpaceViewProps> = ({ re
         </Text>
         <View style={[styles.actions, isNarrow && styles.actionsStacked]}>
           <TouchableOpacity style={[styles.actionButton, styles.visitButton]} onPress={bookVisit} activeOpacity={0.85}>
-            <Text style={styles.visitButtonText}>Book a visit</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={[styles.actionButton, styles.internshipButton]} onPress={applyForInternship} activeOpacity={0.85}>
-            <Text style={styles.internshipButtonText}>Apply for internship</Text>
+            <Text style={styles.visitButtonText}>Coming soon</Text>
           </TouchableOpacity>
         </View>
       </View>

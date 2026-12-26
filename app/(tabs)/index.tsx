@@ -10,6 +10,7 @@ import {
   ImageBackground,
   Modal,
   Platform,
+  Alert,
   Text,
   TextInput,
 } from 'react-native';
@@ -58,6 +59,7 @@ import {
   Cake,
   PartyPopper,
   Trophy,
+  Lock,
 } from 'lucide-react-native';
 import { useAuth } from '../../src/context/AuthContext';
 import {
@@ -659,6 +661,10 @@ function StudentDashboardView() {
     if (!layoutSettings || Object.keys(layoutSettings).length === 0) return true;
     if (key === 'fees') return layoutSettings.pay !== false && layoutSettings.fees !== false;
     return layoutSettings[key] !== false;
+  };
+
+  const showLockedNotice = (title: string) => {
+    Alert.alert('Feature Locked', `${title} is currently turned off by your institution.`);
   };
 
   const eventItems = useMemo(() => {
@@ -1489,12 +1495,23 @@ function StudentDashboardView() {
             <View style={styles.yourDayCard}>
               <View style={styles.yourDayHeader}>
                 <Text style={styles.yourDayTitle}>Your day</Text>
-                <TouchableOpacity
-                  onPress={() => navigateGuarded('/(tabs)/attendance')}
-                  activeOpacity={0.75}
-                >
-                  <Text style={styles.yourDayLink}>Full timetable ›</Text>
-                </TouchableOpacity>
+                {isEnabled('timetable') ? (
+                  <TouchableOpacity
+                    onPress={() => navigateGuarded('/(tabs)/attendance')}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={styles.yourDayLink}>Full timetable ›</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <TouchableOpacity
+                    onPress={() => showLockedNotice('Timetable')}
+                    activeOpacity={0.75}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
+                  >
+                    <Lock size={12} color="#94A3B8" />
+                    <Text style={[styles.yourDayLink, { color: '#94A3B8' }]}>Locked</Text>
+                  </TouchableOpacity>
+                )}
               </View>
 
               {todayAnnouncement ? (
@@ -1503,22 +1520,38 @@ function StudentDashboardView() {
                 </Text>
               ) : null}
 
-              {hasTransportPass && isEnabled('transport') && (
-                <TouchableOpacity
-                  style={styles.busPill}
-                  onPress={() => navigateGuarded('/student-module/transport')}
-                  activeOpacity={0.85}
-                >
-                  <View style={styles.busPillLeft}>
-                    <Bus size={17} color="#2DD4BF" />
-                    <Text style={styles.busPillText} numberOfLines={1}>
-                      {transportInfo?.route?.route_name
-                        ? `Bus: ${transportInfo.route.route_name}`
-                        : 'Bus pass active • Live route'}
-                    </Text>
-                  </View>
-                  <Text style={styles.busPillTrack}>Track ›</Text>
-                </TouchableOpacity>
+              {hasTransportPass && (
+                isEnabled('transport') || isEnabled('live-bus') ? (
+                  <TouchableOpacity
+                    style={styles.busPill}
+                    onPress={() => navigateGuarded('/student-module/transport')}
+                    activeOpacity={0.85}
+                  >
+                    <View style={styles.busPillLeft}>
+                      <Bus size={17} color="#2DD4BF" />
+                      <Text style={styles.busPillText} numberOfLines={1}>
+                        {transportInfo?.route?.route_name
+                          ? `Bus: ${transportInfo.route.route_name}`
+                          : 'Bus pass active • Live route'}
+                      </Text>
+                    </View>
+                    <Text style={styles.busPillTrack}>Track ›</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <TouchableOpacity
+                    style={[styles.busPill, { opacity: 0.72 }]}
+                    onPress={() => showLockedNotice('Live Bus')}
+                    activeOpacity={0.85}
+                  >
+                    <View style={styles.busPillLeft}>
+                      <Lock size={15} color="#94A3B8" />
+                      <Text style={[styles.busPillText, { color: '#94A3B8' }]} numberOfLines={1}>
+                        Live bus tracking
+                      </Text>
+                    </View>
+                    <Text style={[styles.busPillTrack, { color: '#94A3B8' }]}>Locked</Text>
+                  </TouchableOpacity>
+                )
               )}
 
               <View style={styles.yourDayFooter}>
@@ -1638,73 +1671,121 @@ function StudentDashboardView() {
             )}
 
             {/* 4. ATTENDANCE & FEES DUE 2-COLUMN ROW */}
-            {(isEnabled('attendance') || isEnabled('fees')) && (
-              <View style={styles.twoColRow}>
-                {/* Attendance Card */}
-                {isEnabled('attendance') && (
+            <View style={styles.twoColRow}>
+              {/* Attendance Card */}
+              {isEnabled('attendance') ? (
+                <TouchableOpacity
+                  key="attendance-unlocked"
+                  style={styles.attendanceCard}
+                  onPress={() => navigateGuarded('/(tabs)/attendance')}
+                  activeOpacity={0.88}
+                >
+                  <Text style={styles.metricLabel}>Attendance</Text>
+                  <View style={styles.attendanceRingRow}>
+                    <View style={styles.ringOuter}>
+                      <View style={styles.ringInner} />
+                    </View>
+                    <Text style={styles.metricBigValue}>
+                      {attendanceStats.pct === null ? '—' : `${attendanceStats.pct}%`}
+                    </Text>
+                  </View>
+                  <Text style={styles.attendanceSubTeal} numberOfLines={1}>
+                    {attendanceStats.total > 0
+                      ? `${attendanceStats.present} of ${attendanceStats.total} classes`
+                      : todayAttendance.status}
+                  </Text>
+                </TouchableOpacity>
+              ) : (
+                <TouchableOpacity
+                  key="attendance-locked"
+                  style={[styles.attendanceCard, styles.lockedTileCard]}
+                  onPress={() => showLockedNotice('Attendance')}
+                  activeOpacity={0.88}
+                >
+                  <Text style={styles.metricLabel}>Attendance</Text>
+                  <View style={styles.lockedPill}>
+                    <Lock size={13} color="#64748B" />
+                    <Text style={styles.lockedPillText}>Locked</Text>
+                  </View>
+                  <Text style={styles.lockedTileSubText} numberOfLines={2}>
+                    Disabled by institution
+                  </Text>
+                </TouchableOpacity>
+              )}
+
+              {/* Fees Due Card */}
+              {isEnabled('fees') ? (
+                <View key="fees-unlocked" style={styles.feesDueCard}>
+                  <Text style={styles.feesDueLabel}>Active due</Text>
+                  <Text style={styles.metricBigValue} numberOfLines={1} adjustsFontSizeToFit>
+                    ₹{feeDueAmount.toLocaleString('en-IN')}
+                  </Text>
+                  <Text style={styles.feesDueSub} numberOfLines={1}>
+                    {feeDueAmount > 0 ? 'Active balance due' : 'No active dues'}
+                  </Text>
                   <TouchableOpacity
-                    style={styles.attendanceCard}
-                    onPress={() => navigateGuarded('/(tabs)/attendance')}
+                    style={styles.payNowBtn}
+                    onPress={() => navigateGuarded('/(tabs)/fees')}
                     activeOpacity={0.88}
                   >
-                    <Text style={styles.metricLabel}>Attendance</Text>
-                    <View style={styles.attendanceRingRow}>
-                      <View style={styles.ringOuter}>
-                        <View style={styles.ringInner} />
-                      </View>
-                      <Text style={styles.metricBigValue}>
-                        {attendanceStats.pct === null ? '—' : `${attendanceStats.pct}%`}
-                      </Text>
-                    </View>
-                    <Text style={styles.attendanceSubTeal} numberOfLines={1}>
-                      {attendanceStats.total > 0
-                        ? `${attendanceStats.present} of ${attendanceStats.total} classes`
-                        : todayAttendance.status}
+                    <Text style={styles.payNowBtnText}>
+                      {feeDueAmount > 0 ? 'Pay now' : 'View fees'}
                     </Text>
                   </TouchableOpacity>
-                )}
-
-                {/* Fees Due Card */}
-                {isEnabled('fees') && (
-                  <View style={styles.feesDueCard}>
-                    <Text style={styles.feesDueLabel}>Active due</Text>
-                    <Text style={styles.metricBigValue} numberOfLines={1} adjustsFontSizeToFit>
-                      ₹{feeDueAmount.toLocaleString('en-IN')}
-                    </Text>
-                    <Text style={styles.feesDueSub} numberOfLines={1}>
-                      {feeDueAmount > 0 ? 'Active balance due' : 'No active dues'}
-                    </Text>
-                    <TouchableOpacity
-                      style={styles.payNowBtn}
-                      onPress={() => navigateGuarded('/(tabs)/fees')}
-                      activeOpacity={0.88}
-                    >
-                      <Text style={styles.payNowBtnText}>
-                        {feeDueAmount > 0 ? 'Pay now' : 'View fees'}
-                      </Text>
-                    </TouchableOpacity>
+                </View>
+              ) : (
+                <TouchableOpacity
+                  key="fees-locked"
+                  style={[styles.feesDueCard, styles.lockedTileCard]}
+                  onPress={() => showLockedNotice('Fees')}
+                  activeOpacity={0.88}
+                >
+                  <Text style={styles.feesDueLabel}>Active due</Text>
+                  <View style={styles.lockedPill}>
+                    <Lock size={13} color="#64748B" />
+                    <Text style={styles.lockedPillText}>Locked</Text>
                   </View>
-                )}
-              </View>
-            )}
+                  <Text style={styles.lockedTileSubText} numberOfLines={2}>
+                    Disabled by institution
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
 
             {/* 5. NOTICE BOARD CARD */}
-            {isEnabled('announcements') && (
-              <View style={styles.sectionCard}>
-                <View style={styles.sectionCardHeader}>
-                  <View style={styles.sectionTitleGroup}>
-                    <View style={styles.tealAccentBar} />
-                    <Text style={styles.sectionTitleDark}>Notice board</Text>
-                  </View>
+            <View style={styles.sectionCard}>
+              <View style={styles.sectionCardHeader}>
+                <View style={styles.sectionTitleGroup}>
+                  <View style={styles.tealAccentBar} />
+                  <Text style={styles.sectionTitleDark}>Notice board</Text>
+                </View>
+                {isEnabled('announcements') ? (
                   <TouchableOpacity
                     onPress={() => navigateGuarded('/notice-board')}
                     activeOpacity={0.75}
                   >
                     <Text style={styles.sectionCountTeal}>See all ›</Text>
                   </TouchableOpacity>
-                </View>
+                ) : (
+                  <View style={styles.lockedPill}>
+                    <Lock size={12} color="#64748B" />
+                    <Text style={styles.lockedPillText}>Locked</Text>
+                  </View>
+                )}
+              </View>
 
-                {noticeItems.length > 0 ? (
+              {!isEnabled('announcements') ? (
+                <TouchableOpacity
+                  style={styles.lockedCardBox}
+                  onPress={() => showLockedNotice('Notice board')}
+                  activeOpacity={0.85}
+                >
+                  <Lock size={16} color="#64748B" />
+                  <Text style={styles.lockedSubText}>
+                    Notice board is locked by your institution.
+                  </Text>
+                </TouchableOpacity>
+              ) : noticeItems.length > 0 ? (
                   <View style={styles.noticeList}>
                     {noticeItems.map((n, idx) => {
                       const rawNoticeImg = String(
@@ -1767,25 +1848,49 @@ function StudentDashboardView() {
                 ) : (
                   <Text style={styles.emptyCardNote}>No recent notices posted.</Text>
                 )}
-              </View>
-            )}
+            </View>
 
             {/* 6. EXAM DESK CARD (real EMS results, assignments, and exam registrations) */}
-            {(isEnabled('internal-marks') || isEnabled('exams') || isEnabled('assignments')) &&
-              (Boolean(examDesk.countdown) || examDesk.rows.length > 0) && (
+            {(() => {
+              const examDeskUnlocked = isEnabled('exams') && isEnabled('internal-marks');
+              if (examDeskUnlocked && !examDesk.countdown && examDesk.rows.length === 0) {
+                return null;
+              }
+              return (
                 <View style={styles.sectionCard}>
                   <View style={styles.sectionCardHeader}>
                     <View style={styles.sectionTitleGroup}>
                       <View style={styles.tealAccentBar} />
                       <Text style={styles.sectionTitleDark}>Exam Desk</Text>
                     </View>
-                    <TouchableOpacity
-                      onPress={() => navigateGuarded('/(tabs)/exams')}
-                      activeOpacity={0.75}
-                    >
-                      <Text style={styles.sectionCountTeal}>See all ›</Text>
-                    </TouchableOpacity>
+                    {examDeskUnlocked ? (
+                      <TouchableOpacity
+                        onPress={() => navigateGuarded('/(tabs)/exams')}
+                        activeOpacity={0.75}
+                      >
+                        <Text style={styles.sectionCountTeal}>See all ›</Text>
+                      </TouchableOpacity>
+                    ) : (
+                      <View style={styles.lockedPill}>
+                        <Lock size={12} color="#64748B" />
+                        <Text style={styles.lockedPillText}>Locked</Text>
+                      </View>
+                    )}
                   </View>
+
+                  {!examDeskUnlocked ? (
+                    <TouchableOpacity
+                      style={styles.lockedCardBox}
+                      onPress={() => showLockedNotice('Exam Desk')}
+                      activeOpacity={0.85}
+                    >
+                      <Lock size={16} color="#64748B" />
+                      <Text style={styles.lockedSubText}>
+                        Exam Desk is locked by your institution.
+                      </Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <>
 
                   {examDesk.countdown ? (
                     <View style={styles.examBanner}>
@@ -1855,24 +1960,51 @@ function StudentDashboardView() {
                       </View>
                     ))}
                   </View>
+                    </>
+                  )}
                 </View>
-              )}
+              );
+            })()}
 
             {/* 7. CAMPUS HIGHLIGHTS CAROUSEL (events and announcements) */}
-            {(isEnabled('events') || isEnabled('announcements')) && eventItems.length > 0 && (
-              <View style={styles.highlightsSection}>
-                <View style={styles.sectionPlainHeader}>
-                  <View style={styles.sectionTitleGroup}>
-                    <View style={styles.tealAccentBar} />
-                    <Text style={styles.sectionTitleDark}>Campus highlights</Text>
+            {(() => {
+              const highlightsUnlocked = isEnabled('events');
+              if (highlightsUnlocked && eventItems.length === 0) return null;
+              return (
+                <View style={styles.highlightsSection}>
+                  <View style={styles.sectionPlainHeader}>
+                    <View style={styles.sectionTitleGroup}>
+                      <View style={styles.tealAccentBar} />
+                      <Text style={styles.sectionTitleDark}>Campus highlights</Text>
+                    </View>
+                    {highlightsUnlocked ? (
+                      <TouchableOpacity
+                        onPress={() => navigateGuarded('/campus-highlights')}
+                        activeOpacity={0.75}
+                      >
+                        <Text style={styles.sectionCountTeal}>See all ›</Text>
+                      </TouchableOpacity>
+                    ) : (
+                      <View style={styles.lockedPill}>
+                        <Lock size={12} color="#64748B" />
+                        <Text style={styles.lockedPillText}>Locked</Text>
+                      </View>
+                    )}
                   </View>
-                  <TouchableOpacity
-                    onPress={() => navigateGuarded('/campus-highlights')}
-                    activeOpacity={0.75}
-                  >
-                    <Text style={styles.sectionCountTeal}>See all ›</Text>
-                  </TouchableOpacity>
-                </View>
+
+                  {!highlightsUnlocked ? (
+                    <TouchableOpacity
+                      style={[styles.sectionCard, styles.lockedCardBox, { marginBottom: 0 }]}
+                      onPress={() => showLockedNotice('Campus highlights')}
+                      activeOpacity={0.85}
+                    >
+                      <Lock size={16} color="#64748B" />
+                      <Text style={styles.lockedSubText}>
+                        Campus highlights are locked by your institution.
+                      </Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <>
 
                 <ScrollView
                   horizontal
@@ -1978,8 +2110,11 @@ function StudentDashboardView() {
                     ))}
                   </View>
                 )}
-              </View>
-            )}
+                    </>
+                  )}
+                </View>
+              );
+            })()}
 
             {/* 8. SPOTLIGHT CAROUSEL (Maker Space, Startup Factory, Clubs) */}
             <View style={styles.spotlightSection}>
@@ -2004,31 +2139,38 @@ function StudentDashboardView() {
                 contentContainerStyle={{ gap: 12, paddingRight: 4 }}
               >
                 {/* Slide 1: Maker Space */}
-                {isEnabled('maker-space') && (
-                  <TouchableOpacity
-                    style={[
-                      styles.makerSpaceSpotlightCard,
-                      { width: spotlightCardWidth },
-                    ]}
-                    onPress={() => navigateGuarded('/student-module/maker-space')}
-                    activeOpacity={0.9}
-                  >
-                    <View style={styles.makerSpaceSpotlightCopy}>
-                      <Text style={styles.makerSpaceSpotlightKicker} numberOfLines={1}>✦ MAKER SPACE</Text>
-                      <Text style={styles.makerSpaceSpotlightTitle} numberOfLines={1}>Build anything</Text>
-                      <Text style={styles.makerSpaceSpotlightDesc} numberOfLines={2}>
-                        3D printers, laser cutter, IoT kits and mentors. Open to all.
+                <TouchableOpacity
+                  style={[
+                    styles.makerSpaceSpotlightCard,
+                    { width: spotlightCardWidth, opacity: isEnabled('maker-space') ? 1 : 0.78 },
+                  ]}
+                  onPress={() =>
+                    isEnabled('maker-space')
+                      ? navigateGuarded('/student-module/maker-space')
+                      : showLockedNotice('Maker Space')
+                  }
+                  activeOpacity={0.9}
+                >
+                  <View style={styles.makerSpaceSpotlightCopy}>
+                    <Text style={styles.makerSpaceSpotlightKicker} numberOfLines={1}>✦ MAKER SPACE</Text>
+                    <Text style={styles.makerSpaceSpotlightTitle} numberOfLines={1}>Build anything</Text>
+                    <Text style={styles.makerSpaceSpotlightDesc} numberOfLines={2}>
+                      {isEnabled('maker-space')
+                        ? '3D printers, laser cutter, IoT kits and mentors. Open to all.'
+                        : 'Locked by your institution.'}
+                    </Text>
+                    <View style={styles.makerSpaceExploreButton}>
+                      {!isEnabled('maker-space') && <Lock size={12} color="#0D806F" />}
+                      <Text style={styles.makerSpaceExploreText} numberOfLines={1}>
+                        {isEnabled('maker-space') ? 'Explore' : 'Locked'}
                       </Text>
-                      <View style={styles.makerSpaceExploreButton}>
-                        <Text style={styles.makerSpaceExploreText} numberOfLines={1}>Explore</Text>
-                        <ArrowRight size={13} color="#0D806F" />
-                      </View>
+                      {isEnabled('maker-space') && <ArrowRight size={13} color="#0D806F" />}
                     </View>
-                    <View style={styles.makerSpaceSpotlightArtwork} pointerEvents="none">
-                      <MakerSpaceArtwork />
-                    </View>
-                  </TouchableOpacity>
-                )}
+                  </View>
+                  <View style={styles.makerSpaceSpotlightArtwork} pointerEvents="none">
+                    <MakerSpaceArtwork />
+                  </View>
+                </TouchableOpacity>
 
                 {/* Slide 2: Startup Factory */}
                 <TouchableOpacity
@@ -2037,22 +2179,30 @@ function StudentDashboardView() {
                     {
                       width: spotlightCardWidth,
                       backgroundColor: '#4F3CC9',
+                      opacity: isEnabled('internship') ? 1 : 0.78,
                     },
                   ]}
-                  onPress={() => navigateGuarded('/startup-factory')}
+                  onPress={() =>
+                    isEnabled('internship')
+                      ? navigateGuarded('/startup-factory')
+                      : showLockedNotice('Startup Factory')
+                  }
                   activeOpacity={0.9}
                 >
                   <View style={styles.spotlightPromoCopy}>
                     <Text style={styles.spotlightPromoKicker} numberOfLines={1}>✦ STARTUP FACTORY</Text>
                     <Text style={styles.spotlightPromoTitle} numberOfLines={1}>Got an idea?</Text>
                     <Text style={styles.spotlightPromoDesc} numberOfLines={2}>
-                      Turn it into a startup. Mentors, workspace and seed support...
+                      {isEnabled('internship')
+                        ? 'Turn it into a startup. Mentors, workspace and seed support...'
+                        : 'Locked by your institution.'}
                     </Text>
                     <View style={styles.spotlightPromoBtn}>
+                      {!isEnabled('internship') && <Lock size={12} color="#4F3CC9" />}
                       <Text style={[styles.spotlightPromoBtnText, { color: '#4F3CC9' }]} numberOfLines={1}>
-                        Apply for internship
+                        {isEnabled('internship') ? 'Apply for internship' : 'Locked'}
                       </Text>
-                      <ArrowRight size={13} color="#4F3CC9" />
+                      {isEnabled('internship') && <ArrowRight size={13} color="#4F3CC9" />}
                     </View>
                   </View>
                   <View
@@ -2084,22 +2234,30 @@ function StudentDashboardView() {
                     {
                       width: spotlightCardWidth,
                       backgroundColor: '#D15B3E',
+                      opacity: isEnabled('clubs') ? 1 : 0.78,
                     },
                   ]}
-                  onPress={() => navigateGuarded('/clubs')}
+                  onPress={() =>
+                    isEnabled('clubs')
+                      ? navigateGuarded('/clubs')
+                      : showLockedNotice('Clubs')
+                  }
                   activeOpacity={0.9}
                 >
                   <View style={styles.spotlightPromoCopy}>
                     <Text style={styles.spotlightPromoKicker} numberOfLines={1}>✦ CLUBS</Text>
                     <Text style={styles.spotlightPromoTitle} numberOfLines={1}>Find your tribe</Text>
                     <Text style={styles.spotlightPromoDesc} numberOfLines={2}>
-                      Join student clubs, build projects and meet your peers.
+                      {isEnabled('clubs')
+                        ? 'Join student clubs, build projects and meet your peers.'
+                        : 'Locked by your institution.'}
                     </Text>
                     <View style={styles.spotlightPromoBtn}>
+                      {!isEnabled('clubs') && <Lock size={12} color="#D15B3E" />}
                       <Text style={[styles.spotlightPromoBtnText, { color: '#D15B3E' }]} numberOfLines={1}>
-                        Explore clubs
+                        {isEnabled('clubs') ? 'Explore clubs' : 'Locked'}
                       </Text>
-                      <ArrowRight size={13} color="#D15B3E" />
+                      {isEnabled('clubs') && <ArrowRight size={13} color="#D15B3E" />}
                     </View>
                   </View>
                   <View
@@ -2126,7 +2284,7 @@ function StudentDashboardView() {
               </ScrollView>
 
               <View style={styles.dotsRow}>
-                {Array.from({ length: (isEnabled('maker-space') ? 1 : 0) + 2 }, (_, i) => (
+                {[0, 1, 2].map((i) => (
                   <View
                     key={i}
                     style={[
@@ -2139,19 +2297,23 @@ function StudentDashboardView() {
             </View>
 
             {/* 9. ACHIEVEMENT LEADERBOARD */}
-            {isEnabled('achievements') && (
-              <TouchableOpacity
-                style={styles.leaderboardCard}
-                onPress={() => navigateGuarded('/student-module/achievements')}
-                activeOpacity={1}
-                accessibilityRole="button"
-                accessibilityLabel="Open student achievement leaderboard"
-              >
-                <View style={styles.leaderboardHeader}>
-                  <View style={styles.leaderboardHeading}>
-                    <Trophy size={17} color="#D97706" fill="#FBBF24" />
-                    <Text style={styles.leaderboardTitle}>Leaderboard</Text>
-                  </View>
+            <TouchableOpacity
+              style={styles.leaderboardCard}
+              onPress={() =>
+                isEnabled('achievements')
+                  ? navigateGuarded('/student-module/achievements')
+                  : showLockedNotice('Leaderboard')
+              }
+              activeOpacity={1}
+              accessibilityRole="button"
+              accessibilityLabel="Open student achievement leaderboard"
+            >
+              <View style={styles.leaderboardHeader}>
+                <View style={styles.leaderboardHeading}>
+                  <Trophy size={17} color="#D97706" fill="#FBBF24" />
+                  <Text style={styles.leaderboardTitle}>Leaderboard</Text>
+                </View>
+                {isEnabled('achievements') ? (
                   <TouchableOpacity
                     onPress={() => navigateGuarded('/student-module/achievements')}
                     activeOpacity={0.75}
@@ -2159,9 +2321,22 @@ function StudentDashboardView() {
                   >
                     <Text style={styles.leaderboardSeeAll}>See all ›</Text>
                   </TouchableOpacity>
-                </View>
+                ) : (
+                  <View style={styles.lockedPill}>
+                    <Lock size={12} color="#64748B" />
+                    <Text style={styles.lockedPillText}>Locked</Text>
+                  </View>
+                )}
+              </View>
 
-                {selectedAchievement ? (
+              {!isEnabled('achievements') ? (
+                <View style={styles.lockedCardBox}>
+                  <Lock size={16} color="#64748B" />
+                  <Text style={styles.lockedSubText}>
+                    Leaderboard is locked by your institution.
+                  </Text>
+                </View>
+              ) : selectedAchievement ? (
                   <>
                     <Text style={styles.leaderboardSubtitle}>
                       {new Date(selectedAchievement.announcement.createdAt).toLocaleDateString('en-US', {
@@ -2260,13 +2435,12 @@ function StudentDashboardView() {
                       </Text>
                     )}
                   </>
-                ) : (
-                  <Text style={styles.leaderboardEmpty}>
-                    No student achievement announcements have been published yet.
-                  </Text>
-                )}
-              </TouchableOpacity>
-            )}
+              ) : (
+                <Text style={styles.leaderboardEmpty}>
+                  No student achievement announcements have been published yet.
+                </Text>
+              )}
+            </TouchableOpacity>
 
             {/* 10. QUICK ACCESS 4-COLUMN GRID */}
             <View style={styles.sectionPlainHeader}>
@@ -2852,6 +3026,8 @@ const styles = StyleSheet.create({
   },
   attendanceCard: {
     flex: 1,
+    minWidth: 0,
+    overflow: 'hidden',
     backgroundColor: '#FFFFFF',
     borderRadius: 22,
     padding: 16,
@@ -2902,6 +3078,8 @@ const styles = StyleSheet.create({
   },
   feesDueCard: {
     flex: 1,
+    minWidth: 0,
+    overflow: 'hidden',
     backgroundColor: '#FFF7ED',
     borderRadius: 22,
     padding: 16,
@@ -3680,5 +3858,49 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 14.5,
     fontFamily: FontFamily.bold,
+  },
+  lockedTileCard: {
+    justifyContent: 'space-between',
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  lockedCardBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#F8FAFC',
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  lockedPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 5,
+    backgroundColor: '#E2E8F0',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  lockedPillText: {
+    fontSize: 11,
+    fontFamily: FontFamily.semiBold,
+    color: '#475569',
+  },
+  lockedSubText: {
+    flex: 1,
+    fontSize: 12,
+    fontFamily: FontFamily.medium,
+    color: '#64748B',
+  },
+  lockedTileSubText: {
+    fontSize: 12,
+    fontFamily: FontFamily.medium,
+    color: '#64748B',
+    marginTop: 8,
   },
 });

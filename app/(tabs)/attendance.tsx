@@ -121,6 +121,8 @@ export default function AttendanceScreen() {
   const [timetableEntries, setTimetableEntries] = useState<any[]>([]);
   const [pendingFeedbackSubjects, setPendingFeedbackSubjects] = useState<Set<string>>(new Set());
   const [feedbackModuleEnabled, setFeedbackModuleEnabled] = useState(true);
+  const [attendanceModuleEnabled, setAttendanceModuleEnabled] = useState(true);
+  const [timetableModuleEnabled, setTimetableModuleEnabled] = useState(true);
 
   // Current week's Mon-Sat dates
   const weekDates = useMemo(() => {
@@ -181,7 +183,17 @@ export default function AttendanceScreen() {
       ]);
 
       if (layoutRes.status === 'fulfilled' && layoutRes.value) {
-        setFeedbackModuleEnabled(layoutRes.value.feedback !== false);
+        const fbOn = layoutRes.value.feedback !== false;
+        const attOn = layoutRes.value.attendance !== false;
+        const ttOn = layoutRes.value.timetable !== false;
+        setFeedbackModuleEnabled(fbOn);
+        setAttendanceModuleEnabled(attOn);
+        setTimetableModuleEnabled(ttOn);
+        setMainTab((prev) => {
+          if (prev === 'timetable' && !ttOn && attOn) return 'subjects';
+          if (prev === 'subjects' && !attOn && ttOn) return 'timetable';
+          return prev;
+        });
       }
 
       if (attRes.status === 'fulfilled' && attRes.value) {
@@ -935,37 +947,43 @@ export default function AttendanceScreen() {
         <Text style={styles.screenTitle}>Classes</Text>
 
         {/* Segmented Control: Timetable | Subjects • X% */}
-        <View style={styles.segmentedTrack}>
-          <TouchableOpacity
-            style={[styles.segmentedPill, mainTab === 'timetable' && styles.segmentedPillActive]}
-            onPress={() => setMainTab('timetable')}
-            activeOpacity={0.85}
-          >
-            <Text
-              style={[
-                styles.segmentedText,
-                mainTab === 'timetable' && styles.segmentedTextActive,
-              ]}
-            >
-              Timetable
-            </Text>
-          </TouchableOpacity>
+        {(timetableModuleEnabled || attendanceModuleEnabled) ? (
+          <View style={styles.segmentedTrack}>
+            {timetableModuleEnabled && (
+              <TouchableOpacity
+                style={[styles.segmentedPill, mainTab === 'timetable' && styles.segmentedPillActive]}
+                onPress={() => setMainTab('timetable')}
+                activeOpacity={0.85}
+              >
+                <Text
+                  style={[
+                    styles.segmentedText,
+                    mainTab === 'timetable' && styles.segmentedTextActive,
+                  ]}
+                >
+                  Timetable
+                </Text>
+              </TouchableOpacity>
+            )}
 
-          <TouchableOpacity
-            style={[styles.segmentedPill, mainTab === 'subjects' && styles.segmentedPillActive]}
-            onPress={() => setMainTab('subjects')}
-            activeOpacity={0.85}
-          >
-            <Text
-              style={[
-                styles.segmentedText,
-                mainTab === 'subjects' && styles.segmentedTextActive,
-              ]}
-            >
-              Subjects • {overallTotals.percentage}%
-            </Text>
-          </TouchableOpacity>
-        </View>
+            {attendanceModuleEnabled && (
+              <TouchableOpacity
+                style={[styles.segmentedPill, mainTab === 'subjects' && styles.segmentedPillActive]}
+                onPress={() => setMainTab('subjects')}
+                activeOpacity={0.85}
+              >
+                <Text
+                  style={[
+                    styles.segmentedText,
+                    mainTab === 'subjects' && styles.segmentedTextActive,
+                  ]}
+                >
+                  Subjects • {overallTotals.percentage}%
+                </Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        ) : null}
       </View>
 
       {loading ? (
@@ -1001,8 +1019,18 @@ export default function AttendanceScreen() {
             </View>
           )}
 
+          {/* EMPTY STATE IF BOTH MODULES DISABLED */}
+          {!timetableModuleEnabled && !attendanceModuleEnabled && (
+            <View style={styles.subjectsCard}>
+              <Text style={styles.subjectsTitle}>Modules Disabled</Text>
+              <Text style={[styles.subjectsHint, { marginTop: 6, marginBottom: 0 }]}>
+                Timetable and Attendance modules are currently turned off by your institution.
+              </Text>
+            </View>
+          )}
+
           {/* TAB 1: TIMETABLE */}
-          {mainTab === 'timetable' && (
+          {timetableModuleEnabled && mainTab === 'timetable' && (
             <>
               {/* Mon - Sat Week Strip */}
               <View style={styles.weekStrip}>
@@ -1119,7 +1147,7 @@ export default function AttendanceScreen() {
           )}
 
           {/* TAB 2: SUBJECTS */}
-          {mainTab === 'subjects' && (
+          {attendanceModuleEnabled && mainTab === 'subjects' && (
             <>
               {/* Dark Navy Overall Attendance Card */}
               <View style={styles.overallCard}>

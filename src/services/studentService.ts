@@ -197,12 +197,17 @@ export const studentService = {
   },
 
   /**
-   * Fetch SDMS Student Portal Layout Settings (active modules)
-   * Endpoint: GET /api/settings/student-layout
+   * Fetch Mobile App Privileges (fallback to Student Portal Layout Settings)
+   * Endpoint: GET /api/settings/mobile-app-privileges
    */
   async getLayoutSettings(): Promise<Record<string, boolean>> {
     try {
-      const response = await api.get('/settings/student-layout');
+      let response;
+      try {
+        response = await api.get('/settings/mobile-app-privileges');
+      } catch {
+        response = await api.get('/settings/student-layout');
+      }
       if (response.data?.success && response.data?.data) {
         latestLayoutSettings = response.data.data;
         layoutSettingsListeners.forEach((listener) => {

@@ -58,6 +58,7 @@ export default function PaymentWebViewScreen() {
     title?: string;
     studentYear?: string;
     studentId?: string;
+    paymentPurpose?: string;
   }>();
 
   const checkoutUrl = params.checkoutUrl ? decodeURIComponent(params.checkoutUrl) : '';
@@ -65,6 +66,7 @@ export default function PaymentWebViewScreen() {
   const amountStr = params.amount || '0';
   const feeTitle = params.title || 'Fee Payment';
   const studentYear = params.studentYear || '';
+  const paymentPurpose = params.paymentPurpose || '';
 
   // Resolve localhost/127.0.0.1 to LAN IP for local testing on physical devices/emulators
   const resolvedCheckoutUrl = useMemo(() => {
@@ -125,7 +127,7 @@ export default function PaymentWebViewScreen() {
       logger.info('PAYMENT_WEBVIEW', `Payment succeeded at gateway. Verifying ID: ${resolvedPaymentId}`);
 
       try {
-        const confirmResult = await feeService.confirmPayment(resolvedPaymentId);
+        const confirmResult = await feeService.confirmPayment(resolvedPaymentId, paymentPurpose || undefined);
         logger.info('PAYMENT_WEBVIEW', 'Payment confirmation response', confirmResult);
 
         const receiptNumber =
@@ -164,7 +166,7 @@ export default function PaymentWebViewScreen() {
         setIsVerifying(false);
       }
     },
-    [amountStr, feeTitle, studentYear, router]
+    [amountStr, feeTitle, studentYear, paymentPurpose, router]
   );
 
   // Handle failed payment

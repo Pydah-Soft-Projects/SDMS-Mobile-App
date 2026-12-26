@@ -78,8 +78,11 @@ export const feeService = {
    * Confirm and record payment in application database
    * Endpoint: POST /api/payments/confirm
    */
-  async confirmPayment(paymentId: string) {
-    const response = await api.post('/payments/confirm', { paymentId });
+  async confirmPayment(paymentId: string, paymentPurpose?: string) {
+    const response = await api.post('/payments/confirm', {
+      paymentId,
+      ...(paymentPurpose ? { paymentPurpose } : {}),
+    });
     return response.data; // contains success, message, status, transaction, receiptNumber
   },
 
@@ -87,8 +90,10 @@ export const feeService = {
    * Check payment status
    * Endpoint: GET /api/payments/status/:paymentId
    */
-  async getPaymentStatus(paymentId: string) {
-    const response = await api.get(`/payments/status/${paymentId}`);
+  async getPaymentStatus(paymentId: string, paymentPurpose?: string) {
+    const response = await api.get(`/payments/status/${paymentId}`, {
+      params: paymentPurpose ? { paymentPurpose } : undefined,
+    });
     return response.data;
   },
 };

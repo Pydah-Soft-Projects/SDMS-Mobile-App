@@ -723,6 +723,7 @@ export default function StudentExamsAndFeesView({
             title: `${exam.name} (${activeType})`,
             studentYear: String(exam.yearOfStudy || ''),
             studentId: String(studentAdmissionNo),
+            paymentPurpose: 'EXAM',
           },
         });
       } else {

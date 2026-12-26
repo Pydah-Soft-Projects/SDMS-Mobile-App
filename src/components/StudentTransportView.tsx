@@ -1031,6 +1031,7 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
       <!DOCTYPE html>
       <html>
       <head>
+        <meta name="referrer" content="no-referrer" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
         <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
         <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
@@ -1042,7 +1043,7 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
         </script>
         <style>
           * { margin: 0; padding: 0; box-sizing: border-box; }
-          html, body, #map { width: 100%; height: 100%; background: #f8fafc; touch-action: none; overscroll-behavior: none; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+          html, body, #map { width: 100%; height: 100%; background: #f8fafc; touch-action: none; overscroll-behavior: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
           .leaflet-map-pane, .leaflet-tile-pane, .leaflet-marker-icon { will-change: transform; transform: translateZ(0); backface-visibility: hidden; }
           .clean-leaflet-marker { background: transparent !important; border: none !important; }
           .leaflet-popup-content-wrapper { border-radius: 12px; box-shadow: 0 4px 14px rgba(0,0,0,0.15); border: 1px solid #e2e8f0; padding: 4px; }
@@ -1114,10 +1115,9 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
             setTimeout(function() { isProgrammaticMove = false; }, 500);
           };
 
-          // Fast Carto Voyager tiles (WebView-friendly, no 403 referer blocks)
-          window.osmTileLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png', {
-            subdomains: 'abcd',
-            maxZoom: 18,
+          // OpenStreetMap Standard tiles (same as web Transport.jsx)
+          window.osmTileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
             keepBuffer: 2,
             updateWhenIdle: true,
             updateWhenZooming: false
@@ -1126,7 +1126,7 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
           window.osmTileLayer.on('tileerror', function() {
             if (!tileFallbackAdded) {
               tileFallbackAdded = true;
-              L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+              L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
                 maxZoom: 18,
                 keepBuffer: 2,
                 updateWhenIdle: true,

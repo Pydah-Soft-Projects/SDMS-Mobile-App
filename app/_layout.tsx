@@ -1,8 +1,8 @@
+import { initGlobalFont } from '../src/utils/customFont';
 import React, { useEffect, useState, useRef } from 'react';
 import { ActivityIndicator, Alert, AppState, AppStateStatus, Image, Platform, View, LogBox, Text, TouchableOpacity } from 'react-native';
-import { initGlobalFont } from '../src/utils/customFont';
 
-// Initialize global bundled font family before importing screen/component modules
+// Initialize global bundled font family & disable OS font scaling before importing screen/component modules
 initGlobalFont();
 
 import { Stack, useRouter, useSegments } from 'expo-router';

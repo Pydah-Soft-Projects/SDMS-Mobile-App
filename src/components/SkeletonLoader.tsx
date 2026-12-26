@@ -1129,10 +1129,10 @@ const styles = StyleSheet.create({
   newHeroSkeleton: {
     backgroundColor: '#0B1E36',
     paddingHorizontal: 18,
-    paddingBottom: 0,
+    paddingBottom: 18,
     borderBottomLeftRadius: 28,
     borderBottomRightRadius: 28,
-    marginBottom: 34,
+    marginBottom: 16,
   },
   newHeroTopRow: {
     flexDirection: 'row',
@@ -1155,7 +1155,6 @@ const styles = StyleSheet.create({
     height: 48,
     paddingHorizontal: 16,
     gap: 10,
-    marginBottom: -22,
   },
   newYourDaySkeleton: {
     backgroundColor: '#0B1E36',

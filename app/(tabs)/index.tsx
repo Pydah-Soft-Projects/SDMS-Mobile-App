@@ -919,7 +919,7 @@ function StudentDashboardView() {
             {/* 2. "YOUR DAY" DARK NAVY CARD */}
             <View style={styles.yourDayCard}>
               <View style={styles.yourDayHeader}>
-                <Text style={styles.yourDayTitle}>Your day</Text>
+                <Text style={styles.yourDayTitle}>Your days</Text>
                 <TouchableOpacity
                   onPress={() => navigateGuarded('/(tabs)/attendance')}
                   activeOpacity={0.75}
@@ -1784,10 +1784,10 @@ const styles = StyleSheet.create({
   // Hero Header
   heroCard: {
     paddingHorizontal: 18,
-    paddingBottom: 0,
+    paddingBottom: 18,
     borderBottomLeftRadius: 28,
     borderBottomRightRadius: 28,
-    marginBottom: 34,
+    marginBottom: 16,
     position: 'relative',
   },
   heroArcOuter: {
@@ -1918,7 +1918,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 10,
     gap: 10,
-    marginBottom: -22,
     shadowColor: '#0B1E36',
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.12,

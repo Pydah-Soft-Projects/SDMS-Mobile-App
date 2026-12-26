@@ -1043,7 +1043,7 @@ export const StudentTransportView: React.FC<StudentTransportViewProps> = ({
         </script>
         <style>
           * { margin: 0; padding: 0; box-sizing: border-box; }
-          html, body, #map { width: 100%; height: 100%; background: #f8fafc; touch-action: none; overscroll-behavior: none; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+          html, body, #map { width: 100%; height: 100%; background: #f8fafc; touch-action: none; overscroll-behavior: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
           .leaflet-map-pane, .leaflet-tile-pane, .leaflet-marker-icon { will-change: transform; transform: translateZ(0); backface-visibility: hidden; }
           .clean-leaflet-marker { background: transparent !important; border: none !important; }
           .leaflet-popup-content-wrapper { border-radius: 12px; box-shadow: 0 4px 14px rgba(0,0,0,0.15); border: 1px solid #e2e8f0; padding: 4px; }

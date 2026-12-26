@@ -211,6 +211,8 @@ function StudentDashboardView() {
   const { width: screenWidth } = useWindowDimensions();
   const horizontalPadding = screenWidth < 360 ? 14 : 16;
   const contentMaxWidth = Math.min(screenWidth, 720);
+  const spotlightCardWidth = Math.max(contentMaxWidth - horizontalPadding * 2, 260);
+  const spotlightArtworkSize = Math.min(168, Math.max(132, Math.round(spotlightCardWidth * 0.42)));
   const highlightCardWidth = Math.min(
     Math.max(Math.floor((contentMaxWidth - horizontalPadding * 2 - 12) / 2), 145),
     200
@@ -1539,7 +1541,7 @@ function StudentDashboardView() {
                 <View style={styles.birthdayRow}>
                   <View style={styles.birthdayLeft}>
                     <Cake size={18} color="#FBBF24" />
-                    <Text style={styles.birthdayText} numberOfLines={2}>
+                    <Text style={styles.birthdayText} numberOfLines={1} ellipsizeMode="tail">
                       <Text style={{ color: '#94A3B8' }}>Birthdays: </Text>
                       <Text style={{ color: '#F9A8D4', fontFamily: FontFamily.semiBold }}>
                         {classBirthdays.map((b) => b.studentName).join(', ')}
@@ -1581,13 +1583,17 @@ function StudentDashboardView() {
 
             {/* 3. "NEEDS YOUR ATTENTION" WHITE CARD */}
             {attentionItems.length > 0 && (
-              <View style={styles.sectionCard}>
+              <View style={[styles.sectionCard, screenWidth < 380 && { padding: 14 }]}>
                 <View style={styles.sectionCardHeader}>
                   <View style={styles.sectionTitleGroup}>
                     <View style={styles.tealAccentBar} />
-                    <Text style={styles.sectionTitleDark}>Needs your attention</Text>
+                    <Text style={styles.sectionTitleDark} numberOfLines={1}>
+                      Needs your attention
+                    </Text>
                   </View>
-                  <Text style={styles.sectionCountTeal}>{attentionItems.length} to do</Text>
+                  <Text style={styles.sectionCountTeal} numberOfLines={1}>
+                    {attentionItems.length} to do
+                  </Text>
                 </View>
 
                 <View style={styles.attentionList}>
@@ -1600,20 +1606,30 @@ function StudentDashboardView() {
                       ]}
                     >
                       <View style={styles.orangeDot} />
-                      <View style={{ flex: 1, paddingRight: 10 }}>
-                        <Text style={styles.attentionTitle} numberOfLines={2}>
+                      <View style={{ flex: 1, minWidth: 0, paddingRight: 10 }}>
+                        <Text
+                          style={styles.attentionTitle}
+                          numberOfLines={1}
+                          ellipsizeMode="tail"
+                        >
                           {item.title}
                         </Text>
-                        <Text style={styles.attentionSub} numberOfLines={1}>
+                        <Text
+                          style={styles.attentionSub}
+                          numberOfLines={1}
+                          ellipsizeMode="tail"
+                        >
                           {item.subtitle}
                         </Text>
                       </View>
                       <TouchableOpacity
-                        style={styles.navyActionPill}
+                        style={[styles.navyActionPill, screenWidth < 380 && { paddingHorizontal: 11, paddingVertical: 7 }]}
                         onPress={() => navigateGuarded(item.route)}
                         activeOpacity={0.85}
                       >
-                        <Text style={styles.navyActionPillText}>{item.cta}</Text>
+                        <Text style={styles.navyActionPillText} numberOfLines={1}>
+                          {item.cta}
+                        </Text>
                       </TouchableOpacity>
                     </View>
                   ))}
@@ -1977,10 +1993,10 @@ function StudentDashboardView() {
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
-                snapToInterval={contentMaxWidth - horizontalPadding * 2 + 12}
+                snapToInterval={spotlightCardWidth + 12}
                 decelerationRate="fast"
                 onMomentumScrollEnd={(e) => {
-                  const cardW = contentMaxWidth - horizontalPadding * 2 + 12;
+                  const cardW = spotlightCardWidth + 12;
                   setActiveSpotlightIdx(
                     Math.round(e.nativeEvent.contentOffset.x / cardW)
                   );
@@ -1992,19 +2008,19 @@ function StudentDashboardView() {
                   <TouchableOpacity
                     style={[
                       styles.makerSpaceSpotlightCard,
-                      { width: contentMaxWidth - horizontalPadding * 2 },
+                      { width: spotlightCardWidth },
                     ]}
                     onPress={() => navigateGuarded('/student-module/maker-space')}
                     activeOpacity={0.9}
                   >
                     <View style={styles.makerSpaceSpotlightCopy}>
-                      <Text style={styles.makerSpaceSpotlightKicker}>✦ MAKER SPACE</Text>
-                      <Text style={styles.makerSpaceSpotlightTitle}>Build anything</Text>
+                      <Text style={styles.makerSpaceSpotlightKicker} numberOfLines={1}>✦ MAKER SPACE</Text>
+                      <Text style={styles.makerSpaceSpotlightTitle} numberOfLines={1}>Build anything</Text>
                       <Text style={styles.makerSpaceSpotlightDesc} numberOfLines={2}>
                         3D printers, laser cutter, IoT kits and mentors. Open to all.
                       </Text>
                       <View style={styles.makerSpaceExploreButton}>
-                        <Text style={styles.makerSpaceExploreText}>Explore</Text>
+                        <Text style={styles.makerSpaceExploreText} numberOfLines={1}>Explore</Text>
                         <ArrowRight size={13} color="#0D806F" />
                       </View>
                     </View>
@@ -2019,7 +2035,7 @@ function StudentDashboardView() {
                   style={[
                     styles.spotlightPromoCard,
                     {
-                      width: contentMaxWidth - horizontalPadding * 2,
+                      width: spotlightCardWidth,
                       backgroundColor: '#4F3CC9',
                     },
                   ]}
@@ -2027,19 +2043,32 @@ function StudentDashboardView() {
                   activeOpacity={0.9}
                 >
                   <View style={styles.spotlightPromoCopy}>
-                    <Text style={styles.spotlightPromoKicker}>✦ STARTUP FACTORY</Text>
-                    <Text style={styles.spotlightPromoTitle}>Got an idea?</Text>
+                    <Text style={styles.spotlightPromoKicker} numberOfLines={1}>✦ STARTUP FACTORY</Text>
+                    <Text style={styles.spotlightPromoTitle} numberOfLines={1}>Got an idea?</Text>
                     <Text style={styles.spotlightPromoDesc} numberOfLines={2}>
                       Turn it into a startup. Mentors, workspace and seed support...
                     </Text>
                     <View style={styles.spotlightPromoBtn}>
-                      <Text style={[styles.spotlightPromoBtnText, { color: '#4F3CC9' }]}>
+                      <Text style={[styles.spotlightPromoBtnText, { color: '#4F3CC9' }]} numberOfLines={1}>
                         Apply for internship
                       </Text>
                       <ArrowRight size={13} color="#4F3CC9" />
                     </View>
                   </View>
-                  <View style={styles.spotlightArtworkCircle} pointerEvents="none">
+                  <View
+                    style={[
+                      styles.spotlightArtworkCircle,
+                      {
+                        width: spotlightArtworkSize,
+                        height: spotlightArtworkSize,
+                        borderRadius: spotlightArtworkSize / 2,
+                        right: -Math.round(spotlightArtworkSize * 0.14),
+                        top: '50%',
+                        marginTop: -Math.round(spotlightArtworkSize / 2),
+                      },
+                    ]}
+                    pointerEvents="none"
+                  >
                     <Image
                       source={require('../../assets/startup-factory-spotlight.jpg')}
                       style={styles.spotlightArtworkImg}
@@ -2053,7 +2082,7 @@ function StudentDashboardView() {
                   style={[
                     styles.spotlightPromoCard,
                     {
-                      width: contentMaxWidth - horizontalPadding * 2,
+                      width: spotlightCardWidth,
                       backgroundColor: '#D15B3E',
                     },
                   ]}
@@ -2061,19 +2090,32 @@ function StudentDashboardView() {
                   activeOpacity={0.9}
                 >
                   <View style={styles.spotlightPromoCopy}>
-                    <Text style={styles.spotlightPromoKicker}>✦ CLUBS</Text>
-                    <Text style={styles.spotlightPromoTitle}>Find your tribe</Text>
+                    <Text style={styles.spotlightPromoKicker} numberOfLines={1}>✦ CLUBS</Text>
+                    <Text style={styles.spotlightPromoTitle} numberOfLines={1}>Find your tribe</Text>
                     <Text style={styles.spotlightPromoDesc} numberOfLines={2}>
                       Join student clubs, build projects and meet your peers.
                     </Text>
                     <View style={styles.spotlightPromoBtn}>
-                      <Text style={[styles.spotlightPromoBtnText, { color: '#D15B3E' }]}>
+                      <Text style={[styles.spotlightPromoBtnText, { color: '#D15B3E' }]} numberOfLines={1}>
                         Explore clubs
                       </Text>
                       <ArrowRight size={13} color="#D15B3E" />
                     </View>
                   </View>
-                  <View style={styles.spotlightArtworkCircle} pointerEvents="none">
+                  <View
+                    style={[
+                      styles.spotlightArtworkCircle,
+                      {
+                        width: spotlightArtworkSize,
+                        height: spotlightArtworkSize,
+                        borderRadius: spotlightArtworkSize / 2,
+                        right: -Math.round(spotlightArtworkSize * 0.14),
+                        top: '50%',
+                        marginTop: -Math.round(spotlightArtworkSize / 2),
+                      },
+                    ]}
+                    pointerEvents="none"
+                  >
                     <Image
                       source={require('../../assets/clubs-spotlight.jpg')}
                       style={styles.spotlightArtworkImg}
@@ -2084,7 +2126,7 @@ function StudentDashboardView() {
               </ScrollView>
 
               <View style={styles.dotsRow}>
-                {[0, 1, 2].map((i) => (
+                {Array.from({ length: (isEnabled('maker-space') ? 1 : 0) + 2 }, (_, i) => (
                   <View
                     key={i}
                     style={[
@@ -2765,6 +2807,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     backgroundColor: '#F97316',
     marginRight: 12,
+    flexShrink: 0,
   },
   attentionTitle: {
     fontSize: 14,
@@ -2782,6 +2825,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 12,
+    flexShrink: 0,
   },
   navyActionPillText: {
     color: '#FFFFFF',
@@ -3106,7 +3150,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   spotlightPromoCard: {
-    height: 135,
+    height: 156,
     borderRadius: 22,
     overflow: 'hidden',
     justifyContent: 'center',
@@ -3114,7 +3158,8 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
   },
   spotlightPromoCopy: {
-    width: '62%',
+    width: '66%',
+    paddingRight: 8,
     gap: 4,
     zIndex: 2,
   },
@@ -3133,18 +3178,18 @@ const styles = StyleSheet.create({
     height: '100%',
   },
   spotlightPromoKicker: {
-    fontSize: 10.5,
+    fontSize: 10,
     fontFamily: FontFamily.bold,
     letterSpacing: 0.8,
     color: 'rgba(255,255,255,0.88)',
   },
   spotlightPromoTitle: {
-    fontSize: 20,
+    fontSize: 19,
     fontFamily: FontFamily.bold,
     color: '#FFFFFF',
   },
   spotlightPromoDesc: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontFamily: FontFamily.regular,
     color: 'rgba(255,255,255,0.88)',
     lineHeight: 16,
@@ -3161,43 +3206,41 @@ const styles = StyleSheet.create({
     borderRadius: 16,
   },
   spotlightPromoBtnText: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontFamily: FontFamily.bold,
   },
   makerSpaceSpotlightCard: {
     width: '100%',
-    height: 135,
+    height: 156,
     borderRadius: 22,
     overflow: 'hidden',
     backgroundColor: '#0D806F',
     justifyContent: 'center',
   },
   makerSpaceSpotlightCopy: {
-    width: '68%',
-    paddingHorizontal: 16,
+    width: '66%',
+    paddingHorizontal: 18,
     paddingVertical: 14,
+    gap: 4,
     zIndex: 2,
   },
   makerSpaceSpotlightKicker: {
     color: '#C4FFF3',
-    fontSize: 9,
+    fontSize: 10,
     fontFamily: FontFamily.bold,
-    letterSpacing: 0.7,
-    marginBottom: 2,
+    letterSpacing: 0.8,
   },
   makerSpaceSpotlightTitle: {
     color: '#FFFFFF',
-    fontSize: 18,
+    fontSize: 19,
     fontFamily: FontFamily.bold,
-    lineHeight: 22,
   },
   makerSpaceSpotlightDesc: {
     color: 'rgba(255,255,255,0.9)',
-    fontSize: 10.5,
-    fontFamily: FontFamily.medium,
-    lineHeight: 14,
-    marginTop: 2,
-    marginBottom: 8,
+    fontSize: 11.5,
+    fontFamily: FontFamily.regular,
+    lineHeight: 16,
+    marginBottom: 6,
   },
   makerSpaceExploreButton: {
     alignSelf: 'flex-start',
@@ -3205,13 +3248,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 5,
     backgroundColor: '#FFFFFF',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 18,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 16,
   },
   makerSpaceExploreText: {
     color: '#0D806F',
-    fontSize: 10,
+    fontSize: 11.5,
     fontFamily: FontFamily.bold,
   },
   makerSpaceSpotlightArtwork: {

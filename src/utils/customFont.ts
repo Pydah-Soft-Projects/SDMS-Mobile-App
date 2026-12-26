@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text, TextInput, StyleSheet, TextStyle, StyleProp } from 'react-native';
+import { Text, TextInput, Animated, Dimensions, StyleSheet, TextStyle, StyleProp } from 'react-native';
 
 const BUNDLED_WEIGHT_FAMILIES = new Set([
   'Inter-Regular',
@@ -113,18 +113,34 @@ export function applyBundledFont<T extends TextStyle>(style: StyleProp<T>): Styl
   const flat: TextStyle = (style ? StyleSheet.flatten(style) : null) || {};
   const fontFam = resolveInterFont(flat);
 
-  if (fontFam) {
-    const next = [style, { fontFamily: fontFam, fontWeight: undefined } as unknown as T];
-    (next as any).__isBundledFontNormalized = true;
-    return next;
-  }
+  // Proportionally scale text on narrower/high-DPI screens (< 390dp) so cards and text
+  // keep the same visual proportions as standard screens.
+  const winWidth = Dimensions.get('window').width || 390;
+  const widthScale = winWidth < 390 ? Math.max(winWidth / 390, 0.84) : 1;
 
-  if (
+  const overrides: Record<string, any> = {};
+  if (fontFam) {
+    overrides.fontFamily = fontFam;
+    overrides.fontWeight = undefined;
+  } else if (
     flat.fontFamily &&
     String(flat.fontFamily).toLowerCase().includes('dancingscript') &&
     flat.fontWeight !== undefined
   ) {
-    const next = [style, { fontWeight: undefined } as unknown as T];
+    overrides.fontWeight = undefined;
+  }
+
+  if (widthScale < 1) {
+    if (typeof flat.fontSize === 'number') {
+      overrides.fontSize = Math.round(flat.fontSize * widthScale * 10) / 10;
+    }
+    if (typeof flat.lineHeight === 'number') {
+      overrides.lineHeight = Math.round(flat.lineHeight * widthScale * 10) / 10;
+    }
+  }
+
+  if (Object.keys(overrides).length > 0) {
+    const next = [style, overrides as unknown as T];
     (next as any).__isBundledFontNormalized = true;
     return next;
   }
@@ -133,10 +149,16 @@ export function applyBundledFont<T extends TextStyle>(style: StyleProp<T>): Styl
 }
 
 function patchTextProps(props: any): any {
-  if (!props) return { style: applyBundledFont(undefined) };
+  if (!props) return { allowFontScaling: false, maxFontSizeMultiplier: 1, style: applyBundledFont(undefined) };
   const nextStyle = applyBundledFont(props.style);
-  if (nextStyle === props.style) return props;
-  return { ...props, style: nextStyle };
+  if (
+    nextStyle === props.style &&
+    props.allowFontScaling === false &&
+    props.maxFontSizeMultiplier === 1
+  ) {
+    return props;
+  }
+  return { ...props, allowFontScaling: false, maxFontSizeMultiplier: 1, style: nextStyle };
 }
 
 function wrapJsxFactory(originalFn: any) {
@@ -144,7 +166,7 @@ function wrapJsxFactory(originalFn: any) {
     return originalFn;
   }
   const wrapped = function (this: any, type: any, props: any, ...rest: any[]) {
-    if (type === Text || type === TextInput) {
+    if (type === Text || type === TextInput || type === Animated.Text) {
       return originalFn.call(this, type, patchTextProps(props), ...rest);
     }
     return originalFn.call(this, type, props, ...rest);
@@ -159,8 +181,13 @@ function wrapJsxFactory(originalFn: any) {
  * `render`/`defaultProps` so every Text, TextInput, button, modal, header, and third-party
  * component uses our bundled Inter / DancingScript fonts without system-font fallbacks.
  */
+let globalFontInitialized = false;
+
 export function initGlobalFont() {
-  // 1. React 19 JSX runtime & createElement hooks (covers 100% of Text & TextInput elements)
+  if (globalFontInitialized) return;
+  globalFontInitialized = true;
+
+  // 1. React 19 JSX runtime & createElement hooks (covers 100% of Text, TextInput & Animated.Text elements)
   try {
     (React as any).createElement = wrapJsxFactory((React as any).createElement);
   } catch (_) {}
@@ -183,12 +210,22 @@ export function initGlobalFont() {
   // 2. Legacy forwardRef / defaultProps fallback
   try {
     if ((Text as any).defaultProps == null) (Text as any).defaultProps = {};
+    (Text as any).defaultProps.allowFontScaling = false;
+    (Text as any).defaultProps.maxFontSizeMultiplier = 1;
     (Text as any).defaultProps.style = { fontFamily: 'Roboto_400Regular' };
   } catch (_) {}
 
   try {
     if ((TextInput as any).defaultProps == null) (TextInput as any).defaultProps = {};
+    (TextInput as any).defaultProps.allowFontScaling = false;
+    (TextInput as any).defaultProps.maxFontSizeMultiplier = 1;
     (TextInput as any).defaultProps.style = { fontFamily: 'Roboto_400Regular' };
+  } catch (_) {}
+
+  try {
+    if ((Animated.Text as any).defaultProps == null) (Animated.Text as any).defaultProps = {};
+    (Animated.Text as any).defaultProps.allowFontScaling = false;
+    (Animated.Text as any).defaultProps.maxFontSizeMultiplier = 1;
   } catch (_) {}
 
   try {
@@ -213,3 +250,6 @@ export function initGlobalFont() {
     }
   } catch (_) {}
 }
+
+// Run immediately on module import so JSX runtimes are patched before hoisted screen imports
+initGlobalFont();

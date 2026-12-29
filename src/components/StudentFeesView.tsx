@@ -861,9 +861,14 @@ export default function StudentFeesView({
     }
   };
 
-  // Filter transactions
+  // Filter transactions (exclude Credit / CREDIT rows from display while keeping summary totals intact)
+  const isHiddenCreditTx = (tx: any) =>
+    String(tx.paymentMode || '').trim().toLowerCase() === 'credit' ||
+    String(tx.transactionType || '').trim().toUpperCase() === 'CREDIT';
+
   const filteredTransactions = useMemo(() => {
     let list = (transactions || []).filter((tx: any) => {
+      if (isHiddenCreditTx(tx)) return false;
       const txYr = Number(tx.studentYear) || activeStudentYear;
       if (txYr > activeStudentYear) return false;
       if (selectedYear !== 'All') {
@@ -1518,6 +1523,7 @@ export default function StudentFeesView({
         const headName = (selectedFeeHead.feeHead?.name || '').toLowerCase();
         const headCode = (selectedFeeHead.feeHead?.code || '').toUpperCase();
         const headTxs = (transactions || []).filter((tx: any) => {
+          if (isHiddenCreditTx(tx)) return false;
           if (tx.status && tx.status !== 'active') return false;
           const txHeadId = tx.feeHead?._id || tx.feeHead;
           const txHeadName = (tx.feeHead?.name || '').toLowerCase();

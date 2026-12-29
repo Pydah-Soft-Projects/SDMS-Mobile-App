@@ -297,7 +297,13 @@ export default function ClubDetailScreen() {
     ? [String(club.achievement)]
     : [];
 
-  const leaders: Array<{ name: string; role: string; empNo?: string; phone?: string; email?: string }> = [];
+  const leaders: Array<{
+    name: string;
+    role: string;
+    isStudent?: boolean;
+    metaLine?: string;
+    empNo?: string;
+  }> = [];
   const rawAdminsList =
     Array.isArray(club.clubAdmins) && club.clubAdmins.length > 0
       ? club.clubAdmins
@@ -306,17 +312,29 @@ export default function ClubDetailScreen() {
       : [];
   for (const adm of rawAdminsList) {
     if (!adm) continue;
-    const displayName = adm.name || adm.fullName || adm.displayName || adm.username || adm.empNo || adm.email;
+    const displayName = adm.name || adm.fullName || adm.displayName || adm.username || adm.empNo;
     if (!displayName) continue;
-    const roleLabel = [adm.roleName || adm.roleLabel || adm.role || adm.roleCode || 'Club Admin', adm.designation]
+    const roleLabel = String(adm.roleName || adm.roleLabel || adm.role || adm.roleCode || 'Club Admin');
+    const yearSem = [
+      adm.year ? `Year ${adm.year}` : '',
+      adm.semester ? `Sem ${adm.semester}` : '',
+    ]
       .filter(Boolean)
       .join(' · ');
+    const metaParts = [
+      adm.course ? String(adm.course) : '',
+      adm.programme || adm.branch || adm.designation || adm.department
+        ? String(adm.programme || adm.branch || adm.designation || adm.department)
+        : '',
+      yearSem,
+    ].filter(Boolean);
+
     leaders.push({
       name: String(displayName),
       role: roleLabel,
+      isStudent: Boolean(adm.isStudent),
+      metaLine: metaParts.join(' • '),
       empNo: adm.empNo ? String(adm.empNo) : undefined,
-      phone: adm.phone || adm.mobile ? String(adm.phone || adm.mobile) : undefined,
-      email: adm.email ? String(adm.email) : undefined,
     });
   }
   const facultyName = club.faculty_coordinator || club.coordinator_name || club.advisor_name;
@@ -324,8 +342,8 @@ export default function ClubDetailScreen() {
     leaders.push({
       name: String(facultyName),
       role: 'Faculty coordinator',
-      phone: club.faculty_phone || club.coordinator_phone || club.contact_phone,
-      email: club.faculty_email || club.coordinator_email || club.contact_email,
+      isStudent: false,
+      metaLine: [club.faculty_course, club.faculty_department].filter(Boolean).join(' • '),
     });
   }
   const leadName = club.student_lead || club.president_name || club.lead_name;
@@ -333,8 +351,8 @@ export default function ClubDetailScreen() {
     leaders.push({
       name: String(leadName),
       role: club.lead_role || 'Student lead',
-      phone: club.lead_phone,
-      email: club.lead_email,
+      isStudent: true,
+      metaLine: [club.lead_course, club.lead_branch].filter(Boolean).join(' • '),
     });
   }
 
@@ -510,16 +528,28 @@ export default function ClubDetailScreen() {
               <View style={styles.sectionCard}>
                 <View style={styles.sectionHeader}>
                   <ShieldCheck size={17} color="#0D9488" />
-                  <Text style={styles.sectionTitle}>Who Runs It </Text>
+                  <Text style={styles.sectionTitle}>Who Runs It</Text>
                 </View>
                 <View style={styles.leadersList}>
                   {leaders.map((leader, idx) => (
                     <View key={idx} style={styles.officerCard}>
                       <View style={{ flex: 1 }}>
-                        <Text style={styles.officerRoleTitle}>{leader.role}</Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                          <Text style={styles.officerRoleTitle}>{leader.role}</Text>
+                          <View style={styles.officerTypePill}>
+                            <Text style={styles.officerTypeText}>
+                              {leader.isStudent ? 'Student' : 'Faculty'}
+                            </Text>
+                          </View>
+                        </View>
                         <Text style={styles.leaderName}>
                           {leader.name || leader.empNo || 'Assigned Officer'}
                         </Text>
+                        {leader.metaLine ? (
+                          <Text style={styles.officerMeta} numberOfLines={2}>
+                            {leader.metaLine}
+                          </Text>
+                        ) : null}
                       </View>
                     </View>
                   ))}
@@ -1029,9 +1059,20 @@ const styles = StyleSheet.create({
   },
   officerMeta: {
     fontSize: 12,
-    fontFamily: FontFamily.regular,
-    color: '#64748B',
-    marginTop: 2,
+    fontFamily: FontFamily.medium,
+    color: '#475569',
+    marginTop: 3,
+  },
+  officerTypePill: {
+    backgroundColor: '#E6FBF6',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  officerTypeText: {
+    fontSize: 10,
+    fontFamily: FontFamily.bold,
+    color: '#0F766E',
   },
   leaderRole: {
     fontSize: 12,

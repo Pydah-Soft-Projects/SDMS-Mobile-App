@@ -1554,21 +1554,23 @@ function StudentDashboardView() {
                 )
               )}
 
-              <View style={styles.yourDayFooter}>
-                <View style={styles.yourDayFooterLeft}>
-                  <CalendarCheck size={16} color="#2DD4BF" />
-                  <Text style={styles.yourDayFooterText} numberOfLines={1}>
-                    Today: {todayAttendance.status} • {todayAttendance.dateText}
-                  </Text>
+              {Boolean(nextClassInfo) && (
+                <View style={styles.yourDayFooter}>
+                  <View style={styles.yourDayFooterLeft}>
+                    <CalendarCheck size={16} color="#2DD4BF" />
+                    <Text style={styles.yourDayFooterText} numberOfLines={1}>
+                      Today: {todayAttendance.status} • {todayAttendance.dateText}
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    style={styles.yourDayViewBtn}
+                    onPress={() => navigateGuarded('/(tabs)/attendance')}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={styles.yourDayViewBtnText}>View</Text>
+                  </TouchableOpacity>
                 </View>
-                <TouchableOpacity
-                  style={styles.yourDayViewBtn}
-                  onPress={() => navigateGuarded('/(tabs)/attendance')}
-                  activeOpacity={0.8}
-                >
-                  <Text style={styles.yourDayViewBtnText}>View</Text>
-                </TouchableOpacity>
-              </View>
+              )}
 
               {classBirthdays.length > 0 && (
                 <TouchableOpacity

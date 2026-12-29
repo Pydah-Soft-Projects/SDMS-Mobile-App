@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import {
   View,
   StyleSheet,
@@ -6,6 +6,7 @@ import {
   RefreshControl,
   TouchableOpacity,
   BackHandler,
+  useWindowDimensions,
   Text,
 } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -124,31 +125,65 @@ export default function AttendanceScreen() {
   const [attendanceModuleEnabled, setAttendanceModuleEnabled] = useState(true);
   const [timetableModuleEnabled, setTimetableModuleEnabled] = useState(true);
 
-  // Current week's Mon-Sat dates
-  const weekDates = useMemo(() => {
+  const weekStripRef = useRef<ScrollView>(null);
+  const { width: screenWidth } = useWindowDimensions();
+
+  // Scrollable date strip (-14 days to +21 days, Mon-Sat, centered on today when opened)
+  const { weekDates, defaultIso, todayIndex } = useMemo(() => {
     const now = new Date();
-    const day = now.getDay(); // 0=Sun, 1=Mon...
-    const diffToMon = day === 0 ? -6 : 1 - day;
-    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMon);
-    return WEEKDAYS_SHORT.map((label, idx) => {
-      const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + idx);
+    const todayDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const todayIsoStr = `${todayDate.getFullYear()}-${String(todayDate.getMonth() + 1).padStart(2, '0')}-${String(todayDate.getDate()).padStart(2, '0')}`;
+
+    const items: Array<{
+      label: string;
+      dayKey: string;
+      dayNum: string;
+      monthLabel: string;
+      iso: string;
+      isToday: boolean;
+    }> = [];
+
+    for (let offset = -14; offset <= 21; offset++) {
+      const d = new Date(todayDate.getFullYear(), todayDate.getMonth(), todayDate.getDate() + offset);
+      const jsDay = d.getDay(); // 0=Sun, 1=Mon..6=Sat
+      if (jsDay === 0) continue; // Skip Sundays in class timetable strip
+      const idx = jsDay - 1;
       const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      return {
-        label,
+      items.push({
+        label: WEEKDAYS_SHORT[idx],
         dayKey: DAY_KEYS[idx],
         dayNum: String(d.getDate()),
+        monthLabel: d.toLocaleDateString('en-US', { month: 'short' }),
         iso,
-      };
-    });
+        isToday: iso === todayIsoStr,
+      });
+    }
+
+    let tIdx = items.findIndex((item) => item.isToday);
+    if (tIdx === -1) {
+      tIdx = items.findIndex((item) => item.iso >= todayIsoStr);
+      if (tIdx === -1) tIdx = 0;
+    }
+
+    return {
+      weekDates: items,
+      defaultIso: items[tIdx]?.iso || todayIsoStr,
+      todayIndex: tIdx,
+    };
   }, []);
 
-  const defaultDayKey = useMemo(() => {
-    const todayIdx = new Date().getDay(); // 0=Sun, 1=Mon..6=Sat
-    if (todayIdx >= 1 && todayIdx <= 6) return DAY_KEYS[todayIdx - 1];
-    return 'MON';
-  }, []);
+  const [selectedIso, setSelectedIso] = useState<string>(defaultIso);
 
-  const [selectedDayKey, setSelectedDayKey] = useState<string>(defaultDayKey);
+  const centerWeekStripOnToday = useMemo(
+    () => (stripWidth?: number) => {
+      if (!weekStripRef.current || todayIndex < 0) return;
+      const containerW = stripWidth || Math.max(screenWidth - 32, 260);
+      const cardStride = 64; // 56 width + 8 gap
+      const targetX = Math.max(0, todayIndex * cardStride - (containerW - 56) / 2);
+      weekStripRef.current.scrollTo({ x: targetX, animated: false });
+    },
+    [todayIndex, screenWidth]
+  );
 
   // Subject Detail Modal state
   const [selectedSubject, setSelectedSubject] = useState<SubjectSummary | null>(null);
@@ -414,9 +449,10 @@ export default function AttendanceScreen() {
 
   // Selected day timetable slots
   const selectedDayInfo = useMemo(
-    () => weekDates.find((d) => d.dayKey === selectedDayKey) || weekDates[0],
-    [weekDates, selectedDayKey]
+    () => weekDates.find((d) => d.iso === selectedIso) || weekDates[todayIndex] || weekDates[0],
+    [weekDates, selectedIso, todayIndex]
   );
+  const selectedDayKey = selectedDayInfo?.dayKey || 'MON';
 
   const selectedDaySlots = useMemo(() => {
     const dayTt = timetableEntries
@@ -431,7 +467,7 @@ export default function AttendanceScreen() {
     const dayAtt = selectedDayInfo ? periodRecordsByDate.get(selectedDayInfo.iso) : undefined;
     const now = new Date();
     const nowMins = now.getHours() * 60 + now.getMinutes();
-    const isToday = selectedDayKey === defaultDayKey;
+    const isToday = Boolean(selectedDayInfo?.isToday);
 
     if (dayTt.length > 0) {
       let nextMarked = false;
@@ -475,7 +511,7 @@ export default function AttendanceScreen() {
     }
 
     return [];
-  }, [timetableEntries, selectedDayKey, selectedDayInfo, periodRecordsByDate, defaultDayKey]);
+  }, [timetableEntries, selectedDayKey, selectedDayInfo, periodRecordsByDate]);
 
   const monthFilterOptions = useMemo(() => {
     if (!selectedSubject) return [];
@@ -1020,15 +1056,26 @@ export default function AttendanceScreen() {
           {/* TAB 1: TIMETABLE */}
           {timetableModuleEnabled && mainTab === 'timetable' && (
             <>
-              {/* Mon - Sat Week Strip */}
-              <View style={styles.weekStrip}>
+              {/* Horizontal Scrollable Date Strip (Past, Today centered, Future) */}
+              <ScrollView
+                ref={weekStripRef}
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.weekStrip}
+                onLayout={(e) => centerWeekStripOnToday(e.nativeEvent.layout.width)}
+                style={{ marginBottom: 18 }}
+              >
                 {weekDates.map((d) => {
-                  const isActive = d.dayKey === selectedDayKey;
+                  const isActive = d.iso === selectedIso;
                   return (
                     <TouchableOpacity
-                      key={d.dayKey}
-                      style={[styles.dayCard, isActive && styles.dayCardActive]}
-                      onPress={() => setSelectedDayKey(d.dayKey)}
+                      key={d.iso}
+                      style={[
+                        styles.dayCard,
+                        isActive && styles.dayCardActive,
+                        d.isToday && !isActive && styles.dayCardToday,
+                      ]}
+                      onPress={() => setSelectedIso(d.iso)}
                       activeOpacity={0.8}
                     >
                       <Text style={[styles.dayLabel, isActive && styles.dayLabelActive]}>
@@ -1037,10 +1084,13 @@ export default function AttendanceScreen() {
                       <Text style={[styles.dayNum, isActive && styles.dayNumActive]}>
                         {d.dayNum}
                       </Text>
+                      <Text style={[styles.dayMonth, isActive && styles.dayMonthActive]}>
+                        {d.monthLabel}
+                      </Text>
                     </TouchableOpacity>
                   );
                 })}
-              </View>
+              </ScrollView>
 
               {/* Timeline Class Cards */}
               {selectedDaySlots.length > 0 ? (
@@ -1497,24 +1547,28 @@ const styles = StyleSheet.create({
   weekStrip: {
     flexDirection: 'row',
     gap: 8,
-    marginBottom: 18,
+    paddingHorizontal: 2,
   },
   dayCard: {
-    flex: 1,
+    width: 56,
     backgroundColor: '#FFFFFF',
     borderRadius: 14,
-    paddingVertical: 10,
+    paddingVertical: 9,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  dayCardToday: {
+    borderWidth: 1.5,
+    borderColor: '#0D9488',
   },
   dayCardActive: {
     backgroundColor: '#0B1E36',
   },
   dayLabel: {
-    fontSize: 11.5,
+    fontSize: 11,
     fontFamily: FontFamily.medium,
     color: '#64748B',
-    marginBottom: 2,
+    marginBottom: 1,
   },
   dayLabelActive: {
     color: '#CBD5E1',
@@ -1523,6 +1577,15 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontFamily: FontFamily.bold,
     color: '#0B1E36',
+  },
+  dayMonth: {
+    fontSize: 9.5,
+    fontFamily: FontFamily.semiBold,
+    color: '#0D9488',
+    marginTop: 1,
+  },
+  dayMonthActive: {
+    color: '#5EEAD4',
   },
   dayNumActive: {
     color: '#FFFFFF',

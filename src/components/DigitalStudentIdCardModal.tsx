@@ -11,6 +11,7 @@ import { WebView } from 'react-native-webview';
 import { RefreshCw, X } from 'lucide-react-native';
 import { useAuth } from '../context/AuthContext';
 import { STATIC_BASE_URL } from '../config/env';
+import { ISOLATE_3D_ID_CARD_JS } from '../utils/idCard3dScript';
 import AppText from './AppText';
 import { FontFamily } from '../theme/typography';
 
@@ -23,24 +24,7 @@ interface DigitalStudentIdCardModalProps {
   getStudentData?: (key: string, fallback?: string) => string;
 }
 
-const HIDE_WEB_CHROME_JS = `
-  (function() {
-    try {
-      var style = document.createElement('style');
-      style.id = 'campo-mobile-id-card-style';
-      style.innerHTML = [
-        'aside, nav, header, footer { display: none !important; }',
-        'main, #root, body, html { background: #F4F7FB !important; margin: 0 !important; padding: 0 !important; }',
-        '.print\\\\:hidden { display: none !important; }',
-        'button { display: none !important; }'
-      ].join(' ');
-      if (!document.getElementById('campo-mobile-id-card-style')) {
-        (document.head || document.documentElement).appendChild(style);
-      }
-    } catch (e) {}
-  })();
-  true;
-`;
+const HIDE_WEB_CHROME_JS = ISOLATE_3D_ID_CARD_JS;
 
 export default function DigitalStudentIdCardModal({
   visible,

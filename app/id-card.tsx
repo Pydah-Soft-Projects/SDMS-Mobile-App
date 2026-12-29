@@ -13,62 +13,12 @@ import { WebView } from 'react-native-webview';
 import { ChevronLeft, RefreshCw } from 'lucide-react-native';
 import { useAuth } from '../src/context/AuthContext';
 import { STATIC_BASE_URL } from '../src/config/env';
+import { ISOLATE_3D_ID_CARD_JS } from '../src/utils/idCard3dScript';
 import { FontFamily } from '../src/theme/typography';
 
 const RNWebView = WebView as any;
 
-const ISOLATE_ID_CARD_JS = `
-  (function() {
-    try {
-      var style = document.getElementById('campo-mobile-id-card-style');
-      if (!style) {
-        style = document.createElement('style');
-        style.id = 'campo-mobile-id-card-style';
-        style.innerHTML = [
-          'aside, nav, header, footer, .print\\\\:hidden { display: none !important; }',
-          '[role="dialog"], [aria-modal="true"], .swal2-container, [data-hot-toast], .fixed.inset-0, div[style*="z-index: 50"], div[style*="z-index: 999"] { display: none !important; }',
-          'html, body { background: #F4F7FB !important; margin: 0 !important; padding: 0 !important; overflow-x: hidden !important; }',
-          '.campo-card-stage { display: flex; flex-direction: column; align-items: center; gap: 20px; padding: 16px 12px 32px; background: #F4F7FB; min-height: 100vh; box-sizing: border-box; }',
-          '.campo-card-stage .id-card-print-front, .campo-card-stage .id-card-print-back { box-shadow: 0 12px 28px rgba(11,30,54,0.14) !important; border-radius: 16px !important; margin: 0 auto !important; }'
-        ].join(' ');
-        (document.head || document.documentElement).appendChild(style);
-      }
-
-      var tries = 0;
-      function isolateCards() {
-        var front = document.querySelector('.id-card-print-front');
-        var back = document.querySelector('.id-card-print-back');
-        if (front || back) {
-          if (document.getElementById('campo-card-stage')) {
-            if (window.ReactNativeWebView) {
-              window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'cards_ready' }));
-            }
-            return;
-          }
-          var stage = document.createElement('div');
-          stage.id = 'campo-card-stage';
-          stage.className = 'campo-card-stage';
-          if (front) stage.appendChild(front.cloneNode(true));
-          if (back) stage.appendChild(back.cloneNode(true));
-          document.body.innerHTML = '';
-          document.body.appendChild(stage);
-          if (window.ReactNativeWebView) {
-            window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'cards_ready' }));
-          }
-          return;
-        }
-        tries += 1;
-        if (tries < 40) {
-          setTimeout(isolateCards, 200);
-        } else if (window.ReactNativeWebView) {
-          window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'cards_ready' }));
-        }
-      }
-      isolateCards();
-    } catch (e) {}
-  })();
-  true;
-`;
+const ISOLATE_ID_CARD_JS = ISOLATE_3D_ID_CARD_JS;
 
 export default function IdCardScreen() {
   const router = useRouter();
@@ -151,6 +101,9 @@ export default function IdCardScreen() {
           javaScriptEnabled={true}
           domStorageEnabled={true}
           cacheEnabled={false}
+          scrollEnabled={false}
+          bounces={false}
+          overScrollMode="never"
           injectedJavaScriptBeforeContentLoaded={authSeedScript}
           injectedJavaScript={ISOLATE_ID_CARD_JS}
           onLoadStart={() => setLoading(true)}

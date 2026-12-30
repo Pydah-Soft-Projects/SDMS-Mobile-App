@@ -541,6 +541,19 @@ export const authService = {
     );
     return response.data;
   },
+
+  /**
+   * Issue a fresh short-lived SSO URL for launching CRT Training Portal (students only).
+   * Endpoint: GET /api/auth/crt-sso
+   */
+  async getCrtSsoUrl(): Promise<string> {
+    const response = await api.get('/auth/crt-sso');
+    const data = response.data;
+    if (!data?.success || !data?.url) {
+      throw new Error(data?.message || 'Failed to generate CRT SSO login link');
+    }
+    return String(data.url);
+  },
 };
 
 export default authService;

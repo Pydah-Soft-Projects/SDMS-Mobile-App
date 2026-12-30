@@ -94,6 +94,8 @@ import {
 } from './SkeletonLoader';
 import logger from '../utils/logger';
 import studentService from '../services/studentService';
+import authService from '../services/authService';
+import { CRT_APP_URL } from '../config/env';
 import Header from './Header';
 import SweetAlert, { SweetAlertContainer } from './SweetAlert';
 import { useParentTranslation } from '../utils/parentTranslations';
@@ -664,6 +666,25 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
     }
   };
 
+  const [launchingCrt, setLaunchingCrt] = useState(false);
+
+  const handleLaunchCrtPortal = async () => {
+    if (launchingCrt) return;
+    setLaunchingCrt(true);
+    try {
+      const ssoUrl = await authService.getCrtSsoUrl();
+      await Linking.openURL(ssoUrl);
+    } catch (err: any) {
+      const msg =
+        err?.response?.data?.message ||
+        err?.message ||
+        'Unable to sign in to the CRT Training Portal right now.';
+      Alert.alert('CRT Login Failed', msg);
+    } finally {
+      setLaunchingCrt(false);
+    }
+  };
+
   const submitBorrowRequest = async () => {
     const purpose = borrowPurpose.trim();
     const returnDate = borrowReturnDate.trim();
@@ -914,10 +935,7 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
             attendanceWindows: assignRes?.data?.attendanceWindows || statusRes?.data?.attendanceWindows || null,
           });
         } else if (module.id === 'placements' || module.id === 'crt' || module.id === 'crt-portal') {
-          const ssoRes = await api.get('/auth/crt-sso').catch(() => null);
-          setData({
-            ssoUrl: ssoRes?.data?.url || 'https://crt.pydah.edu.in',
-          });
+          setData({ crtPortalUrl: CRT_APP_URL });
         } else if (module.id === 'assignments') {
           const res = await api.get('/academic-content', {
             params: { type: 'assignment' },
@@ -2052,11 +2070,22 @@ export const StudentModuleView: React.FC<StudentModuleViewProps> = ({
                     <Text style={styles.crtFeatureText}>• Verbal Ability, Soft Skills & Mock Assessments</Text>
                   </View>
                   <TouchableOpacity
-                    style={[styles.actionBtn, { backgroundColor: '#0B1E36', marginTop: 14, borderRadius: 14 }]}
-                    onPress={() => Linking.openURL(data?.ssoUrl || 'https://crt.pydah.edu.in')}
+                    style={[
+                      styles.actionBtn,
+                      { backgroundColor: '#0B1E36', marginTop: 14, borderRadius: 14 },
+                      launchingCrt ? { opacity: 0.7 } : undefined,
+                    ]}
+                    disabled={launchingCrt}
+                    onPress={() => void handleLaunchCrtPortal()}
                   >
-                    <ExternalLink size={14} color="#FFFFFF" />
-                    <Text style={styles.actionBtnText}>Launch CRT Training Portal</Text>
+                    {launchingCrt ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <ExternalLink size={14} color="#FFFFFF" />
+                    )}
+                    <Text style={styles.actionBtnText}>
+                      {launchingCrt ? 'Signing in to CRT...' : 'Launch CRT Training Portal'}
+                    </Text>
                   </TouchableOpacity>
                 </View>
               </View>

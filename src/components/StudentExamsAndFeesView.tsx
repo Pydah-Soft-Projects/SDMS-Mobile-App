@@ -827,7 +827,6 @@ export default function StudentExamsAndFeesView({
       return;
     }
     hasShownFeeDueAlertRef.current = true;
-    const dueAmountLabel = feeDueAmount > 0 ? ` of ${formatMoney(feeDueAmount)}` : '';
     const buttons: any[] = [];
     if (!nested && !admissionNo) {
       buttons.push({
@@ -839,10 +838,10 @@ export default function StudentExamsAndFeesView({
 
     Alert.alert(
       'Clear Fee Due',
-      `You have an exam notification, but you have a pending fee due${dueAmountLabel}. Please clear your due.`,
+      'You have an exam notification, but you have a pending fee due. Please clear your due.',
       buttons,
     );
-  }, [loading, error, showFeeDueAlert, feeDueAmount, nested, admissionNo, router]);
+  }, [loading, error, showFeeDueAlert, nested, admissionNo, router]);
 
   if (loading) {
     return <FeesSkeleton />;
@@ -922,9 +921,7 @@ export default function StudentExamsAndFeesView({
                   Clear Fee Due
                 </AppText>
                 <AppText style={styles.feeDueAlertSub}>
-                  {feeDueAmount > 0
-                    ? `You have an exam notification and a pending fee due of ${formatMoney(feeDueAmount)}. Please clear your due.`
-                    : `You have an exam notification, but your fee status is "${eligibilityOverride?.feeStatus || (user as any)?.fee_status || 'Due'}". Please clear your due.`}
+                  You have an exam notification, but you have a pending fee due. Please clear your due.
                 </AppText>
               </View>
               {!nested && !admissionNo ? (

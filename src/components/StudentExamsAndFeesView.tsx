@@ -205,6 +205,7 @@ export default function StudentExamsAndFeesView({
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<ExamTabKey>('exams');
   const [data, setData] = useState<any>(null);
+  const [feeSummary, setFeeSummary] = useState<any>(null);
   const [marksData, setMarksData] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -225,6 +226,15 @@ export default function StudentExamsAndFeesView({
   const [consentAccepted, setConsentAccepted] = useState(false);
   const paymentReturnExamIdRef = React.useRef<number | null>(null);
   const hasLoadedOnceRef = React.useRef(false);
+  const hasShownFeeDueAlertRef = React.useRef(false);
+
+  const targetFeeStudentId =
+    admissionNo ||
+    (user as any)?.admission_number ||
+    (user as any)?.pin_no ||
+    (user as any)?.admissionNumber ||
+    (user as any)?.studentId ||
+    (user as any)?.id;
 
   const getActiveExamType = (exam: any): string => {
     const allowed = getAllowedExamTypes(exam);
@@ -251,12 +261,17 @@ export default function StudentExamsAndFeesView({
         const marksEndpoint = admissionNo
           ? `/examinations/student/${encodeURIComponent(admissionNo)}/marks`
           : '/examinations/my-marks';
+        const feeEndpoint = targetFeeStudentId
+          ? `/fees/students/${encodeURIComponent(String(targetFeeStudentId))}/details`
+          : null;
 
-        const [examsRes, marksRes] = await Promise.all([
+        const [examsRes, marksRes, feeRes] = await Promise.all([
           api.get(examsEndpoint),
           api.get(marksEndpoint).catch(() => ({ data: { data: [] } })),
+          feeEndpoint ? api.get(feeEndpoint).catch(() => null) : Promise.resolve(null),
         ]);
         setData(examsRes.data);
+        setFeeSummary(feeRes?.data?.summary ?? null);
         const rawMarks: any[] = marksRes.data?.data || [];
         const seenMarks = new Set<string>();
         const dedupedMarks = rawMarks.filter((m) => {
@@ -285,7 +300,7 @@ export default function StudentExamsAndFeesView({
         setRefreshing(false);
       }
     },
-    [admissionNo],
+    [admissionNo, targetFeeStudentId],
   );
 
   const exams: any[] = data?.exams ?? EMPTY_LIST;
@@ -455,6 +470,7 @@ export default function StudentExamsAndFeesView({
 
   useFocusEffect(
     useCallback(() => {
+      hasShownFeeDueAlertRef.current = false;
       const returnedExamId = paymentReturnExamIdRef.current;
       paymentReturnExamIdRef.current = null;
       const showInitialLoading = !hasLoadedOnceRef.current;
@@ -484,6 +500,7 @@ export default function StudentExamsAndFeesView({
 
       return () => {
         isActive = false;
+        hasShownFeeDueAlertRef.current = false;
         clearInterval(refreshTimer);
       };
     }, [loadData, openExamModal]),
@@ -782,6 +799,51 @@ export default function StudentExamsAndFeesView({
     };
   };
 
+  const feeDueAmount = useMemo(() => {
+    if (!feeSummary) return 0;
+    const due =
+      feeSummary.activeDue !== undefined
+        ? Number(feeSummary.activeDue)
+        : Number(feeSummary.dueAmount ?? feeSummary.dueFee ?? 0);
+    return Number.isFinite(due) && due > 0 ? due : 0;
+  }, [feeSummary]);
+
+  const feeStatusStr = String(
+    eligibilityOverride?.feeStatus || (user as any)?.fee_status || '',
+  )
+    .trim()
+    .toLowerCase();
+
+  const isBlockedByFeeStatus = Boolean(
+    (eligibilityOverride?.found && !eligibilityOverride?.isEligible) ||
+      (feeStatusStr && feeStatusStr !== 'no due' && feeStatusStr !== 'permitted'),
+  );
+
+  const hasFeeDue = feeDueAmount > 0 || isBlockedByFeeStatus;
+  const showFeeDueAlert = displayExams.length > 0 && hasFeeDue;
+
+  React.useEffect(() => {
+    if (loading || error || !showFeeDueAlert || hasShownFeeDueAlertRef.current) {
+      return;
+    }
+    hasShownFeeDueAlertRef.current = true;
+    const dueAmountLabel = feeDueAmount > 0 ? ` of ${formatMoney(feeDueAmount)}` : '';
+    const buttons: any[] = [];
+    if (!nested && !admissionNo) {
+      buttons.push({
+        text: 'Clear Due',
+        onPress: () => router.push('/(tabs)/fees' as any),
+      });
+    }
+    buttons.push({ text: 'OK', style: 'cancel' });
+
+    Alert.alert(
+      'Clear Fee Due',
+      `You have an exam notification, but you have a pending fee due${dueAmountLabel}. Please clear your due.`,
+      buttons,
+    );
+  }, [loading, error, showFeeDueAlert, feeDueAmount, nested, admissionNo, router]);
+
   if (loading) {
     return <FeesSkeleton />;
   }
@@ -851,6 +913,31 @@ export default function StudentExamsAndFeesView({
             <View style={styles.tealAccentBar} />
             <AppText style={styles.sectionHeaderTitle}>Examinations</AppText>
           </View>
+
+          {showFeeDueAlert ? (
+            <View style={styles.feeDueAlertBanner}>
+              <AlertCircle size={18} color="#B91C1C" />
+              <View style={{ flex: 1 }}>
+                <AppText style={styles.feeDueAlertTitle}>
+                  Clear Fee Due
+                </AppText>
+                <AppText style={styles.feeDueAlertSub}>
+                  {feeDueAmount > 0
+                    ? `You have an exam notification and a pending fee due of ${formatMoney(feeDueAmount)}. Please clear your due.`
+                    : `You have an exam notification, but your fee status is "${eligibilityOverride?.feeStatus || (user as any)?.fee_status || 'Due'}". Please clear your due.`}
+                </AppText>
+              </View>
+              {!nested && !admissionNo ? (
+                <TouchableOpacity
+                  style={styles.feeDueAlertBtn}
+                  onPress={() => router.push('/(tabs)/fees' as any)}
+                  activeOpacity={0.8}
+                >
+                  <AppText style={styles.feeDueAlertBtnText}>Clear Due</AppText>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          ) : null}
 
           {displayExams.length === 0 && eligibilityOverride?.found ? (
             <View style={styles.eligibilityIndicator}>
@@ -2581,6 +2668,38 @@ const styles = StyleSheet.create({
     color: '#C2410C',
     marginTop: 2,
     lineHeight: 17,
+  },
+  feeDueAlertBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    borderRadius: 12,
+    padding: 12,
+  },
+  feeDueAlertTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#991B1B',
+  },
+  feeDueAlertSub: {
+    fontSize: 12,
+    color: '#B91C1C',
+    marginTop: 2,
+    lineHeight: 17,
+  },
+  feeDueAlertBtn: {
+    backgroundColor: '#DC2626',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+  },
+  feeDueAlertBtnText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
   errorCard: {
     backgroundColor: '#FEF2F2',

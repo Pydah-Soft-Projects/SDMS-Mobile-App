@@ -9,7 +9,10 @@ import {
   TextInput,
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   ShieldCheck,
   FileText,
@@ -111,6 +114,8 @@ export const StudentSemesterRegistrationView: React.FC<
   });
 
   const autoFinalizedRef = useRef(false);
+  const modalScrollRef = useRef<ScrollView>(null);
+  const insets = useSafeAreaInsets();
 
   const applyStudentState = useCallback((student: any) => {
     if (!student) return;
@@ -700,10 +705,19 @@ export const StudentSemesterRegistrationView: React.FC<
       <Modal
         visible={activeStepId !== null}
         transparent
-        animationType="slide"
+        animationType="fade"
         onRequestClose={() => setActiveStepId(null)}
       >
-        <View style={styles.modalBackdrop}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={[
+            styles.modalBackdrop,
+            {
+              paddingTop: Math.max(insets.top + 12, 24),
+              paddingBottom: Math.max(insets.bottom + 12, 24),
+            },
+          ]}
+        >
           <View style={styles.modalSheet}>
             {/* Modal Header */}
             <View style={styles.modalHeader}>
@@ -722,6 +736,7 @@ export const StudentSemesterRegistrationView: React.FC<
             </View>
 
             <ScrollView
+              ref={modalScrollRef}
               style={styles.modalBody}
               contentContainerStyle={styles.modalBodyContent}
               keyboardShouldPersistTaps="handled"
@@ -755,6 +770,11 @@ export const StudentSemesterRegistrationView: React.FC<
                             keyboardType="number-pad"
                             maxLength={6}
                             value={verificationState.studentOtp}
+                            onFocus={() => {
+                              setTimeout(() => {
+                                modalScrollRef.current?.scrollTo({ y: 0, animated: true });
+                              }, 120);
+                            }}
                             onChangeText={(text) =>
                               setVerificationState((p) => ({ ...p, studentOtp: text }))
                             }
@@ -805,6 +825,11 @@ export const StudentSemesterRegistrationView: React.FC<
                             keyboardType="number-pad"
                             maxLength={6}
                             value={verificationState.parentOtp}
+                            onFocus={() => {
+                              setTimeout(() => {
+                                modalScrollRef.current?.scrollToEnd({ animated: true });
+                              }, 120);
+                            }}
                             onChangeText={(text) =>
                               setVerificationState((p) => ({ ...p, parentOtp: text }))
                             }
@@ -1112,7 +1137,7 @@ export const StudentSemesterRegistrationView: React.FC<
               </TouchableOpacity>
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
@@ -1450,12 +1475,15 @@ const styles = StyleSheet.create({
   modalBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(15, 23, 42, 0.58)',
-    justifyContent: 'flex-end',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 16,
   },
   modalSheet: {
+    width: '100%',
+    maxWidth: 460,
     backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    borderRadius: 24,
     maxHeight: '88%',
     overflow: 'hidden',
   },
@@ -1484,7 +1512,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F1F5F9',
   },
   modalBody: {
-    maxHeight: 500,
+    flexShrink: 1,
   },
   modalBodyContent: {
     padding: 18,

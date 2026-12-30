@@ -274,7 +274,7 @@ export default function ForgotPasswordDetailsScreen() {
             <View style={styles.successBox}>
               <View style={styles.successHeader}>
                 <CheckCircle2 size={20} color="#0F766E" />
-                <Text style={styles.successTitle}>OTP Sent</Text>
+                <Text style={styles.successTitle}>Password Sent</Text>
               </View>
               <Text style={styles.successText}>{sentMessage}</Text>
               <CustomButton
@@ -294,7 +294,7 @@ export default function ForgotPasswordDetailsScreen() {
                 style={styles.backActionBtn}
               />
               <CustomButton
-                title="Send OTP"
+                title="Reset Password"
                 onPress={handleSendOtp}
                 isLoading={sending}
                 disabled={sendDisabled}

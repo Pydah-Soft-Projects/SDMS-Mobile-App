@@ -46,6 +46,7 @@ import {
   GraduationCap,
   Sparkles,
   Vote,
+  MapPin,
 } from 'lucide-react-native';
 import { useAuth } from '../context/AuthContext';
 import { getStaticFileUrl } from '../config/api';
@@ -250,6 +251,16 @@ export const SDMS_STUDENT_SECTIONS: {
         iconName: 'Briefcase',
       },
       {
+        id: 'internship',
+        layoutKey: 'internship',
+        title: 'Internship',
+        subtitle: 'Daily Internship Check-In & Out',
+        category: 'support',
+        iconName: 'MapPin',
+        isTab: true,
+        tabRoute: '/internship-attendance',
+      },
+      {
         id: 'feedback',
         layoutKey: 'feedback',
         title: 'Feed Back',
@@ -299,6 +310,7 @@ export const STUDENT_MODULE_ALLOWLIST = new Set([
   'hostel',
   'library',
   'placements',
+  'internship',
   'assignments',
   'events',
   'my-tickets',
@@ -366,6 +378,7 @@ export const StudentSidebarDrawer: React.FC<StudentSidebarDrawerProps> = ({
   const [internalLayout, setInternalLayout] = useState<Record<string, boolean> | null>(
     externalLayoutSettings || null
   );
+  const [hasInternship, setHasInternship] = useState(false);
   const [modalVisible, setModalVisible] = useState(visible);
   const drawerTranslateX = useRef(new Animated.Value(-DRAWER_WIDTH)).current;
   const hasOpened = useRef(visible);
@@ -429,7 +442,12 @@ export const StudentSidebarDrawer: React.FC<StudentSidebarDrawerProps> = ({
         if (settings) setInternalLayout(settings);
       });
     }
-  }, [externalLayoutSettings, visible]);
+    if (visible && userType === 'student') {
+      studentService.getInternshipAssignment().then((assignment) => {
+        setHasInternship(Boolean(assignment));
+      });
+    }
+  }, [externalLayoutSettings, visible, userType]);
 
   // Filter modules directly based on SDMS Student Portal Layout settings
   const activeSections = useMemo(() => {
@@ -437,6 +455,7 @@ export const StudentSidebarDrawer: React.FC<StudentSidebarDrawerProps> = ({
     return SDMS_STUDENT_SECTIONS.map((sectionGroup) => {
       const activeItems = sectionGroup.items.filter((item) => {
         if (!STUDENT_MODULE_ALLOWLIST.has(item.id)) return false;
+        if (item.id === 'internship' && !hasInternship) return false;
         if (layout?.[item.layoutKey] === false) return false;
         if (layout?.[item.id] === false) return false;
         return true;
@@ -446,7 +465,7 @@ export const StudentSidebarDrawer: React.FC<StudentSidebarDrawerProps> = ({
         items: activeItems,
       };
     }).filter((sectionGroup) => sectionGroup.items.length > 0);
-  }, [internalLayout, externalLayoutSettings]);
+  }, [internalLayout, externalLayoutSettings, hasInternship]);
 
   const totalActiveCount = activeSections.reduce((sum, s) => sum + s.items.length, 0);
 
@@ -510,6 +529,7 @@ export const StudentSidebarDrawer: React.FC<StudentSidebarDrawerProps> = ({
       case 'Ticket': return <Ticket size={size} color={color} />;
       case 'UserCheck': return <UserCheck size={size} color={color} />;
       case 'Briefcase': return <Briefcase size={size} color={color} />;
+      case 'MapPin': return <MapPin size={size} color={color} />;
       case 'Sparkles': return <Sparkles size={size} color={color} />;
       case 'Vote': return <Vote size={size} color={color} />;
       case 'User': return <User size={size} color={color} />;

@@ -440,6 +440,7 @@ function RootNavigation() {
         <Stack.Screen name="notice-board" options={{ headerShown: false }} />
         <Stack.Screen name="notice-detail" options={{ headerShown: false }} />
         <Stack.Screen name="startup-factory" options={{ headerShown: false }} />
+        <Stack.Screen name="internship-attendance" options={{ headerShown: false }} />
         <Stack.Screen name="clubs" options={{ headerShown: false }} />
         <Stack.Screen name="club-detail" options={{ headerShown: false }} />
         <Stack.Screen name="id-card" options={{ headerShown: false }} />

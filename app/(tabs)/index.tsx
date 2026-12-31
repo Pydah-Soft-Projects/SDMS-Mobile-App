@@ -60,6 +60,7 @@ import {
   PartyPopper,
   Trophy,
   Lock,
+  MapPin,
 } from 'lucide-react-native';
 import { useAuth } from '../../src/context/AuthContext';
 import {
@@ -234,6 +235,7 @@ function StudentDashboardView() {
   const [hasTransportPass, setHasTransportPass] = useState(false);
   const [transportInfo, setTransportInfo] = useState<any>(null);
   const [hasHostelAccount, setHasHostelAccount] = useState(false);
+  const [hasInternship, setHasInternship] = useState(false);
   const [timetableEntries, setTimetableEntries] = useState<any[]>([]);
   const [internalMarks, setInternalMarks] = useState<any[]>([]);
   const [emsExams, setEmsExams] = useState<any[]>([]);
@@ -292,6 +294,7 @@ function StudentDashboardView() {
         layoutRes,
         transRes,
         hostelRes,
+        internshipRes,
         ttRes,
         bdayRes,
         marksRes,
@@ -310,6 +313,7 @@ function StudentDashboardView() {
         studentService.getLayoutSettings(),
         studentService.getTransportDetails(),
         studentService.getHostelDetails(),
+        studentService.getInternshipAssignment(),
         api
           .get('/timetable/my-timetable', {
             params: {
@@ -377,6 +381,11 @@ function StudentDashboardView() {
         setHasHostelAccount(true);
       } else {
         setHasHostelAccount(false);
+      }
+      if (internshipRes.status === 'fulfilled' && internshipRes.value) {
+        setHasInternship(true);
+      } else {
+        setHasInternship(false);
       }
       if (ttRes.status === 'fulfilled' && ttRes.value?.data) {
         const list =
@@ -1218,6 +1227,7 @@ function StudentDashboardView() {
         if (!isEnabled(item.layoutKey)) return false;
         if (item.id === 'transport' && !hasTransportPass) return false;
         if (item.id === 'hostel' && !hasHostelAccount) return false;
+        if (item.id === 'internship' && !hasInternship) return false;
         return true;
       })
       .map((item, idx) => {
@@ -1243,7 +1253,7 @@ function StudentDashboardView() {
           iconColor: palette.color,
         };
       });
-  }, [layoutSettings, hasTransportPass, hasHostelAccount]);
+  }, [layoutSettings, hasTransportPass, hasHostelAccount, hasInternship]);
 
   const filteredSearchActions = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -1271,6 +1281,8 @@ function StudentDashboardView() {
         return <Users size={size} color={color} />;
       case 'Briefcase':
         return <Briefcase size={size} color={color} />;
+      case 'MapPin':
+        return <MapPin size={size} color={color} />;
       case 'Sparkles':
         return <Sparkles size={size} color={color} />;
       case 'Ticket':

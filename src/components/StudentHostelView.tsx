@@ -32,6 +32,7 @@ import {
   Plus,
   X,
   Send,
+  Phone,
 } from 'lucide-react-native';
 import api, { getStaticFileUrl } from '../config/api';
 import SweetAlert from './SweetAlert';
@@ -102,6 +103,7 @@ export default function StudentHostelView({
   const [gatePassDateTime, setGatePassDateTime] = useState<string>('');
   const [reason, setReason] = useState<string>('');
   const [submittingLeave, setSubmittingLeave] = useState<boolean>(false);
+  const [pendingSubmitPayload, setPendingSubmitPayload] = useState<any | null>(null);
   const [resendingLeaveId, setResendingLeaveId] = useState<string | null>(null);
   const [qrModalState, setQrModalState] = useState<{ leave: any; mode: 'outgoing' | 'incoming' } | null>(null);
   const [calendarTarget, setCalendarTarget] = useState<'start' | 'end' | 'gatepass' | null>(null);
@@ -312,6 +314,14 @@ export default function StudentHostelView({
     return cells;
   }, [calendarMonth]);
 
+  const resolvedOtpMobile = String(
+    student.parentPhone ||
+    student.motherPhone ||
+    user?.parent_mobile1 ||
+    user?.parent_mobile2 ||
+    ''
+  ).trim();
+
   const handleSubmitLeave = async () => {
     const startIso = parseInputDateToISO(startDate);
     if (!startIso) {
@@ -337,43 +347,49 @@ export default function StudentHostelView({
       return;
     }
 
+    const payload: any = {
+      applicationType: applyType,
+      reason: reason.trim().slice(0, 100),
+      parentPhone: resolvedOtpMobile,
+    };
+
+    if (applyType === 'Leave') {
+      payload.startDate = startIso;
+      payload.endDate = endIso;
+      const parsedGatePass = parseGatePassInputToISO(gatePassDateTime);
+      if (parsedGatePass) {
+        payload.gatePassDateTime = parsedGatePass;
+      }
+      payload.numberOfDays = calculatedDays;
+    } else if (isOutingType) {
+      payload.permissionDate = startIso;
+      payload.startDate = startIso;
+      payload.endDate = startIso;
+      payload.outTime = outTime.trim();
+      payload.inTime = inTime.trim();
+      payload.numberOfDays = 1;
+    } else {
+      payload.stayDate = startIso;
+      payload.startDate = startIso;
+      payload.endDate = startIso;
+      payload.numberOfDays = 1;
+    }
+
+    setPendingSubmitPayload(payload);
+  };
+
+  const executeConfirmSubmitLeave = async () => {
+    if (!pendingSubmitPayload) return;
     try {
       setSubmittingLeave(true);
-      const payload: any = {
-        applicationType: applyType,
-        reason: reason.trim().slice(0, 100),
-        parentPhone: String(student.parentPhone || student.motherPhone || '').trim(),
-      };
-
-      if (applyType === 'Leave') {
-        payload.startDate = startIso;
-        payload.endDate = endIso;
-        const parsedGatePass = parseGatePassInputToISO(gatePassDateTime);
-        if (parsedGatePass) {
-          payload.gatePassDateTime = parsedGatePass;
-        }
-        payload.numberOfDays = calculatedDays;
-      } else if (isOutingType) {
-        payload.permissionDate = startIso;
-        payload.startDate = startIso;
-        payload.endDate = startIso;
-        payload.outTime = outTime.trim();
-        payload.inTime = inTime.trim();
-        payload.numberOfDays = 1;
-      } else {
-        payload.stayDate = startIso;
-        payload.startDate = startIso;
-        payload.endDate = startIso;
-        payload.numberOfDays = 1;
-      }
-
-      const res = await api.post('/hostel/apply-leave', payload);
+      const res = await api.post('/hostel/apply-leave', pendingSubmitPayload);
       if (res.data && res.data.success) {
+        setPendingSubmitPayload(null);
+        setShowApplyModal(false);
         SweetAlert.success(
           pt('Request Submitted'),
-          `${pt('Your')} ${pt(applyType)} ${pt('request has been submitted successfully and is pending approval.')}`
+          `${pt('Your')} ${pt(pendingSubmitPayload.applicationType)} ${pt('request has been submitted successfully and is pending approval.')}`
         );
-        setShowApplyModal(false);
         if (onRefresh) {
           await onRefresh();
         }
@@ -498,6 +514,25 @@ export default function StudentHostelView({
   const hostelName = allocation.hostelName || data.hostel_name || pt('Campus Hostel');
   const hostelId = allocation.hostelId || student.hostelId || 'N/A';
 
+  const rawRoom = String(allocation.roomNumber || data.room_no || '').trim();
+  const displayRoomNumber = rawRoom
+    ? rawRoom.replace(/^room\s*[-:#]?\s*/i, '').trim() || rawRoom
+    : '—';
+
+  const rawBed = String(allocation.bedNumber || '').trim();
+  let displayBedNumber = rawBed
+    ? rawBed.replace(/^bed\s*[-:#]?\s*/i, '').trim() || rawBed
+    : '—';
+  if (rawRoom && displayBedNumber !== '—') {
+    const escapedRoom = displayRoomNumber.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const withoutRoomPrefix = displayBedNumber
+      .replace(new RegExp(`^${escapedRoom}\\s*[-/|_:]\\s*`, 'i'), '')
+      .trim();
+    if (withoutRoomPrefix) {
+      displayBedNumber = withoutRoomPrefix;
+    }
+  }
+
   const SHOW_LEAVES_SECTION = true;
 
   const tabList: Array<{
@@ -546,35 +581,49 @@ export default function StudentHostelView({
     <View style={styles.container}>
       {/* 1. DARK NAVY ROOM & BED HERO CARD */}
       <View style={styles.hRoomCard}>
-        <View style={{ flex: 1, paddingRight: 12 }}>
-          <AppText style={styles.hRoomLabel}>{pt('Room')}</AppText>
-          <AppText style={styles.hRoomNumber}>
-            {allocation.roomNumber || data.room_no || '—'}
-          </AppText>
-          <AppText style={styles.hRoomSub} numberOfLines={2}>
-            {hostelName}
-            {allocation.hostelCode ? ` • ${allocation.hostelCode}` : ''}
-          </AppText>
+        <View style={styles.hHeroTopRow}>
+          <View style={{ flex: 1, paddingRight: 10 }}>
+            <AppText style={styles.hHeroTitle} numberOfLines={1}>
+              {hostelName}
+            </AppText>
+            {allocation.hostelCode ? (
+              <AppText style={styles.hRoomSub} numberOfLines={1}>
+                {allocation.hostelCode}
+              </AppText>
+            ) : null}
+          </View>
           <View style={styles.hCategoryPill}>
-            <AppText style={styles.hCategoryPillText}>
+            <AppText style={styles.hCategoryPillText} numberOfLines={1}>
               {allocation.categoryName || pt('Standard')}
             </AppText>
           </View>
         </View>
 
-        <View style={styles.hBedBox}>
-          <AppText style={styles.hBedLabel}>{pt('Bed')}</AppText>
-          <AppText style={styles.hBedNum}>{allocation.bedNumber || '—'}</AppText>
+        <View style={styles.hHeroTilesRow}>
+          <View style={styles.hRoomTile}>
+            <AppText style={styles.hRoomLabel}>{pt('Room')}</AppText>
+            <AppText style={styles.hRoomNumber} numberOfLines={1} adjustsFontSizeToFit>
+              {displayRoomNumber}
+            </AppText>
+          </View>
+
+          <View style={styles.hBedBox}>
+            <AppText style={styles.hBedLabel}>{pt('Bed')}</AppText>
+            <AppText style={styles.hBedNum} numberOfLines={1} adjustsFontSizeToFit>
+              {displayBedNumber}
+            </AppText>
+          </View>
         </View>
       </View>
 
       <View style={styles.hCard}>
         <View style={styles.hCardHeader}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+          <View style={styles.hCardTitleGroup}>
             <View style={styles.hTealBar} />
             <AppText style={styles.hCardTitle}>{pt('My hostel complaints')}</AppText>
           </View>
           <TouchableOpacity
+            style={styles.hHeaderActionPill}
             onPress={() => router.push('/student-module/my-tickets' as any)}
             activeOpacity={0.75}
           >
@@ -587,11 +636,10 @@ export default function StudentHostelView({
           complaints.slice(0, 5).map((complaint: any, index: number) => {
             const status = String(complaint.currentStatus || 'Open');
             const statusLower = status.toLowerCase();
-            const statusColor = ['resolved', 'closed', 'completed'].some((s) => statusLower.includes(s))
-              ? '#15803D'
-              : statusLower.includes('progress')
-                ? '#1D4ED8'
-                : '#B45309';
+            const isResolved = ['resolved', 'closed', 'completed'].some((s) => statusLower.includes(s));
+            const isInProgress = statusLower.includes('progress');
+            const statusColor = isResolved ? '#0F766E' : isInProgress ? '#1D4ED8' : '#C2410C';
+            const statusBg = isResolved ? '#E6FBF6' : isInProgress ? '#EFF6FF' : '#FFF7ED';
             return (
               <View
                 key={String(complaint.id || index)}
@@ -608,7 +656,9 @@ export default function StudentHostelView({
                     <AppText style={styles.hostelComplaintDate}>{formatDate(complaint.createdAt)}</AppText>
                   ) : null}
                 </View>
-                <AppText style={[styles.hostelComplaintStatus, { color: statusColor }]}>{pt(status)}</AppText>
+                <View style={[styles.hostelComplaintStatusPill, { backgroundColor: statusBg }]}>
+                  <AppText style={[styles.hostelComplaintStatus, { color: statusColor }]}>{pt(status)}</AppText>
+                </View>
               </View>
             );
           })
@@ -618,13 +668,15 @@ export default function StudentHostelView({
       {/* 2. HOSTEL ATTENDANCE CARD */}
       <View style={styles.hCard}>
         <View style={styles.hCardHeader}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View style={styles.hCardTitleGroup}>
             <View style={styles.hTealBar} />
             <AppText style={styles.hCardTitle}>{pt('Hostel attendance')}</AppText>
           </View>
-          <AppText style={styles.hCardRightTeal}>
-            {attendance.stats?.totalDays ? `${attendance.stats.totalDays} ${pt('days')}` : pt('Roll call')}
-          </AppText>
+          <View style={styles.hHeaderBadge}>
+            <AppText style={styles.hCardRightTeal}>
+              {attendance.stats?.totalDays ? `${attendance.stats.totalDays} ${pt('days')}` : pt('Roll call')}
+            </AppText>
+          </View>
         </View>
 
         <View style={styles.hSessionRow}>
@@ -817,7 +869,9 @@ export default function StudentHostelView({
             {pt('Outpass for the day, or leave for overnight stays')}
           </AppText>
         </View>
-        <AppText style={styles.hRequestNewText}>{pt('New')}</AppText>
+        <View style={styles.hRequestNewPill}>
+          <AppText style={styles.hRequestNewText}>{pt('New')}</AppText>
+        </View>
       </TouchableOpacity>
 
       {/* 5. MY REQUESTS CARD */}
@@ -988,35 +1042,12 @@ export default function StudentHostelView({
               <AppText style={styles.formFieldLabel}>{pt('Application Type')}</AppText>
               <TouchableOpacity
                 style={[styles.dropdownTrigger, showTypeDropdown && styles.dropdownTriggerActive]}
-                onPress={() => setShowTypeDropdown((prev) => !prev)}
+                onPress={() => setShowTypeDropdown(true)}
                 activeOpacity={0.8}
               >
                 <AppText style={styles.dropdownTriggerText}>{pt(applyType)}</AppText>
                 <ChevronDown size={18} color="#475569" />
               </TouchableOpacity>
-
-              {showTypeDropdown && (
-                <View style={styles.dropdownMenu}>
-                  {leaveApplicationTypes.map((typeOption) => {
-                    const active = applyType === typeOption;
-                    return (
-                      <TouchableOpacity
-                        key={typeOption}
-                        style={[styles.dropdownOption, active && styles.dropdownOptionActive]}
-                        onPress={() => {
-                          setApplyType(typeOption);
-                          setShowTypeDropdown(false);
-                        }}
-                        activeOpacity={0.75}
-                      >
-                        <AppText style={[styles.dropdownOptionText, active && styles.dropdownOptionTextActive]}>
-                          {pt(typeOption)}
-                        </AppText>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              )}
 
               {/* 2. Date & Time Inputs */}
               {applyType === 'Leave' ? (
@@ -1183,6 +1214,127 @@ export default function StudentHostelView({
             </View>
           </View>
         </KeyboardAvoidingView>
+      </Modal>
+
+      {/* Application Type Floating Dropdown Modal */}
+      <Modal
+        visible={showTypeDropdown}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowTypeDropdown(false)}
+      >
+        <TouchableOpacity
+          style={styles.dropdownOverlay}
+          activeOpacity={1}
+          onPress={() => setShowTypeDropdown(false)}
+        >
+          <View style={styles.dropdownModalCard}>
+            <View style={styles.dropdownModalHeader}>
+              <AppText style={styles.dropdownModalTitle}>{pt('Select Application Type')}</AppText>
+              <TouchableOpacity onPress={() => setShowTypeDropdown(false)} hitSlop={10}>
+                <X size={18} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+            {leaveApplicationTypes.map((typeOption, idx) => {
+              const active = applyType === typeOption;
+              return (
+                <TouchableOpacity
+                  key={typeOption}
+                  style={[
+                    styles.dropdownOption,
+                    active && styles.dropdownOptionActive,
+                    idx === leaveApplicationTypes.length - 1 && { borderBottomWidth: 0 },
+                  ]}
+                  onPress={() => {
+                    setApplyType(typeOption);
+                    setShowTypeDropdown(false);
+                  }}
+                  activeOpacity={0.75}
+                >
+                  <AppText style={[styles.dropdownOptionText, active && styles.dropdownOptionTextActive]}>
+                    {pt(typeOption)}
+                  </AppText>
+                  {active ? <CheckCircle2 size={18} color="#0F766E" /> : null}
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* OTP Mobile Confirmation Modal */}
+      <Modal
+        visible={pendingSubmitPayload !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!submittingLeave) setPendingSubmitPayload(null);
+        }}
+      >
+        <View style={styles.otpConfirmOverlay}>
+          <View style={styles.otpConfirmCard}>
+            <View style={styles.otpConfirmHeader}>
+              <View style={styles.otpConfirmIconBox}>
+                <Phone size={20} color="#0F766E" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <AppText style={styles.otpConfirmTitle}>{pt('Confirm OTP Mobile Number')}</AppText>
+                <AppText style={styles.otpConfirmSub}>
+                  {pt('Parent verification OTP will be sent to this mobile number')}
+                </AppText>
+              </View>
+            </View>
+
+            <View style={styles.otpPhoneBanner}>
+              <AppText style={styles.otpPhoneLabel}>{pt('Parent Mobile Number')}</AppText>
+              <AppText style={styles.otpPhoneValue}>
+                {resolvedOtpMobile || pt('No parent mobile number on file')}
+              </AppText>
+            </View>
+
+            {pendingSubmitPayload ? (
+              <View style={styles.otpSummaryBox}>
+                <AppText style={styles.otpSummaryLine}>
+                  <AppText style={styles.otpSummaryKey}>{pt('Type')}: </AppText>
+                  {pt(pendingSubmitPayload.applicationType)}
+                </AppText>
+                <AppText style={styles.otpSummaryLine}>
+                  <AppText style={styles.otpSummaryKey}>{pt('Dates')}: </AppText>
+                  {pendingSubmitPayload.startDate === pendingSubmitPayload.endDate
+                    ? pendingSubmitPayload.startDate
+                    : `${pendingSubmitPayload.startDate} to ${pendingSubmitPayload.endDate}`}
+                </AppText>
+                <AppText style={styles.otpSummaryLine} numberOfLines={2}>
+                  <AppText style={styles.otpSummaryKey}>{pt('Reason')}: </AppText>
+                  {pendingSubmitPayload.reason}
+                </AppText>
+              </View>
+            ) : null}
+
+            <View style={styles.otpConfirmActions}>
+              <TouchableOpacity
+                style={[styles.otpConfirmPrimaryBtn, submittingLeave && { opacity: 0.7 }]}
+                onPress={executeConfirmSubmitLeave}
+                disabled={submittingLeave}
+                activeOpacity={0.85}
+              >
+                {submittingLeave ? <ActivityIndicator size="small" color="#FFFFFF" /> : null}
+                <AppText style={styles.otpConfirmPrimaryText}>
+                  {submittingLeave ? pt('Submitting...') : pt('Confirm & Submit')}
+                </AppText>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.otpCancelBtn}
+                onPress={() => setPendingSubmitPayload(null)}
+                disabled={submittingLeave}
+                activeOpacity={0.8}
+              >
+                <AppText style={styles.otpCancelBtnText}>{pt('Go Back')}</AppText>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
       </Modal>
 
       {/* Interactive Calendar Picker Modal */}
@@ -2765,9 +2917,45 @@ const styles = StyleSheet.create({
     marginBottom: 14,
     overflow: 'hidden',
   },
+  dropdownOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+  },
+  dropdownModalCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    overflow: 'hidden',
+    shadowColor: '#0B1E36',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.16,
+    shadowRadius: 16,
+    elevation: 8,
+  },
+  dropdownModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 13,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
+  },
+  dropdownModalTitle: {
+    fontSize: 14,
+    fontFamily: FontFamily.bold,
+    color: '#0B1E36',
+  },
   dropdownOption: {
-    paddingHorizontal: 14,
-    paddingVertical: 11,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 13,
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',
   },
@@ -3037,12 +3225,13 @@ const styles = StyleSheet.create({
   },
   leaveActionBar: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: 8,
-    paddingTop: 8,
+    marginTop: 10,
+    paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
+    borderTopColor: '#F1F5F9',
     gap: 8,
   },
   leaveActionHint: {
@@ -3134,76 +3323,138 @@ const styles = StyleSheet.create({
   // Hostel Redesigned Cards
   hRoomCard: {
     backgroundColor: '#0B1E36',
-    borderRadius: 22,
-    padding: 20,
+    borderRadius: 20,
+    padding: 16,
+    gap: 14,
+    marginBottom: 14,
+    shadowColor: '#0B1E36',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.12,
+    shadowRadius: 10,
+    elevation: 4,
+  },
+  hHeroTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 14,
+    gap: 10,
   },
-  hRoomLabel: {
-    color: '#94A3B8',
-    fontSize: 12.5,
-    marginBottom: 2,
-  },
-  hRoomNumber: {
+  hHeroTitle: {
     color: '#FFFFFF',
-    fontSize: 34,
+    fontSize: 16,
     fontFamily: FontFamily.bold,
-    letterSpacing: -0.6,
-    marginBottom: 2,
   },
   hRoomSub: {
-    color: '#CBD5E1',
-    fontSize: 13,
-    marginBottom: 10,
+    color: '#94A3B8',
+    fontSize: 12,
+    marginTop: 2,
   },
   hCategoryPill: {
-    alignSelf: 'flex-start',
     borderWidth: 1,
     borderColor: '#14B8A6',
-    backgroundColor: 'rgba(20,184,166,0.12)',
+    backgroundColor: 'rgba(20,184,166,0.14)',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 10,
+    flexShrink: 0,
   },
   hCategoryPillText: {
     color: '#2DD4BF',
     fontSize: 11.5,
     fontFamily: FontFamily.semiBold,
   },
+  hHeroTilesRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 10,
+  },
+  hRoomTile: {
+    flex: 1,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    justifyContent: 'center',
+  },
+  hRoomLabel: {
+    color: '#94A3B8',
+    fontSize: 11,
+    fontFamily: FontFamily.semiBold,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+    marginBottom: 4,
+  },
+  hRoomNumber: {
+    color: '#FFFFFF',
+    fontSize: 24,
+    fontFamily: FontFamily.bold,
+    letterSpacing: -0.4,
+  },
   hBedBox: {
-    width: 96,
-    height: 104,
-    borderRadius: 18,
-    backgroundColor: '#5EEAD4',
-    alignItems: 'center',
+    flex: 1,
+    borderRadius: 14,
+    backgroundColor: 'rgba(20,184,166,0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(45,212,191,0.35)',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     justifyContent: 'center',
   },
   hBedLabel: {
-    color: '#0B1E36',
-    fontSize: 12.5,
+    color: '#5EEAD4',
+    fontSize: 11,
     fontFamily: FontFamily.semiBold,
-    marginBottom: 2,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+    marginBottom: 4,
   },
   hBedNum: {
-    color: '#0B1E36',
-    fontSize: 32,
+    color: '#FFFFFF',
+    fontSize: 24,
     fontFamily: FontFamily.bold,
+    letterSpacing: -0.4,
   },
   hCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 22,
-    padding: 18,
+    borderRadius: 20,
+    padding: 16,
     borderWidth: 1,
     borderColor: '#E2E8F0',
     marginBottom: 14,
+    shadowColor: '#0B1E36',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 2,
   },
   hCardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 10,
     marginBottom: 14,
+  },
+  hCardTitleGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+  },
+  hHeaderActionPill: {
+    backgroundColor: '#E6FBF6',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 10,
+    flexShrink: 0,
+  },
+  hHeaderBadge: {
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 10,
+    flexShrink: 0,
   },
   hTealBar: {
     width: 4,
@@ -3212,23 +3463,27 @@ const styles = StyleSheet.create({
     backgroundColor: '#14B8A6',
   },
   hCardTitle: {
-    fontSize: 16.5,
+    fontSize: 16,
     fontFamily: FontFamily.bold,
     color: '#0B1E36',
+    flexShrink: 1,
   },
   hCardRightTeal: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontFamily: FontFamily.semiBold,
     color: '#0F766E',
   },
   hSessionRow: {
     flexDirection: 'row',
+    alignItems: 'stretch',
     gap: 8,
   },
   hSessionTile: {
     flex: 1,
+    minHeight: 84,
     borderRadius: 14,
     padding: 11,
+    justifyContent: 'space-between',
     gap: 3,
   },
   hSessionTileMint: {
@@ -3252,42 +3507,51 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   hLinkTeal: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontFamily: FontFamily.semiBold,
     color: '#0F766E',
   },
   hostelComplaintRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
+    justifyContent: 'space-between',
     gap: 10,
-    paddingVertical: 11,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#E2E8F0',
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
   },
   hostelComplaintRowLast: {
     borderBottomWidth: 0,
-    paddingBottom: 0,
+    paddingBottom: 2,
   },
   hostelComplaintCopy: {
     flex: 1,
   },
   hostelComplaintTitle: {
     color: '#0B1E36',
-    fontSize: 12.5,
+    fontSize: 13,
     fontFamily: FontFamily.semiBold,
   },
   hostelComplaintDescription: {
     color: '#475569',
-    fontSize: 11.5,
+    fontSize: 12,
+    lineHeight: 17,
     marginTop: 3,
   },
   hostelComplaintDate: {
     color: '#94A3B8',
-    fontSize: 10,
+    fontSize: 10.5,
     marginTop: 4,
   },
+  hostelComplaintStatusPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 10,
+    alignSelf: 'flex-start',
+    flexShrink: 0,
+  },
   hostelComplaintStatus: {
-    fontSize: 10,
+    fontSize: 10.5,
     fontFamily: FontFamily.bold,
     textTransform: 'uppercase',
   },
@@ -3330,11 +3594,13 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
   },
   hMealBadge: {
-    width: 82,
+    width: 88,
     paddingVertical: 8,
     paddingHorizontal: 10,
     borderRadius: 12,
     alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
   },
   hMealBadgeNeutral: {
     backgroundColor: '#F1F5F9',
@@ -3355,7 +3621,7 @@ const styles = StyleSheet.create({
   },
   hRequestCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 22,
+    borderRadius: 20,
     padding: 16,
     borderWidth: 1,
     borderColor: '#E2E8F0',
@@ -3363,6 +3629,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 14,
     marginBottom: 14,
+    shadowColor: '#0B1E36',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 2,
   },
   hRequestIconBox: {
     width: 44,
@@ -3371,6 +3642,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#0B1E36',
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
   hRequestTitle: {
     fontSize: 15,
@@ -3383,8 +3655,15 @@ const styles = StyleSheet.create({
     color: '#64748B',
     lineHeight: 16,
   },
+  hRequestNewPill: {
+    backgroundColor: '#E6FBF6',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 10,
+    flexShrink: 0,
+  },
   hRequestNewText: {
-    fontSize: 13.5,
+    fontSize: 12.5,
     fontFamily: FontFamily.bold,
     color: '#0F766E',
   },
@@ -3419,9 +3698,116 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 10,
+    alignSelf: 'flex-start',
+    flexShrink: 0,
   },
   hMyReqPillText: {
     fontSize: 10.5,
     fontFamily: FontFamily.bold,
+  },
+  otpConfirmOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.52)',
+    justifyContent: 'center',
+    paddingHorizontal: 20,
+  },
+  otpConfirmCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 18,
+    gap: 14,
+    shadowColor: '#0B1E36',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.2,
+    shadowRadius: 18,
+    elevation: 10,
+  },
+  otpConfirmHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  otpConfirmIconBox: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: '#E6FBF6',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  otpConfirmTitle: {
+    fontSize: 16,
+    fontFamily: FontFamily.bold,
+    color: '#0B1E36',
+  },
+  otpConfirmSub: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  otpPhoneBanner: {
+    backgroundColor: '#F0FDFA',
+    borderWidth: 1,
+    borderColor: '#99F6E4',
+    borderRadius: 14,
+    padding: 12,
+    alignItems: 'center',
+  },
+  otpPhoneLabel: {
+    fontSize: 11,
+    fontFamily: FontFamily.semiBold,
+    color: '#0F766E',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  otpPhoneValue: {
+    fontSize: 18,
+    fontFamily: FontFamily.bold,
+    color: '#0B1E36',
+    marginTop: 3,
+  },
+  otpSummaryBox: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 12,
+    padding: 12,
+    gap: 4,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  otpSummaryLine: {
+    fontSize: 12.5,
+    color: '#334155',
+  },
+  otpSummaryKey: {
+    fontFamily: FontFamily.bold,
+    color: '#0B1E36',
+  },
+  otpConfirmActions: {
+    gap: 8,
+  },
+  otpConfirmPrimaryBtn: {
+    backgroundColor: '#0B1E36',
+    borderRadius: 12,
+    paddingVertical: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  otpConfirmPrimaryText: {
+    fontSize: 14,
+    fontFamily: FontFamily.bold,
+    color: '#FFFFFF',
+  },
+  otpCancelBtn: {
+    paddingVertical: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  otpCancelBtnText: {
+    fontSize: 13,
+    fontFamily: FontFamily.semiBold,
+    color: '#64748B',
   },
 });

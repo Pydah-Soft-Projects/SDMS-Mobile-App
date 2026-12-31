@@ -288,6 +288,15 @@ export const studentService = {
   },
 
   /**
+   * Cancel a pending student club application
+   * Endpoint: POST /api/clubs/:clubId/cancel
+   */
+  async cancelClubApplication(clubId: number | string): Promise<any> {
+    const res = await api.post(`/clubs/${clubId}/cancel`);
+    return res.data;
+  },
+
+  /**
    * Fetch campus events for student with pagination
    * Endpoint: GET /api/events/student
    */

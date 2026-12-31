@@ -61,6 +61,8 @@ const isClubFeeInvoice = (invoice: any) => {
 
 const getClubNameFromRemarks = (remarks: any) =>
   String(remarks || '')
+    .split('|')[0]
+    .replace(/\s*-\s*Cancelled by student(?:\s*\(\d+\))?$/i, '')
     .replace(/^\s*(?:club\s*fee\s*[:\-–]\s*)+/i, '')
     .trim();
 

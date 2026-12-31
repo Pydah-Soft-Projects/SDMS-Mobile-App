@@ -52,6 +52,7 @@ export default function ClubsScreen() {
   const [listTab, setListTab] = useState<'all' | 'my'>('all');
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [joiningId, setJoiningId] = useState<string | number | null>(null);
+  const [cancellingId, setCancellingId] = useState<string | number | null>(null);
 
   const loadClubs = useCallback(async () => {
     try {
@@ -117,23 +118,31 @@ export default function ClubsScreen() {
 
   const handleJoin = async (club: any) => {
     const clubId = club?.id;
-    if (!clubId || isJoined(club)) return;
+    if (!clubId || isJoined(club) || isPending(club)) return;
     setJoiningId(clubId);
     try {
-      await studentService.joinClub(clubId);
+      const res = await studentService.joinClub(clubId);
+      const isPaidOrApproval = Number(club?.membership_fee || 0) > 0 || Boolean(club?.requires_approval);
       setClubs((prev) =>
         prev.map((c) =>
           c.id === clubId
             ? {
                 ...c,
-                is_member: true,
-                joined: true,
-                member_count: Number(c.member_count || c.members_count || 0) + 1,
+                userStatus: isPaidOrApproval ? 'pending' : 'approved',
+                payment_status: Number(club?.membership_fee || 0) > 0 ? 'payment_due' : 'NA',
+                is_member: !isPaidOrApproval,
+                joined: !isPaidOrApproval,
+                member_count: isPaidOrApproval
+                  ? Number(c.member_count || c.members_count || 0)
+                  : Number(c.member_count || c.members_count || 0) + 1,
               }
             : c
         )
       );
-      SweetAlert.success('Joined!', `You joined ${club.name || club.title}.`);
+      SweetAlert.success(
+        isPaidOrApproval ? 'Application Submitted' : 'Joined!',
+        res?.message || `You joined ${club.name || club.title}.`
+      );
     } catch (err: any) {
       SweetAlert.error(
         'Unable to Join',
@@ -142,6 +151,50 @@ export default function ClubsScreen() {
     } finally {
       setJoiningId(null);
     }
+  };
+
+  const handleCancel = (club: any) => {
+    const clubId = club?.id;
+    if (!clubId || !isPending(club)) return;
+    const clubName = club.name || club.title || 'this club';
+    SweetAlert.confirm({
+      title: 'Cancel Application',
+      message: `Are you sure you want to cancel your application for ${clubName}?`,
+      icon: 'warning',
+      confirmText: 'Yes, Cancel',
+      cancelText: 'Keep',
+      onConfirm: async () => {
+        setCancellingId(clubId);
+        try {
+          const res = await studentService.cancelClubApplication(clubId);
+          setClubs((prev) =>
+            prev.map((c) =>
+              c.id === clubId
+                ? {
+                    ...c,
+                    userStatus: null,
+                    payment_status: null,
+                    is_member: false,
+                    isMember: false,
+                    joined: false,
+                  }
+                : c
+            )
+          );
+          SweetAlert.success(
+            'Application Cancelled',
+            res?.message || `Your application for ${clubName} has been cancelled.`
+          );
+        } catch (err: any) {
+          SweetAlert.error(
+            'Unable to Cancel',
+            err?.response?.data?.message || err?.message || 'Please try again later.'
+          );
+        } finally {
+          setCancellingId(null);
+        }
+      },
+    });
   };
 
   return (
@@ -329,6 +382,7 @@ export default function ClubsScreen() {
                 .filter(Boolean)
                 .join(' · ');
               const isBusy = joiningId === club.id;
+              const isCancelling = cancellingId === club.id;
 
               return (
                 <TouchableOpacity
@@ -376,8 +430,25 @@ export default function ClubsScreen() {
                         <Text style={styles.memberPillText}>Member ✓</Text>
                       </View>
                     ) : pending ? (
-                      <View style={[styles.memberPill, { backgroundColor: '#FEF3C7' }]}>
-                        <Text style={[styles.memberPillText, { color: '#B45309' }]}>Pending</Text>
+                      <View style={styles.pendingActions}>
+                        <View style={[styles.memberPill, { backgroundColor: '#FEF3C7' }]}>
+                          <Text style={[styles.memberPillText, { color: '#B45309' }]}>Pending</Text>
+                        </View>
+                        <TouchableOpacity
+                          style={styles.cancelBtn}
+                          onPress={(e) => {
+                            e.stopPropagation?.();
+                            handleCancel(club);
+                          }}
+                          disabled={isCancelling}
+                          activeOpacity={0.85}
+                        >
+                          {isCancelling ? (
+                            <ActivityIndicator size="small" color="#DC2626" />
+                          ) : (
+                            <Text style={styles.cancelBtnText}>Cancel</Text>
+                          )}
+                        </TouchableOpacity>
                       </View>
                     ) : (
                       <TouchableOpacity
@@ -666,6 +737,22 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontFamily: FontFamily.bold,
     color: '#0F766E',
+  },
+  pendingActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  cancelBtn: {
+    backgroundColor: '#FEE2E2',
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 12,
+  },
+  cancelBtnText: {
+    fontSize: 12.5,
+    fontFamily: FontFamily.bold,
+    color: '#DC2626',
   },
   joinBtn: {
     backgroundColor: '#0B1E36',

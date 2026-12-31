@@ -52,6 +52,7 @@ export default function ClubDetailScreen() {
   const [clubEvents, setClubEvents] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [joining, setJoining] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [detailTab, setDetailTab] = useState<'about' | 'activities' | 'chat'>('about');
   const [heroImageFailed, setHeroImageFailed] = useState(false);
 
@@ -194,21 +195,29 @@ export default function ClubDetailScreen() {
   };
 
   const handleJoin = async () => {
-    if (!club?.id || isJoined) return;
+    if (!club?.id || isJoined || isPending) return;
     setJoining(true);
     try {
-      await studentService.joinClub(club.id);
+      const res = await studentService.joinClub(club.id);
+      const isPaidOrApproval = Number(club?.membership_fee || 0) > 0 || Boolean(club?.requires_approval);
       setClub((prev: any) =>
         prev
           ? {
               ...prev,
-              is_member: true,
-              joined: true,
-              member_count: Number(prev.member_count || prev.members_count || 0) + 1,
+              userStatus: isPaidOrApproval ? 'pending' : 'approved',
+              payment_status: Number(club?.membership_fee || 0) > 0 ? 'payment_due' : 'NA',
+              is_member: !isPaidOrApproval,
+              joined: !isPaidOrApproval,
+              member_count: isPaidOrApproval
+                ? Number(prev.member_count || prev.members_count || 0)
+                : Number(prev.member_count || prev.members_count || 0) + 1,
             }
           : prev
       );
-      SweetAlert.success('Joined!', `You joined ${club.name || club.title}.`);
+      SweetAlert.success(
+        isPaidOrApproval ? 'Application Submitted' : 'Joined!',
+        res?.message || `You joined ${club.name || club.title}.`
+      );
     } catch (err: any) {
       SweetAlert.error(
         'Unable to Join',
@@ -217,6 +226,47 @@ export default function ClubDetailScreen() {
     } finally {
       setJoining(false);
     }
+  };
+
+  const handleCancel = () => {
+    if (!club?.id || !isPending) return;
+    const clubName = club.name || club.title || 'this club';
+    SweetAlert.confirm({
+      title: 'Cancel Application',
+      message: `Are you sure you want to cancel your application for ${clubName}?`,
+      icon: 'warning',
+      confirmText: 'Yes, Cancel',
+      cancelText: 'Keep',
+      onConfirm: async () => {
+        setCancelling(true);
+        try {
+          const res = await studentService.cancelClubApplication(club.id);
+          setClub((prev: any) =>
+            prev
+              ? {
+                  ...prev,
+                  userStatus: null,
+                  payment_status: null,
+                  is_member: false,
+                  isMember: false,
+                  joined: false,
+                }
+              : prev
+          );
+          SweetAlert.success(
+            'Application Cancelled',
+            res?.message || `Your application for ${clubName} has been cancelled.`
+          );
+        } catch (err: any) {
+          SweetAlert.error(
+            'Unable to Cancel',
+            err?.response?.data?.message || err?.message || 'Please try again later.'
+          );
+        } finally {
+          setCancelling(false);
+        }
+      },
+    });
   };
 
   const handleContact = (phone?: string, email?: string) => {
@@ -448,6 +498,21 @@ export default function ClubDetailScreen() {
               </Text>
             )}
           </TouchableOpacity>
+
+          {isPending && (
+            <TouchableOpacity
+              style={styles.heroCancelBtn}
+              onPress={handleCancel}
+              disabled={cancelling}
+              activeOpacity={0.85}
+            >
+              {cancelling ? (
+                <ActivityIndicator size="small" color="#DC2626" />
+              ) : (
+                <Text style={styles.heroCancelText}>Cancel Application</Text>
+              )}
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* Membership Fee Card */}
@@ -962,6 +1027,19 @@ const styles = StyleSheet.create({
     fontSize: 14.5,
     fontFamily: FontFamily.bold,
     color: '#FFFFFF',
+  },
+  heroCancelBtn: {
+    backgroundColor: '#FEE2E2',
+    borderRadius: 14,
+    paddingVertical: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 8,
+  },
+  heroCancelText: {
+    fontSize: 13.5,
+    fontFamily: FontFamily.bold,
+    color: '#DC2626',
   },
   sectionCard: {
     backgroundColor: '#FFFFFF',

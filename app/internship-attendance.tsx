@@ -31,6 +31,7 @@ import {
   RefreshCw,
 } from 'lucide-react-native';
 import api from '../src/config/api';
+import studentService from '../src/services/studentService';
 import SweetAlert from '../src/components/SweetAlert';
 import { FontFamily } from '../src/theme/typography';
 
@@ -168,6 +169,21 @@ export default function InternshipAttendanceScreen() {
   const loadAll = useCallback(async () => {
     await Promise.all([fetchMyAssignment(), fetchStatus(), fetchLocations()]);
   }, [fetchMyAssignment, fetchStatus, fetchLocations]);
+
+  useEffect(() => {
+    let active = true;
+    const checkLayout = (settings?: Record<string, boolean>) => {
+      if (active && settings && settings['internship-attendance'] === false) {
+        router.replace('/(tabs)' as any);
+      }
+    };
+    const unsub = studentService.subscribeLayoutSettings(checkLayout);
+    studentService.getLayoutSettings().then(checkLayout);
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, [router]);
 
   useEffect(() => {
     let mounted = true;
@@ -480,7 +496,7 @@ export default function InternshipAttendanceScreen() {
       <View style={styles.defaultCard}>
         <Text style={styles.fieldLabel}>Internship Location</Text>
         <View style={styles.locationBox}>
-          <MapPin size={18} color="#4F46E5" />
+          <MapPin size={18} color="#0F766E" />
           <Text style={styles.locationBoxText} numberOfLines={2}>
             {locationLabel}
           </Text>
@@ -530,7 +546,6 @@ export default function InternshipAttendanceScreen() {
           <ChevronLeft size={22} color="#0B1E36" />
         </TouchableOpacity>
         <View style={styles.headerTitleWrap}>
-          <MapPin size={20} color="#4F46E5" />
           <Text style={styles.headerTitle} numberOfLines={1}>
             Internship Attendance
           </Text>
@@ -542,7 +557,7 @@ export default function InternshipAttendanceScreen() {
           accessibilityRole="button"
           accessibilityLabel="Refresh"
         >
-          <RefreshCw size={18} color="#475569" />
+          <RefreshCw size={18} color="#0B1E36" />
         </TouchableOpacity>
       </View>
 
@@ -553,13 +568,18 @@ export default function InternshipAttendanceScreen() {
           { paddingBottom: Math.max(insets.bottom, 20) + 28 },
         ]}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#4F46E5']} />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            colors={['#0F766E']}
+            tintColor="#0F766E"
+          />
         }
         showsVerticalScrollIndicator={false}
       >
         {initialLoading ? (
           <View style={styles.stateCard}>
-            <ActivityIndicator size="large" color="#4F46E5" style={{ marginBottom: 12 }} />
+            <ActivityIndicator size="large" color="#0F766E" style={{ marginBottom: 12 }} />
             <Text style={styles.stateTitle}>Loading Internship Details...</Text>
           </View>
         ) : !assignedInternship ? (
@@ -584,9 +604,10 @@ export default function InternshipAttendanceScreen() {
           <>
             {/* Assignment Summary Banner */}
             <View style={styles.assignmentCard}>
+              <Text style={styles.eyebrow}>ACTIVE INTERNSHIP</Text>
               <View style={styles.assignmentTop}>
                 <View style={styles.assignmentIcon}>
-                  <Briefcase size={20} color="#4F46E5" />
+                  <Briefcase size={20} color="#0F766E" />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.assignmentCompany} numberOfLines={1}>
@@ -636,8 +657,8 @@ export default function InternshipAttendanceScreen() {
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
-            <View style={[styles.iconCircle, { backgroundColor: '#E0E7FF' }]}>
-              <MapPin size={30} color="#4F46E5" />
+            <View style={[styles.iconCircle, { backgroundColor: '#CCFBF1' }]}>
+              <MapPin size={30} color="#0F766E" />
             </View>
             <Text style={styles.modalTitle}>Location Required</Text>
             <Text style={styles.modalDesc}>
@@ -691,7 +712,7 @@ export default function InternshipAttendanceScreen() {
                   onPress={handleCapturePhoto}
                   activeOpacity={0.85}
                 >
-                  <Camera size={36} color="#4F46E5" />
+                  <Camera size={36} color="#0F766E" />
                   <Text style={styles.capturePlaceholderText}>Tap to Open Camera</Text>
                 </TouchableOpacity>
               )}
@@ -742,60 +763,75 @@ export default function InternshipAttendanceScreen() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F4F7FB',
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    paddingTop: 10,
+    paddingBottom: 14,
   },
   backBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: '#F1F5F9',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: '#0B1E36',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
+    elevation: 2,
   },
   headerTitleWrap: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
     paddingHorizontal: 8,
   },
   headerTitle: {
-    fontSize: 18,
+    fontSize: 20,
     fontFamily: FontFamily.bold,
-    color: '#0F172A',
+    color: '#0B1E36',
   },
   refreshBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: '#F1F5F9',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: '#0B1E36',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
+    elevation: 2,
   },
   content: {
-    padding: 16,
+    paddingHorizontal: 16,
+    paddingTop: 4,
     gap: 16,
+  },
+  eyebrow: {
+    fontSize: 11,
+    fontFamily: FontFamily.bold,
+    letterSpacing: 0.9,
+    color: '#0F766E',
+    marginBottom: 10,
   },
   assignmentCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    padding: 16,
+    borderRadius: 20,
+    padding: 18,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    shadowColor: '#0F172A',
+    shadowColor: '#0B1E36',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
+    shadowOpacity: 0.05,
     shadowRadius: 8,
     elevation: 2,
   },
@@ -808,14 +844,14 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 12,
-    backgroundColor: '#EEF2FF',
+    backgroundColor: '#CCFBF1',
     alignItems: 'center',
     justifyContent: 'center',
   },
   assignmentCompany: {
     fontSize: 16,
     fontFamily: FontFamily.bold,
-    color: '#0F172A',
+    color: '#0B1E36',
   },
   assignmentAddress: {
     fontSize: 13,
@@ -950,9 +986,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: '#EEF2FF',
+    backgroundColor: '#F0FDFA',
     borderWidth: 1,
-    borderColor: '#C7D2FE',
+    borderColor: '#99F6E4',
     borderRadius: 14,
     padding: 14,
     marginBottom: 20,
@@ -961,7 +997,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 14,
     fontFamily: FontFamily.semiBold,
-    color: '#3730A3',
+    color: '#0F766E',
   },
   actionBtn: {
     width: '100%',
@@ -973,7 +1009,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   checkinBtn: {
-    backgroundColor: '#4F46E5',
+    backgroundColor: '#0F766E',
   },
   checkoutBtn: {
     backgroundColor: '#DC2626',
@@ -1097,7 +1133,7 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 13,
     borderRadius: 12,
-    backgroundColor: '#4F46E5',
+    backgroundColor: '#0F766E',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1150,7 +1186,7 @@ const styles = StyleSheet.create({
   capturePlaceholderText: {
     fontSize: 14,
     fontFamily: FontFamily.semiBold,
-    color: '#4F46E5',
+    color: '#0F766E',
   },
   retakeBtn: {
     flex: 1,

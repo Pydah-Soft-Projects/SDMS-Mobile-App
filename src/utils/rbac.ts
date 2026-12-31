@@ -346,6 +346,7 @@ export const SDMS_ADMIN_NAV_TREE: AdminNavItem[] = [
       { id: 'notifications', label: 'Notifications', iconName: 'Bell', permission: FRONTEND_MODULES.COURSES },
       { id: 'college-transfer', label: 'College Transfer', iconName: 'TrendingUp', permission: FRONTEND_MODULES.COURSES },
       { id: 'student-layout', label: 'Student Portal Layout', iconName: 'Layout', permission: FRONTEND_MODULES.COURSES },
+      { id: 'mobile-app-privileges', label: 'Mobile App Privileges', iconName: 'Smartphone', permission: FRONTEND_MODULES.COURSES },
       { id: 'qr-config', label: 'QR Code Config', iconName: 'QrCode', permission: FRONTEND_MODULES.COURSES },
       { id: 'rtf-amount', label: 'RTF Amount Setup', iconName: 'GraduationCap', permission: FRONTEND_MODULES.COURSES },
       { id: 'freeze-database', label: 'Freeze Database', iconName: 'Lock', permission: FRONTEND_MODULES.COURSES },

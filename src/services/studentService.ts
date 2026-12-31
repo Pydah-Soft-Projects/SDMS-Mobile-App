@@ -240,6 +240,7 @@ export const studentService = {
       clubs: true,
       attendance: true,
       internship: true,
+      'internship-attendance': true,
       timetable: true,
       'semester-registration': true,
       services: true,

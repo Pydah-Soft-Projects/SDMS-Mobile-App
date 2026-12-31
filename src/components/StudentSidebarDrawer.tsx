@@ -252,7 +252,7 @@ export const SDMS_STUDENT_SECTIONS: {
       },
       {
         id: 'internship',
-        layoutKey: 'internship',
+        layoutKey: 'internship-attendance',
         title: 'Internship',
         subtitle: 'Daily Internship Check-In & Out',
         category: 'support',

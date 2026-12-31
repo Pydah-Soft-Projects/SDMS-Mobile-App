@@ -67,6 +67,7 @@ import {
   MapPin,
   Landmark,
   TrendingUp,
+  Smartphone,
 } from 'lucide-react-native';
 import api from '../../src/config/api';
 import { useAuth } from '../../src/context/AuthContext';
@@ -263,6 +264,7 @@ export default function OperationScreen() {
   const [selectedCasteCategoryId, setSelectedCasteCategoryId] = useState<any>(null);
   const [newBatchInput, setNewBatchInput] = useState('');
   const [studentLayout, setStudentLayout] = useState<any[]>([]);
+  const [mobilePrivileges, setMobilePrivileges] = useState<any[]>([]);
   const [qrRole, setQrRole] = useState<'attender' | 'faculty' | 'cashier' | 'principal' | 'admin'>('attender');
   const [qrRoleConfig, setQrRoleConfig] = useState<any>({});
   const [frozenBatches, setFrozenBatches] = useState<string[]>([]);
@@ -621,18 +623,71 @@ export default function OperationScreen() {
             }
           } else if (activeSubTab === 'student-layout') {
             const layout = await staffService.getStudentLayout();
-            const layoutArr = Array.isArray(layout) && layout.length > 0 ? layout : [
-              { id: 'dashboard', label: 'Dashboard', enabled: true },
-              { id: 'attendance', label: 'Attendance', enabled: true },
-              { id: 'fees', label: 'Fee Receipts', enabled: true },
-              { id: 'announcements', label: 'Announcements & Notices', enabled: true },
-              { id: 'services', label: 'Services & Certificates', enabled: true },
-              { id: 'seminar-halls', label: 'Seminar Halls', enabled: true },
-              { id: 'clubs', label: 'Student Clubs', enabled: true },
-              { id: 'profile', label: 'Profile Update', enabled: true },
+            const layoutObj = layout && typeof layout === 'object' && !Array.isArray(layout) ? layout : {};
+            const layoutItems = [
+              { id: 'dashboard', label: 'Home (Dashboard)' },
+              { id: 'classes', label: 'Classes' },
+              { id: 'pay', label: 'Pay' },
+              { id: 'exams', label: 'Exams' },
+              { id: 'me', label: 'Me (Profile)' },
+              { id: 'live-bus', label: 'Live Bus' },
+              { id: 'hostel', label: 'Hostel' },
+              { id: 'library', label: 'Library' },
+              { id: 'placements', label: 'Placements' },
+              { id: 'assignments', label: 'Assignments' },
+              { id: 'events', label: 'Events' },
+              { id: 'requests', label: 'Requests' },
+              { id: 'certificates', label: 'Certificates' },
+              { id: 'newsletter', label: 'Newsletter' },
+              { id: 'achievements', label: 'Achievements' },
+              { id: 'feedback', label: 'Feedback in Classes' },
+              { id: 'internship-attendance', label: 'Internship Attendance' },
             ];
+            const layoutArr = layoutItems.map((item) => ({
+              ...item,
+              enabled: typeof layoutObj[item.id] === 'boolean' ? layoutObj[item.id] : true,
+            }));
             setStudentLayout(layoutArr);
             rawList = layoutArr;
+          } else if (activeSubTab === 'mobile-app-privileges') {
+            const priv = await staffService.getMobileAppPrivileges();
+            const privObj = priv && typeof priv === 'object' && !Array.isArray(priv) ? priv : {};
+            const privItems = [
+              { id: 'dashboard', label: 'Home (Dashboard)' },
+              { id: 'classes', label: 'Classes' },
+              { id: 'pay', label: 'Pay (Fees & Payments)' },
+              { id: 'exams', label: 'Exams' },
+              { id: 'me', label: 'Me (Profile & ID Card)' },
+              { id: 'attendance', label: 'Attendance Module' },
+              { id: 'timetable', label: 'Timetable Module' },
+              { id: 'internal-marks', label: 'Internal Marks / Exam Desk' },
+              { id: 'feedback', label: 'Faculty Feedback' },
+              { id: 'assignments', label: 'Assignments' },
+              { id: 'library', label: 'Library' },
+              { id: 'events', label: 'Events & Campus Highlights' },
+              { id: 'announcements', label: 'Notice Board & Announcements' },
+              { id: 'newsletter', label: 'Campus Chronicle' },
+              { id: 'achievements', label: 'Achievements & Leaderboard' },
+              { id: 'clubs', label: 'Student Clubs' },
+              { id: 'maker-space', label: 'Maker Space' },
+              { id: 'internship', label: 'Startup Factory / Internship' },
+              { id: 'internship-attendance', label: 'Internship Attendance' },
+              { id: 'placements', label: 'Placements & CRT' },
+              { id: 'polls', label: 'Campus Polls' },
+              { id: 'transport', label: 'Live Bus / Transport' },
+              { id: 'hostel', label: 'Hostel' },
+              { id: 'semester-registration', label: 'Semester Registration' },
+              { id: 'requests', label: 'Services & Support Tickets' },
+              { id: 'certificates', label: 'Certificates' },
+              { id: 'my-documents', label: 'My Documents' },
+              { id: 'scholarship', label: 'Scholarship' },
+            ];
+            const privArr = privItems.map((item) => ({
+              ...item,
+              enabled: typeof privObj[item.id] === 'boolean' ? privObj[item.id] : true,
+            }));
+            setMobilePrivileges(privArr);
+            rawList = privArr;
           } else if (activeSubTab === 'qr-config') {
             const qr = await staffService.getQrConfig();
             setQrRoleConfig(qr);
@@ -1473,6 +1528,7 @@ export default function OperationScreen() {
     { id: 'notifications', label: 'Notifications', sub: 'SMS & Email templates', icon: 'Bell', color: '#4F46E5', bg: '#EEF2FF' },
     { id: 'college-transfer', label: 'College Transfer', sub: 'Manual student transfers', icon: 'TrendingUp', color: '#EA580C', bg: '#FFF7ED' },
     { id: 'student-layout', label: 'Student Portal Layout', sub: 'Enable/Disable sidebar items', icon: 'Layout', color: '#2563EB', bg: '#EFF6FF' },
+    { id: 'mobile-app-privileges', label: 'Mobile App Privileges', sub: 'Turn mobile app pages ON or OFF', icon: 'Smartphone', color: '#0EA5E9', bg: '#F0F9FF' },
     { id: 'qr-config', label: 'QR Code Config', sub: 'Per-role student field visibility', icon: 'QrCode', color: '#0D9488', bg: '#F0FDFA' },
     { id: 'rtf-amount', label: 'RTF Amount Setup', sub: 'Scholarship sanctioned amounts per batch', icon: 'GraduationCap', color: '#DB2777', bg: '#FDF2F8' },
     { id: 'freeze-database', label: 'Freeze Database', sub: 'Lock records by batch', icon: 'Lock', color: '#DC2626', bg: '#FEF2F2' },
@@ -1494,6 +1550,7 @@ export default function OperationScreen() {
       case 'GraduationCap': return <GraduationCap size={size} color={color} />;
       case 'Lock': return <Lock size={size} color={color} />;
       case 'MapPin': return <MapPin size={size} color={color} />;
+      case 'Smartphone': return <Smartphone size={size} color={color} />;
       default: return <Settings size={size} color={color} />;
     }
   };
@@ -1716,9 +1773,37 @@ export default function OperationScreen() {
     const updated = studentLayout.map((item) =>
       item.id === itemId ? { ...item, enabled: !item.enabled } : item
     );
+    const hasBottomTab = ['dashboard', 'classes', 'pay', 'exams', 'me'].some(
+      (k) => updated.find((i) => i.id === k)?.enabled !== false
+    );
+    if (!hasBottomTab) {
+      Alert.alert('Required', 'At least one bottom-bar page must remain enabled');
+      return;
+    }
     setStudentLayout(updated);
+    const payload = Object.fromEntries(updated.map((item) => [item.id, item.enabled !== false]));
     try {
-      await staffService.updateStudentLayout(updated);
+      await staffService.updateStudentLayout(payload);
+    } catch (e: any) {
+      Alert.alert('Update Failed', e.message);
+    }
+  };
+
+  const handleToggleMobilePrivilegeItem = async (itemId: string) => {
+    const updated = mobilePrivileges.map((item) =>
+      item.id === itemId ? { ...item, enabled: !item.enabled } : item
+    );
+    const hasBottomTab = ['dashboard', 'classes', 'pay', 'exams', 'me'].some(
+      (k) => updated.find((i) => i.id === k)?.enabled !== false
+    );
+    if (!hasBottomTab) {
+      Alert.alert('Required', 'At least one mobile bottom-bar tab must remain enabled');
+      return;
+    }
+    setMobilePrivileges(updated);
+    const payload = Object.fromEntries(updated.map((item) => [item.id, item.enabled !== false]));
+    try {
+      await staffService.updateMobileAppPrivileges(payload);
     } catch (e: any) {
       Alert.alert('Update Failed', e.message);
     }
@@ -2472,6 +2557,30 @@ export default function OperationScreen() {
       );
     }
 
+    // 9b. MOBILE APP PRIVILEGES
+    if (curTab === 'mobile-app-privileges') {
+      return (
+        <View style={{ marginTop: 14 }}>
+          <View style={styles.settingsSectionBox}>
+            <Text style={styles.settingsSectionTitle}>Mobile App Privileges</Text>
+            <Text style={styles.settingsHolidaySub}>Turn mobile app tabs, modules, and pages ON or OFF</Text>
+          </View>
+
+          {mobilePrivileges.map((item: any) => (
+            <View key={item.id} style={styles.settingsLayoutRow}>
+              <Text style={styles.settingsLayoutLabel}>{item.label}</Text>
+              <Switch
+                value={item.enabled !== false}
+                onValueChange={() => handleToggleMobilePrivilegeItem(item.id)}
+                trackColor={{ false: '#CBD5E1', true: '#93C5FD' }}
+                thumbColor={item.enabled !== false ? '#1E3A8A' : '#F1F5F9'}
+              />
+            </View>
+          ))}
+        </View>
+      );
+    }
+
     // 10. QR CODE CONFIG
     if (curTab === 'qr-config') {
       const roles: ('attender' | 'faculty' | 'cashier' | 'principal' | 'admin')[] = [
@@ -2681,28 +2790,28 @@ export default function OperationScreen() {
               {opKey === 'students'
                 ? 'Add Student'
                 : opKey === 'user-management'
-                ? 'Add Staff'
-                : opKey === 'announcements'
-                ? 'New Notice'
-                : opKey === 'clubs'
-                ? 'New Club'
-                : opKey === 'seminar-halls'
-                ? activeSubTab === 'halls'
-                  ? 'Add Hall'
-                  : 'Book Hall'
-                : opKey === 'services' && activeSubTab === 'config'
-                ? 'Add Service'
-                : opKey === 'courses'
-                ? activeSubTab === 'calendar'
-                  ? 'Add Holiday'
-                  : activeSubTab === 'quotas'
-                  ? 'Add Quota'
-                  : activeSubTab === 'caste-categories'
-                  ? 'Add Category'
-                  : activeSubTab === 'campus'
-                  ? 'Add Campus'
-                  : 'Add College'
-                : 'New Item'}
+                  ? 'Add Staff'
+                  : opKey === 'announcements'
+                    ? 'New Notice'
+                    : opKey === 'clubs'
+                      ? 'New Club'
+                      : opKey === 'seminar-halls'
+                        ? activeSubTab === 'halls'
+                          ? 'Add Hall'
+                          : 'Book Hall'
+                        : opKey === 'services' && activeSubTab === 'config'
+                          ? 'Add Service'
+                          : opKey === 'courses'
+                            ? activeSubTab === 'calendar'
+                              ? 'Add Holiday'
+                              : activeSubTab === 'quotas'
+                                ? 'Add Quota'
+                                : activeSubTab === 'caste-categories'
+                                  ? 'Add Category'
+                                  : activeSubTab === 'campus'
+                                    ? 'Add Campus'
+                                    : 'Add College'
+                            : 'New Item'}
             </Text>
           </TouchableOpacity>
         )}
@@ -2740,51 +2849,51 @@ export default function OperationScreen() {
         opKey === 'clubs' ||
         opKey === 'attendance' ||
         opKey === 'reports') && (
-        <View style={styles.searchBarWrapper}>
-          <View style={styles.searchBar}>
-            <Search size={16} color="#94A3B8" />
-            <TextInput
-              placeholder={`Search in ${currentNav.label}...`}
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              onSubmitEditing={() => {
-                setPage(1);
-                loadData(searchQuery.trim(), 1);
-              }}
-              returnKeyType="search"
-              style={styles.searchInput}
-            />
-            {searchQuery.length > 0 && (
-              <TouchableOpacity
-                onPress={() => {
+          <View style={styles.searchBarWrapper}>
+            <View style={styles.searchBar}>
+              <Search size={16} color="#94A3B8" />
+              <TextInput
+                placeholder={`Search in ${currentNav.label}...`}
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                onSubmitEditing={() => {
                   setPage(1);
                   loadData(searchQuery.trim(), 1);
                 }}
-                style={styles.searchGoBtn}
-              >
-                <Text style={styles.searchGoBtnText}>Go</Text>
-              </TouchableOpacity>
-            )}
-          </View>
+                returnKeyType="search"
+                style={styles.searchInput}
+              />
+              {searchQuery.length > 0 && (
+                <TouchableOpacity
+                  onPress={() => {
+                    setPage(1);
+                    loadData(searchQuery.trim(), 1);
+                  }}
+                  style={styles.searchGoBtn}
+                >
+                  <Text style={styles.searchGoBtnText}>Go</Text>
+                </TouchableOpacity>
+              )}
+            </View>
 
-          {/* Filter Trigger Button */}
-          <TouchableOpacity
-            style={[styles.filterTriggerBtn, activeFilterCount > 0 && styles.filterTriggerBtnActive]}
-            onPress={() => setFilterModalVisible(true)}
-            activeOpacity={0.8}
-          >
-            <Filter size={15} color={activeFilterCount > 0 ? '#FFFFFF' : '#1E3A8A'} />
-            <Text
-              style={[
-                styles.filterTriggerText,
-                activeFilterCount > 0 && styles.filterTriggerTextActive,
-              ]}
+            {/* Filter Trigger Button */}
+            <TouchableOpacity
+              style={[styles.filterTriggerBtn, activeFilterCount > 0 && styles.filterTriggerBtnActive]}
+              onPress={() => setFilterModalVisible(true)}
+              activeOpacity={0.8}
             >
-              Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
-            </Text>
-          </TouchableOpacity>
-        </View>
-      )}
+              <Filter size={15} color={activeFilterCount > 0 ? '#FFFFFF' : '#1E3A8A'} />
+              <Text
+                style={[
+                  styles.filterTriggerText,
+                  activeFilterCount > 0 && styles.filterTriggerTextActive,
+                ]}
+              >
+                Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
       {/* Active Filter Pills Horizontal Bar */}
       {activeFilterCount > 0 && (
@@ -3359,8 +3468,8 @@ export default function OperationScreen() {
                           item.status === 'approved'
                             ? styles.pillSuccess
                             : item.status === 'rejected'
-                            ? styles.pillInactive
-                            : styles.pillPending,
+                              ? styles.pillInactive
+                              : styles.pillPending,
                         ]}
                       >
                         <Text style={styles.statusPillText}>{item.status || 'Pending'}</Text>
@@ -3604,10 +3713,10 @@ export default function OperationScreen() {
                           borrowStatus === 'approved' || borrowStatus === 'issued'
                             ? styles.pillSuccess
                             : borrowStatus === 'returned'
-                            ? { backgroundColor: '#E0E7FF' }
-                            : borrowStatus === 'rejected'
-                            ? styles.pillInactive
-                            : styles.pillPending,
+                              ? { backgroundColor: '#E0E7FF' }
+                              : borrowStatus === 'rejected'
+                                ? styles.pillInactive
+                                : styles.pillPending,
                         ]}
                       >
                         <Text
@@ -4041,11 +4150,11 @@ export default function OperationScreen() {
                   style={[
                     styles.statusPill,
                     String(selectedSmsLog?.status || '').toLowerCase() === 'sent' ||
-                    String(selectedSmsLog?.status || '').toLowerCase() === 'delivered'
+                      String(selectedSmsLog?.status || '').toLowerCase() === 'delivered'
                       ? styles.pillSuccess
                       : String(selectedSmsLog?.status || '').toLowerCase() === 'failed'
-                      ? styles.pillInactive
-                      : styles.pillPending,
+                        ? styles.pillInactive
+                        : styles.pillPending,
                   ]}
                 >
                   <Text style={styles.statusPillText}>{selectedSmsLog?.status || 'Sent'}</Text>
@@ -4780,11 +4889,11 @@ export default function OperationScreen() {
                   style={[
                     styles.statusPill,
                     String(selectedSmsLog?.status || '').toLowerCase() === 'sent' ||
-                    String(selectedSmsLog?.status || '').toLowerCase() === 'delivered'
+                      String(selectedSmsLog?.status || '').toLowerCase() === 'delivered'
                       ? styles.pillSuccess
                       : String(selectedSmsLog?.status || '').toLowerCase() === 'failed'
-                      ? styles.pillInactive
-                      : styles.pillPending,
+                        ? styles.pillInactive
+                        : styles.pillPending,
                   ]}
                 >
                   <Text style={styles.statusPillText}>{selectedSmsLog?.status || 'Sent'}</Text>
@@ -4865,15 +4974,14 @@ export default function OperationScreen() {
                           ]}
                         >
                           {yr
-                            ? `${yr}${
-                                yr === '1'
-                                  ? 'st'
-                                  : yr === '2'
-                                  ? 'nd'
-                                  : yr === '3'
+                            ? `${yr}${yr === '1'
+                              ? 'st'
+                              : yr === '2'
+                                ? 'nd'
+                                : yr === '3'
                                   ? 'rd'
                                   : 'th'
-                              } Year`
+                            } Year`
                             : 'All Years'}
                         </Text>
                       </TouchableOpacity>
@@ -5048,64 +5156,64 @@ export default function OperationScreen() {
                 opKey === 'seminar-halls' ||
                 opKey === 'services' ||
                 opKey === 'user-management') && (
-                <>
-                  <Text style={styles.filterGroupTitle}>Record Status</Text>
-                  <View style={styles.filterChipRow}>
-                    {(opKey === 'services' && activeSubTab === 'config'
-                      ? [
+                  <>
+                    <Text style={styles.filterGroupTitle}>Record Status</Text>
+                    <View style={styles.filterChipRow}>
+                      {(opKey === 'services' && activeSubTab === 'config'
+                        ? [
                           { label: 'All Statuses', value: '' },
                           { label: 'Active', value: 'active' },
                           { label: 'Inactive', value: 'inactive' },
                         ]
-                      : opKey === 'services' && activeSubTab === 'borrow'
-                      ? [
-                          { label: 'All Statuses', value: '' },
-                          { label: 'Pending', value: 'pending' },
-                          { label: 'Approved', value: 'approved' },
-                          { label: 'Issued', value: 'issued' },
-                          { label: 'Returned', value: 'returned' },
-                          { label: 'Rejected', value: 'rejected' },
-                        ]
-                      : [
-                          { label: 'All Statuses', value: '' },
-                          { label: 'Pending', value: 'pending' },
-                          { label: 'Approved', value: 'approved' },
-                          { label: 'Rejected', value: 'rejected' },
-                          ...(opKey === 'services'
-                            ? [
+                        : opKey === 'services' && activeSubTab === 'borrow'
+                          ? [
+                            { label: 'All Statuses', value: '' },
+                            { label: 'Pending', value: 'pending' },
+                            { label: 'Approved', value: 'approved' },
+                            { label: 'Issued', value: 'issued' },
+                            { label: 'Returned', value: 'returned' },
+                            { label: 'Rejected', value: 'rejected' },
+                          ]
+                          : [
+                            { label: 'All Statuses', value: '' },
+                            { label: 'Pending', value: 'pending' },
+                            { label: 'Approved', value: 'approved' },
+                            { label: 'Rejected', value: 'rejected' },
+                            ...(opKey === 'services'
+                              ? [
                                 { label: 'Processing', value: 'processing' },
                                 { label: 'Completed', value: 'completed' },
                               ]
-                            : []),
-                          ...(opKey === 'user-management'
-                            ? [
+                              : []),
+                            ...(opKey === 'user-management'
+                              ? [
                                 { label: 'Active', value: 'active' },
                                 { label: 'Inactive', value: 'inactive' },
                               ]
-                            : []),
-                        ]
-                    ).map((item) => (
-                      <TouchableOpacity
-                        key={item.value}
-                        style={[
-                          styles.filterSelectChip,
-                          selectedStatus === item.value && styles.filterSelectChipActive,
-                        ]}
-                        onPress={() => setSelectedStatus(item.value)}
-                      >
-                        <Text
+                              : []),
+                          ]
+                      ).map((item) => (
+                        <TouchableOpacity
+                          key={item.value}
                           style={[
-                            styles.filterSelectChipText,
-                            selectedStatus === item.value && styles.filterSelectChipTextActive,
+                            styles.filterSelectChip,
+                            selectedStatus === item.value && styles.filterSelectChipActive,
                           ]}
+                          onPress={() => setSelectedStatus(item.value)}
                         >
-                          {item.label}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                </>
-              )}
+                          <Text
+                            style={[
+                              styles.filterSelectChipText,
+                              selectedStatus === item.value && styles.filterSelectChipTextActive,
+                            ]}
+                          >
+                            {item.label}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </>
+                )}
 
               {/* USER ROLE FILTER */}
               {opKey === 'user-management' && (
@@ -5230,11 +5338,11 @@ export default function OperationScreen() {
                   style={[
                     styles.statusPill,
                     String(selectedSmsLog?.status || '').toLowerCase() === 'sent' ||
-                    String(selectedSmsLog?.status || '').toLowerCase() === 'delivered'
+                      String(selectedSmsLog?.status || '').toLowerCase() === 'delivered'
                       ? styles.pillSuccess
                       : String(selectedSmsLog?.status || '').toLowerCase() === 'failed'
-                      ? styles.pillInactive
-                      : styles.pillPending,
+                        ? styles.pillInactive
+                        : styles.pillPending,
                   ]}
                 >
                   <Text style={styles.statusPillText}>{selectedSmsLog?.status || 'Sent'}</Text>

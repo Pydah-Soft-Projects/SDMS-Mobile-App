@@ -243,6 +243,7 @@ function RootNavigation() {
       segments[0] === 'notice-board' ||
       segments[0] === 'notice-detail' ||
       segments[0] === 'startup-factory' ||
+      segments[0] === 'internship-attendance' ||
       segments[0] === 'clubs' ||
       segments[0] === 'club-detail' ||
       segments[0] === 'id-card';

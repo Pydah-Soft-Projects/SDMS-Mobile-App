@@ -760,6 +760,17 @@ export const staffService = {
     return res.data;
   },
 
+  // 12b. Mobile App Privileges
+  async getMobileAppPrivileges() {
+    const res = await api.get('/settings/mobile-app-privileges');
+    return res.data?.data || res.data || {};
+  },
+
+  async updateMobileAppPrivileges(privileges: any) {
+    const res = await api.put('/settings/mobile-app-privileges', { privileges });
+    return res.data;
+  },
+
   // 13. QR Config
   async getQrConfig() {
     const res = await api.get('/settings/qr-config');

@@ -492,12 +492,18 @@ export default function StudentFeesView({
         ? (Number(inv.paidAmount) || 0)
         : calculateInvoicePaid(inv, transactions, fees || [], activeStudentYear);
       const concession = hasBackendTermBalances ? (Number(inv.concessionAmount) || 0) : 0;
-      const balance = hasBackendTermBalances
+      const isScholarExempt = Boolean(inv.isScholarshipExempted);
+      const scholarshipExemptedAmount = isScholarExempt ? (Number(inv.scholarshipExemptedAmount ?? inv.rawDueAmount) || 0) : 0;
+      const balance = isScholarExempt
+        ? 0
+        : hasBackendTermBalances
         ? (inv.dueAmount !== undefined ? Number(inv.dueAmount) : Math.max(0, totalFee - paid - concession))
         : Math.max(0, totalFee - paid - concession);
 
       let status = 'Unpaid';
-      if (balance <= 0) {
+      if (isScholarExempt) {
+        status = 'Scholar Exempt';
+      } else if (balance <= 0) {
         status = 'Paid';
       } else if (paid > 0 || concession > 0) {
         status = 'Partial';
@@ -506,7 +512,10 @@ export default function StudentFeesView({
       let termBalances: any[] = [];
       let rowActiveDue = 0;
 
-      if (hasBackendTermBalances) {
+      if (isScholarExempt) {
+        termBalances = Array.isArray(inv.termBalances) ? inv.termBalances : [];
+        rowActiveDue = 0;
+      } else if (hasBackendTermBalances) {
         termBalances = inv.termBalances;
         if (Number(yr) < activeStudentYear) {
           rowActiveDue = balance;
@@ -582,6 +591,8 @@ export default function StudentFeesView({
         paid,
         concession,
         balance,
+        isScholarshipExempted: isScholarExempt,
+        scholarshipExemptedAmount,
         status,
       };
     }).sort((a: any, b: any) => {
@@ -1040,11 +1051,12 @@ export default function StudentFeesView({
         </View>
 
         {activeYearInvoices.length > 0 ? (() => {
-          const activeRows = activeYearInvoices.filter((r: any) => Number(r.activeDue) > 0);
+          const activeRows = activeYearInvoices.filter((r: any) => !r.isScholarshipExempted && Number(r.activeDue) > 0);
           const upcomingRows = activeYearInvoices.filter(
-            (r: any) => Number(r.activeDue) <= 0 && Number(r.balance) > 0
+            (r: any) => !r.isScholarshipExempted && Number(r.activeDue) <= 0 && Number(r.balance) > 0
           );
-          const paidRows = activeYearInvoices.filter((r: any) => Number(r.balance) <= 0);
+          const scholarExemptRows = activeYearInvoices.filter((r: any) => Boolean(r.isScholarshipExempted));
+          const paidRows = activeYearInvoices.filter((r: any) => !r.isScholarshipExempted && Number(r.balance) <= 0);
           const activeSubtotal = activeRows.reduce(
             (sum: number, r: any) => sum + (Number(r.activeDue) || 0),
             0
@@ -1053,13 +1065,17 @@ export default function StudentFeesView({
             (sum: number, r: any) => sum + (Number(r.balance) || 0),
             0
           );
+          const scholarExemptSubtotal = scholarExemptRows.reduce(
+            (sum: number, r: any) => sum + (Number(r.scholarshipExemptedAmount) || 0),
+            0
+          );
 
           const renderBreakdownGroup = (
             title: string,
             dotColor: string,
             subtotal: number | null,
             rows: any[],
-            mode: 'active' | 'upcoming' | 'paid'
+            mode: 'active' | 'upcoming' | 'paid' | 'scholar'
           ) => {
             if (rows.length === 0) return null;
             return (
@@ -1081,6 +1097,8 @@ export default function StudentFeesView({
                       ? row.activeDue
                       : mode === 'upcoming'
                       ? row.balance
+                      : mode === 'scholar'
+                      ? row.scholarshipExemptedAmount
                       : row.totalFee;
                   return (
                     <TouchableOpacity
@@ -1123,6 +1141,8 @@ export default function StudentFeesView({
                             ? pt('ACTIVE')
                             : mode === 'upcoming'
                             ? pt('UPCOMING')
+                            : mode === 'scholar'
+                            ? pt('SCHOLAR EXEMPT')
                             : pt('PAID')}
                         </AppText>
                       </View>
@@ -1148,6 +1168,13 @@ export default function StudentFeesView({
                 upcomingSubtotal,
                 upcomingRows,
                 'upcoming'
+              )}
+              {renderBreakdownGroup(
+                pt('Scholarship exempt'),
+                '#2563EB',
+                scholarExemptSubtotal,
+                scholarExemptRows,
+                'scholar'
               )}
               {renderBreakdownGroup(
                 pt('Paid'),

@@ -189,6 +189,8 @@ export interface FeeSummary {
   asOnDate?: string;
   dueDate?: string;
   scholarship?: number;
+  scholarshipStatus?: string;
+  scholarshipExemptedAmount?: number;
   concession?: number;
 }
 
